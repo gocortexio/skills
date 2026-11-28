@@ -15,7 +15,8 @@ own, and never enter FINDINGS: a pattern has no date, no citation and no identif
 cannot be scored against a finding. It never takes a slot and never clears LOCUS_ABSENT, whose
 bullets count it.
 
-Run with PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+Run with PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores
+it, but a copy of the directory made with cp, tar or rsync carries it.
 """
 import json
 import os
@@ -245,14 +246,21 @@ def test_a_marker_line_carries_its_field_its_event_and_how_its_list_combines():
 
 
 def test_a_consultation_keeps_the_combination_contract():
-    code, out, _ = consult("Linux kernel", "--pattern-limit", "100")
+    # --limit: 0.49.0's Linux-host telecom records rank above the Hive block read below.
+    code, out, _ = consult("Linux kernel", "--pattern-limit", "100", "--limit", "500")
     assert code == 0
+    # Until 0.49.0 this read pat-command-history-cleared, which the PAM backdoor record now
+    # cites, so it is no longer a library pattern. Two uncited patterns carry the same contract:
+    # keyed alternatives, a computed marker with no key among them, and a typed xdm field.
     lines = marker_lines(raw_block(out, "=== LIBRARY ", "LIBRARY_PATTERN_ID",
-                                   "pat-command-history-cleared"), "LIBRARY_MARKERS")
-    assert len(lines) == 5 and all(l.endswith("combine=any") for l in lines), lines
-    assert [re.search(r" event=(\S+)", l).group(1) for l in lines] == [
-        "command", "run_history", "run_history", "history_file", "history_file"]
-    assert sum(" xdm=xdm.event.operation " in l for l in lines) == 2
+                                   "pat-host-discovery-command-burst"), "LIBRARY_MARKERS")
+    # The computed marker prints its expression after the combine field.
+    assert len(lines) == 5 and all(" combine=any" in l for l in lines), lines
+    assert [m.group(1) for m in (re.search(r" event=(\S+)", l) for l in lines) if m] == [
+        "utility", "command", "utility", "command"]
+    lines = marker_lines(raw_block(out, "=== LIBRARY ", "LIBRARY_PATTERN_ID",
+                                   "pat-windows-remote-management-execution"), "LIBRARY_MARKERS")
+    assert sum(" xdm=xdm.source.process.name " in l for l in lines) == 1, lines
     # A finding's own keyed block: the key file and the note are alternatives.
     finding = raw_block(out, "=== FINDING ", "FINDING_KEY",
                         "obs-generic-hive-ransomware-as-a-service-with-log-and-recovery-"

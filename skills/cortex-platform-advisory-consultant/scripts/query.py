@@ -9,8 +9,10 @@
 
 Resolution order: product aliases, longest first, then vendor aliases, then class
 and sector aliases, each gated where the word is also an ordinary one (see
-references/resolution.md). Words no alias accounted for are then searched as free
-text, and an admitted vendor or product name is searched whole, in names only.
+references/resolution.md), then the phrases that name no class (class_neutral_terms),
+which are consumed and resolve nothing. Words none of these accounted for are then
+searched as free text, and an admitted vendor or product name is searched whole, in
+names only.
 Anything the query resolves to is reported with the alias behind it, and every
 alias that matched and was refused is reported too, so a caller can see why a
 record came back and why another did not.
@@ -79,7 +81,7 @@ def load_corpus(corpus_dir):
 # Tables keyed by a vendor's display name rather than by words a question may contain. Their
 # keys are compared with who.vendor and resolved vendor names, never with question text, so
 # normalising them would make every lookup miss.
-NAME_KEYED_TABLES = frozenset({"vendor_families"})
+NAME_KEYED_TABLES = frozenset({"vendor_families", "implied_sectors"})
 
 
 def normalise_alias_keys(aliases):
@@ -247,8 +249,11 @@ def raw_token_spans(raw):
     return spans
 
 
-def class_gate(raw, tokens, span, alias, rule, plural=True, raw_spans=None):
+def class_gate(raw, tokens, span, alias, rule, plural=True, raw_spans=None, noun="class"):
     """None when an ambiguous class alias may resolve at this span, else why it may not.
+
+    A sector alias is gated from `ambiguous_sector_aliases` (0.47.0) by a fourth mode,
+    `compound`, and `noun` names which of the two the refusal is about.
 
     Three modes, each recorded per alias in `ambiguous_class_aliases`:
     - `upper`: an acronym that is also a word ("IDs", "ran", "blast radius") resolves only
@@ -264,8 +269,58 @@ def class_gate(raw, tokens, span, alias, rule, plural=True, raw_spans=None):
     - `require_near`: the word resolves only beside one of its listed context words --
       "controller" is a PLC beside "plc" or "s7", and a domain, ingress or baseboard
       management controller everywhere else.
+
+    And the sector mode:
+    - `compound`: the word names its sector by default, and is refused only as one half of a
+      tight technical compound -- a `before` word directly before it ("report generator",
+      "Linux distribution") or an `after` word directly after it ("utility server", "Power
+      BI", "health check"), with only whitespace, a single unspaced hyphen or an underscore
+      between the two. A refuse word is a technical noun or adjective, never a function word
+      and never a noun a caller writes beside the sector word about their own estate. An `admit`
+      word (one shared list, `sector_gate_admit`) directly before the sector word overrides an
+      after-compound refusal ("public utility server"); nothing overrides a before-compound,
+      so "public key generation" stays refused. 0.47.0 first gated sector words by
+      `require_near`, which refused a sector word unless a context word sat beside it, and blind
+      reviews found that lost lists ("health, transport and utilities"), "we're in
+      construction" and sentences describing an estate ("utility running Linux SCADA servers").
     """
     mode = (rule or {}).get("mode")
+    if mode == "compound":
+        seqs = lambda key: {tuple(normalise(w).split()) for w in (rule or {}).get(key) or []} - {()}
+        s, e = span
+
+        def joined(left, right):
+            # Two tokens form a compound only where the question wrote whitespace, a single
+            # unspaced hyphen or an underscore between them. "engineering, software" in a list,
+            # "a utility - servers run Windows" and "Power/BI" are no compounds, though
+            # normalise() leaves each as two adjacent words.
+            if not raw_spans or len(raw_spans) != len(tokens) or left < 0 or right >= len(tokens):
+                return True
+            gap = raw[raw_spans[left][1]:raw_spans[right][0]]
+            return gap.isspace() or gap in ("-", "\u2010", "\u2011", "_")
+
+        for seq in sorted(seqs("before"), key=lambda q: (-len(q), q)):
+            if s >= len(seq) and tuple(tokens[s - len(seq):s]) == seq and joined(s - 1, s):
+                return "in the technical compound '{} {}'".format(" ".join(seq), " ".join(tokens[s:e]))
+        for seq in sorted(seqs("after"), key=lambda q: (-len(q), q)):
+            if tuple(tokens[e:e + len(seq)]) == seq and joined(e - 1, e):
+                admit = any(s >= len(a) and tuple(tokens[s - len(a):s]) == a and joined(s - 1, s)
+                            for a in seqs("admit"))
+                if admit:
+                    return None
+                return "in the technical compound '{} {}'".format(" ".join(tokens[s:e]), " ".join(seq))
+        # A number directly after the word makes it a network port (0.49.0): "port 7547" and
+        # "port 5060" set the transportation sector, and its records then sorted ahead of the
+        # TR-069 and SIP records the question was about. No list of numbers could say this.
+        if (rule or {}).get("after_number") and e < len(tokens) and tokens[e].isdigit():
+            # Its own gap rule: a port is also written "port:5060", "port=443", "port #22" or
+            # "port (8080)", which joined() would read as separators.
+            gap = raw[raw_spans[e - 1][1]:raw_spans[e][0]] \
+                if raw_spans and len(raw_spans) == len(tokens) else " "
+            if re.fullmatch(r"\s*[:=#(\[]?\s*", gap):
+                return "before a number, as a network port is written ('{} {}')".format(
+                    " ".join(tokens[s:e]), tokens[e])
+        return None
     context = {tuple(normalise(w).split()) for w in (rule or {}).get("near") or []}
     context.discard(())
     if mode == "upper":
@@ -282,7 +337,7 @@ def class_gate(raw, tokens, span, alias, rule, plural=True, raw_spans=None):
         return "beside '{}', where it means something else".format(" ".join(hit)) if hit else None
     if mode == "require_near":
         return None if near(tokens, span, context) else \
-            "none of the words that make it this class sits within two words of it"
+            "none of the words that make it this {} sits within two words of it".format(noun)
     return "gate mode {!r} is not one resolve() knows, so it is refused".format(mode)
 
 
@@ -297,7 +352,8 @@ def resolve(query, aliases):
 
     Besides the sets that resolved, the result carries the account of how:
     - `resolved_by` names the alias behind every admitted vendor, product, class and sector,
-      and what corroborated an ambiguous one;
+      and what corroborated an ambiguous one, and every class_neutral_terms phrase the
+      question used, with why it names no class (0.45.0); `class_neutral` holds those phrases;
     - `gated` names every alias that matched the words and was refused, with the reason,
       because a refusal that prints nothing reads as though the word was never seen;
     - `terms` holds only the words no admitted alias accounted for, and `name_phrases` the
@@ -325,12 +381,14 @@ def resolve(query, aliases):
                 "terms": set(), "gated": set(), "resolved_by": set(), "name_phrases": set(),
                 "product_pairs": set(), "vendorless_products": set(), "product_names": {},
                 "vendor_kin": {}, "vendor_names": {}, "filed_under": {}, "product_forms": {},
-                "refused_meanings": []}
+                "refused_meanings": [], "class_neutral": set(), "class_phrases": set(),
+                "class_phrase_plural": {}}
     product_table = aliases.get("product_aliases") or {}
     vendor_table = aliases.get("vendor_aliases") or {}
     ambiguous = aliases.get("ambiguous_aliases") or {}
     ambiguous_vendors = aliases.get("ambiguous_vendor_aliases") or {}
     ambiguous_classes = aliases.get("ambiguous_class_aliases") or {}
+    ambiguous_sectors = aliases.get("ambiguous_sector_aliases") or {}
     single = singular_only(aliases)
     names = {}
     for key, vendor in vendor_table.items():
@@ -528,9 +586,23 @@ def resolve(query, aliases):
             for s, e, _, product, _ in claimed:
                 if product is not None:
                     remaining = remaining[:s] + " " * (e - s) + remaining[e:]
+        # A sector word that is also an ordinary technical word is gated (0.47.0,
+        # `ambiguous_sector_aliases`, the `compound` mode in class_gate()): it names its sector
+        # unless it is one half of a tight technical compound, so "generation" names nothing in
+        # "token generation", "distribution" nothing in "Linux distribution" and "transport"
+        # nothing in "transport layer security", while "we're in transport" and "health,
+        # transport and utilities" name their sectors. Ungated, each of those technical questions
+        # ranked energy-sector or transport-sector records first. A refused sector word means
+        # nothing it was refused as: it stays a free-text word and is no name, so it carries no
+        # refused meaning.
+        noun = {"classes": "class", "sectors": "sector"}[key]
+        gates = ambiguous_classes if key == "classes" else ambiguous_sectors
         for alias in sorted(table, key=len, reverse=True):
             plural = alias not in single
-            rule = ambiguous_classes.get(alias) if key == "classes" else None
+            rule = gates.get(alias)
+            if rule and key == "sectors" and rule.get("mode") == "compound":
+                # One admit list for every sector gate (aliases.json `sector_gate_admit`).
+                rule = dict(rule, admit=aliases.get("sector_gate_admit") or [])
             admitted, refusals = [], []
             # An acronym's own plural ("ADs") is looked for even where the plain plural is
             # another word, and class_gate() decides from its capitals.
@@ -538,7 +610,7 @@ def resolve(query, aliases):
             for span in alias_pattern(alias, search).finditer(remaining):
                 span = span.span()
                 why = class_gate(raw, tokens, token_span(span), alias, rule, plural,
-                                 raw_spans) if rule else None
+                                 raw_spans, noun) if rule else None
                 if why and not plural and span[1] - span[0] > len(alias):
                     # "ads" is the other word singular_only names, not a refused acronym.
                     continue
@@ -549,26 +621,68 @@ def resolve(query, aliases):
             value = table[alias]
             if not admitted:
                 if refusals:
-                    refuse("{} (class {}: {})".format(
-                        alias, ", ".join(value) if isinstance(value, list) else value,
+                    refuse("{} ({} {}: {})".format(
+                        alias, noun, ", ".join(value) if isinstance(value, list) else value,
                         refusals[0][1]), [span for span, _ in refusals],
-                        ("class", alias, tuple(value) if isinstance(value, list) else (value,)))
+                        ("class", alias, tuple(value) if isinstance(value, list) else (value,))
+                        if key == "classes" else None)
                 continue
             # A class alias may name more than one class, because one word often does. "mdm"
             # is a fleet-management console AND remote management tooling, and answering it
             # from app.mdm alone dropped the question from 63 findings to 4.
             resolved[key].update(value if isinstance(value, list) else [value])
+            # A gated alias carries a second sense by definition ("pipeline", "routing"), and
+            # refining on it promoted the wrong class's records where that sense was the meant one.
+            if key == "classes" and not rule:
+                resolved["class_phrases"].add(alias)
+                resolved["class_phrase_plural"][alias] = plural
             consume(admitted)
             for s, e in admitted:
                 remaining = remaining[:s] + " " * (e - s) + remaining[e:]
             resolved["resolved_by"].add("{} -> {} {}".format(
-                alias, {"classes": "class", "sectors": "sector"}[key],
-                ", ".join(value) if isinstance(value, list) else value))
+                alias, noun, ", ".join(value) if isinstance(value, list) else value))
+
+    # --- sectors implied by equipment only one sector runs (aliases.json implied_sectors,
+    # 0.49.0). A carrier's OLT, optical shelf or softswitch says who is asking as plainly as
+    # the word "telco" does, and without it the owner's carrier product lines answered with
+    # enterprise router analogues ahead of the carrier records at the same class: the sector
+    # key that orders a class tier was empty. The sector orders and lifts, as a named one does,
+    # and never qualifies a record on its own; RESOLVED_BY says it was implied.
+    implied = aliases.get("implied_sectors") or {}
+    for name in sorted(resolved["vendors"] | resolved["products"]):
+        sector = implied.get(name)
+        if isinstance(sector, str) and sector not in resolved["sectors"]:
+            resolved["sectors"].add(sector)
+            resolved["resolved_by"].add("{} -> sector {} (implied: equipment only that sector "
+                                        "runs)".format(name, sector))
+
+    # --- phrases that name a managed thing of no particular class (aliases.json
+    # class_neutral_terms), read after every alias table so an alias that claimed the words
+    # keeps them. Each is consumed, so its words are never searched as free text; it resolves
+    # no class; and RESOLVED_BY reports it with its reason. "Huawei network element" resolved the
+    # vendor and searched "element" through every record's prose, and its eight findings were
+    # one Sangoma Switchvox injection reached through an XML element. A network element is the
+    # telecom management model's word for any managed node, so a class alias for it would set
+    # the wrong plane far more often than the right one. The line says "of its own" because the
+    # equipment named beside the phrase still sets the class ("Huawei eNodeB network element"),
+    # and it asks for that equipment only where nothing set one. A refusal inside the phrase is
+    # still reported: the phrase accounts for its words without admitting any meaning for them.
+    by_alias = set(consumed)
+    for phrase, why in sorted((aliases.get("class_neutral_terms") or {}).items(),
+                              key=lambda kv: (-len(kv[0]), kv[0])):
+        spans = [span for span in spans_of(phrase, text)
+                 if not set(range(*token_span(span))) <= consumed]
+        if spans:
+            consume(spans)
+            resolved["class_neutral"].add(phrase)
+            resolved["resolved_by"].add("{} -> no class of its own: {}{}".format(
+                phrase, why, "" if resolved["classes"]
+                else " -- name the equipment beside it to set one"))
 
     resolved["terms"] = {t for i, t in enumerate(tokens)
                          if i not in consumed and t not in NOISE and len(t) > 2}
     resolved["gated"] = {text_ for text_, where, _ in refused
-                         if any(i not in consumed for i in where)}
+                         if any(i not in by_alias for i in where)}
     # What each reported refusal would have meant, which score() reads so that the refused
     # word cannot come back as a free-text term and reach, by name, the very thing it was
     # refused as. It did: "quantum" was refused as Check Point's gateway and then matched the
@@ -576,7 +690,7 @@ def resolve(query, aliases):
     # had heard of, and "Apple iOS" refused Cisco IOS and answered with twelve Cisco router
     # findings reached through the same word.
     resolved["refused_meanings"] = sorted({meaning for text_, where, meaning in refused
-                                           if meaning and any(i not in consumed for i in where)})
+                                           if meaning and any(i not in by_alias for i in where)})
 
     # How a record's own vendor string is matched to what resolved. A vendor is itself under
     # every name the corpus spells it by (`vendor_spellings`, both ways) and every alias key of
@@ -624,6 +738,25 @@ def resolve(query, aliases):
         resolved["product_forms"][(vendor, product)] = product_forms(
             aliases, vendor, product, strip, resolved["product_names"].get((vendor, product), ()))
     return resolved
+
+
+def gated_remedy(gated):
+    """What a caller should do about the refusals the GATED line lists, by what was refused.
+
+    The line once ended "Name the technology if one of these is what you meant" whatever was
+    refused, which misdirects a caller whose refused word was a sector (0.47.0): "we are a
+    utility" or "health board" is not fixed by naming a product. A sector refusal is asked to
+    write the sector out instead, and a line refusing both kinds gives both remedies.
+    """
+    sector = any(" (sector " in g for g in gated)
+    other = any(" (sector " not in g for g in gated)
+    parts = []
+    if other:
+        parts.append("Name the technology if one of these is what you meant.")
+    if sector:
+        parts.append("Write the sector out (\"utility sector\", \"electric utility\", \"healthcare\") "
+                     "if one of these is the sector you meant.")
+    return " ".join(parts)
 
 
 def vendor_relations(aliases):
@@ -1183,6 +1316,23 @@ def refused_terms(record, resolved):
     return out
 
 
+def class_phrase_refiners(resolved):
+    """The class-alias phrases that say more than the class they set.
+
+    A phrase made only of its class's own words restates the class ("router" and "routers" for
+    network.router, "web server" for server.web, "network firewall"), so testing it against the
+    records of that class would reorder them on the word every one of them is filed under.
+    Everything else ("smsc", "lawful intercept", "softswitch") names the element inside the class.
+    """
+    def singular(word):
+        return word[:-2] if word.endswith("es") and len(word) > 4 else \
+            word[:-1] if word.endswith("s") and len(word) > 3 else word
+    class_words = {singular(w) for c in resolved.get("classes") or ()
+                   for w in c.replace(".", " ").replace("_", " ").split()}
+    return {p for p in resolved.get("class_phrases") or ()
+            if not all(singular(w) in class_words or w in class_words for w in p.split())}
+
+
 def score(record, resolved, patterns=None):
     """Higher is a better match. Zero means do not return it."""
     who = record.get("who", {})
@@ -1248,7 +1398,7 @@ def score(record, resolved, patterns=None):
             if re.search(r"\b{}\b".format(re.escape(phrase)), hay["name-fragment"]):
                 points += worth
                 reasons.append("term {} (name-fragment)".format(phrase))
-    elif resolved["terms"]:
+    elif resolved["terms"] or resolved.get("class_phrases"):
         # The words left over once the technology resolved are what the caller asked ABOUT it:
         # "boot image implant" after "Fortinet FortiGate". They were never tested against a
         # record that matched by name, so they reordered nothing. They are reported here and
@@ -1260,6 +1410,20 @@ def score(record, resolved, patterns=None):
             for tier in ("tag", "pattern", "summary"):
                 if re.search(pattern_re, hay[tier]):
                     reasons.append("refine term {} ({})".format(term, tier))
+                    break
+        # The phrase a class alias consumed named what the caller runs inside that class, and
+        # until 0.49.0 it was never tested against a record at all: "SMSC" set telecom.core and
+        # then ranked the SMSC implant below every other core record, because the word that
+        # said which core element was asked about had been spent on the class. It refines the
+        # same way a leftover word does, scoring nothing. A phrase that only restates its class
+        # ("router" for network.router) says nothing the class did not, and is skipped.
+        plurals = resolved.get("class_phrase_plural") or {}
+        for phrase in sorted(class_phrase_refiners(resolved)):
+            # The question's own rule for the phrase: a trailing "s" unless it is singular_only.
+            pattern = alias_pattern(phrase, plurals.get(phrase, True))
+            for tier in ("tag", "pattern", "summary"):
+                if pattern.search(hay[tier]):
+                    reasons.append("refine term {} ({})".format(phrase.replace(" ", "_"), tier))
                     break
 
     # A vendor match alone is weaker than a vendor plus the right class.
@@ -1843,9 +2007,10 @@ def main():
     # The identifier join. An exposure naming the product asked about lists that product's
     # identifiers, and an observation carrying one of them documents the product's flaw in
     # use even where it is filed under another product: "Linux kernel" never reached the one
-    # observation about an exploited kernel flaw, a GeoServer intrusion that escalated through
-    # it, although the kernel's own catalogue record said the identifier was carried. Such a
-    # record is reached, or lifted where a class alone reached it, and says by what.
+    # observation about an exploited kernel flaw, a GeoServer intrusion whose actors tried it
+    # for escalation, although the kernel's own catalogue record said the identifier was
+    # carried. Such a record is reached, or lifted where a class alone reached it, and says by
+    # what.
     # consult.py does not turn this into findings: a finding is one detection block, and the
     # carrying record's blocks are written for the product it is filed under, so it names
     # the record on EXPOSURE_DETECTION_HELD instead.
@@ -2000,7 +2165,8 @@ def main():
             # What the question was taken to mean, and what it was not, so a JSON consumer can
             # read the resolution rather than infer it from the records that came back.
             "resolved": {key: sorted_list(key) for key in (
-                "vendors", "products", "classes", "sectors", "terms", "resolved_by", "gated")},
+                "vendors", "products", "classes", "sectors", "terms", "resolved_by", "gated",
+                "class_phrases")},
             "records": [dict({"score": p, "matched_on": r, "record": rec,
                               "loci": loci_of[rec["id"]]},
                              **({"exposure_tier": tier_of[rec["id"]],
@@ -2047,8 +2213,8 @@ def main():
         sorted(resolved["classes"]) or "-", sorted(resolved["sectors"]) or "-"))
     print("resolved by: {}".format("; ".join(sorted_list("resolved_by")) or "nothing"))
     if resolved.get("gated"):
-        print("gated: {} - matched an alias and was not admitted. Name the technology if one "
-              "of these is what you meant.".format("; ".join(sorted_list("gated"))))
+        print("gated: {} - matched an alias and was not admitted. {}".format(
+            "; ".join(sorted_list("gated")), gated_remedy(resolved["gated"])))
     print("{} of {} observation(s) and {} of {} exposure(s) shown, of {} records in corpus".format(
         shown_obs, len(observations), shown_exp, len(exposures), len(records)))
     if exposures:

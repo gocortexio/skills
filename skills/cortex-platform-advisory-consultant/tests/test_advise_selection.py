@@ -16,7 +16,8 @@ Three selection paths shipped defects a caller could not see:
 Expected counts are computed from the corpus rather than written in, so a new record or
 pattern moves the expectation and not the test.
 
-Run with PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+Run with PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores
+it, but a copy of the directory made with cp, tar or rsync carries it.
 """
 import pathlib
 import re
@@ -306,7 +307,12 @@ def test_a_selected_pattern_block_is_not_record_only():
     """A block citing a revoked id under a pattern citing its replacement is selected, and a
     block citing a sub-technique under a pattern that --attack <parent> selects is too."""
     _, out, _ = run("--attack", "T1562.001")
-    assert "ATTACK_RECORD_ONLY: T1562.001" not in out
+    # A block citing no pattern is record-only by definition (0.49.0's lawful intercept record
+    # has one); what must never be is a block under a pattern that does not list its technique.
+    m = re.search(r"^ATTACK_RECORD_ONLY: T1562\.001 is cited by (\d+) how-block.*?(\d+) of them "
+                  r"cite no pattern", out, re.M)
+    assert "ATTACK_RECORD_ONLY: T1562.001" not in out or (m and m.group(1) == m.group(2)), \
+        [l for l in out.splitlines() if l.startswith("ATTACK_RECORD_ONLY")]
     code, out, _ = run("--attack", "T1003")
 
     def in_family(tid):
@@ -545,7 +551,11 @@ def test_a_revoked_parent_reaches_its_whole_family():
     assert int(m.group(1)) == len(expected) == int(m.group(2)) + int(m.group(3)) + int(m.group(5))
     assert int(m.group(2)) == len(direct)
     assert "T1686" in m.group(4).split(", ") and "T1688" in m.group(4).split(", ")
-    assert "ATTACK_RECORD_ONLY: T1562 " not in out
+    # Record-only only for blocks citing no pattern (0.49.0's lawful intercept record has one).
+    only = re.search(r"^ATTACK_RECORD_ONLY: T1562 is cited by (\d+) how-block.*?(\d+) of them "
+                     r"cite no pattern", out, re.M)
+    assert "ATTACK_RECORD_ONLY: T1562 " not in out or (only and only.group(1) == only.group(2)), \
+        [l for l in out.splitlines() if l.startswith("ATTACK_RECORD_ONLY")]
 
 
 def test_attack_exact_follows_the_replacement_alone():

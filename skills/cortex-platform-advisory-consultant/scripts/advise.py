@@ -47,6 +47,7 @@ import os
 import re
 import subprocess
 import sys
+import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import consult as C  # noqa: E402  stopwords, the locus ladder and the block format are shared
@@ -55,8 +56,26 @@ import query as Q  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORPUS = os.path.join(os.path.dirname(HERE), "corpus")
 CACHE = os.path.join(CORPUS, "reference", "url-liveness.json")
-UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
-      "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
+# The liveness check says what it is. It sent a desktop browser's User-Agent until 0.50.0,
+# which presents a script as a person's browser, and getting past a site that refuses scripts
+# by doing so is working around the refusal. The name carries no contact address: the check
+# runs on the caller's machine, and nothing here is the caller's to declare. A site that
+# refuses this name is counted as refusing it and named by host in URL_NOT_VERIFIED, and its
+# cached verdict is left as it was (liveness()); a refusal is never filed as a verdict about
+# the page, and never worked around.
+UA = "cortex-platform-advisory-consultant liveness check"
+# What curl writes after the body (-w): the final answer's status and content type, on a line
+# of its own behind this mark, so the verdict can read them.
+STATUS_MARK = "cortex-liveness-status"
+# What a URL is unreachable for when curl itself could not be started.
+NO_CURL = "curl did not run"
+# Statuses that refuse the request rather than describe the page: authentication, a proxy's
+# authentication, a rate limit, a legal block and the 503 a bot challenge answers with.
+REFUSED_STATUSES = (401, 403, 407, 429, 451, 503)
+# The content types a <title> is read from. Any other type a 2xx answer declares is a document
+# that is not a web page, a PDF above all, and has no <title> to find. An answer declaring no
+# type is read by its title, so a PDF served without one is filed DEPRECATED-OR-EMPTY.
+HTML_TYPES = ("text/html", "application/xhtml+xml")
 # Re-check a URL if the cached verdict is older than this. Deprecations are rare and
 # announced with a release, so a fortnight is far more often than they happen.
 STALE_DAYS = 14
@@ -530,7 +549,21 @@ class Matcher:
                        for t in cited]})
 
 
-def liveness(urls, verify, corpus=None):
+def curl_answer(raw):
+    """(body, status, content type) from what curl printed: the body, then the STATUS_MARK line
+    its -w format appends. The status is None when the mark or a three-digit status is missing,
+    or curl reports 000, because then nothing says what answered."""
+    text = raw.decode("utf-8", "replace")
+    body, mark, tail = text.rpartition("\n" + STATUS_MARK + " ")
+    if not mark:
+        return text, None, ""
+    found = re.match(r"(\d{3})(?: (.*))?$", tail.strip())
+    if not found or found.group(1) == "000":
+        return body, None, ""
+    return body, int(found.group(1)), (found.group(2) or "").split(";")[0].strip().lower()
+
+
+def liveness(urls, verify, corpus=None, report=None):
     """Check URLs against a dated cache, re-fetching only what is missing or stale.
 
     Takes the corpus rather than reading the module-level CACHE, because --corpus threaded
@@ -544,19 +577,72 @@ def liveness(urls, verify, corpus=None):
     for a fortnight -- and every REFERENCES line then carried '<<< unreachable', which reads
     as a claim about the source rather than about the caller's network.
 
+    A curl that runs and fails is a transport failure too. Until 0.50.0 curl's exit status was
+    never read, so a run with no network -- curl exits 6 when it cannot resolve the host, 7
+    when it cannot connect, 28 when it times out -- handed back an empty body with nothing
+    raised, and the empty body was filed as a page with no title: DEPRECATED-OR-EMPTY, cached
+    for the staleness window, under a header saying 0 unreachable. A non-zero exit now counts
+    in `unreachable` and writes nothing, whatever the body held, since a body cut short is no
+    verdict either. So does an answer whose HTTP status cannot be read.
+
+    A refusal is not a verdict either. Without --fail curl exits 0 on an HTTP error, and the
+    status was never read, so a 403 became a verdict: `live` under the refusal page's own
+    title ("SEC.gov | Your Request Originates from an Undeclared Automated Tool", one cited
+    filing's answer to a plain curl), or DEPRECATED-OR-EMPTY where the refusal carried no
+    title. A status in REFUSED_STATUSES now counts in `refused`, writes nothing and leaves
+    `checked` as it was, exactly as a transport failure does.
+
+    A document that is not a web page has no <title>. 0.50.0 brought the corpus's first PDF
+    primaries, and the title test filed a PDF answering 200 as DEPRECATED-OR-EMPTY. A 2xx
+    answer served with a content type that is not HTML, and whose body is not empty, is now
+    filed `live` with no title, and its type is recorded beside it.
+
+    What is still read by its title, limits left for their own release: any other status, and
+    an answer served with no content type. A 404 or 410 page carrying a title is filed `live`
+    under the error page's title, a page with no title, whatever its status,
+    DEPRECATED-OR-EMPTY, and so is a PDF served with no content type.
+
+    A refused or unreachable URL keeps its old `checked` date, or has none, so it is asked again
+    on every run that prints it until a fetch files a verdict. Nothing throttles that yet.
+
+    The cache file is written only when the run filed a verdict, and never when it exists and
+    could not be read. It was rewritten whenever anything was re-checked, so a run that filed
+    nothing still wrote the file, and a cache it could not parse was replaced with the run's own
+    entries, or with {} when nothing was filed. A cache that parses and is not an object of
+    objects cannot be read either: it crashed the run. One that cannot be read now stays as it
+    was, with no verdict kept between runs, so the header says so after its path. The write goes
+    to a file beside the cache and is moved over it: written in place, a write cut short (a full
+    disk) leaves a prefix that cannot be read, which the rule above would then never repair.
+
     The title pattern accepts attributes on the open tag. Requiring a bare `<title>` filed
     pages answering 200 with 160 KB or more as DEPRECATED-OR-EMPTY, because their title was
     served as `<title data-react-helmet="true">`: present in the markup, and invisible to a
     pattern that allowed nothing between the name and the bracket. It still requires
-    whitespace before any attribute, so `<titlebar>` is not a title.
+    whitespace before any attribute, so `<titlebar>` is not a title. It accepts either case
+    too, since HTML's tag names are not case-sensitive: a page titled in `<TITLE>` was read as
+    having no title.
+
+    `report`, when a dict is passed, receives what the run could not verify, for the header
+    to name by host: `unreachable` and `refused` as (url, why) pairs, `answered`, the number of
+    fetches that got an HTTP answer, and `cache`: "unreadable", "unsaved" where the write failed,
+    or "".
     """
     cache_path = (os.path.join(corpus, "reference", "url-liveness.json")
                   if corpus else CACHE)
+    # A cache that is absent is started; one that exists and cannot be read is never written
+    # over, since rewriting it would discard every verdict it holds. A file that parses is read
+    # only as an object of objects, one entry per URL: `[]`, `null` or a bare string per URL
+    # crashed the run, even under --no-verify, with the exit status NO_MATCH has.
+    writable = True
     try:
         with open(cache_path, encoding="utf-8") as h:
             cache = json.load(h)
-    except (OSError, ValueError):
+    except FileNotFoundError:
         cache = {}
+    except (OSError, ValueError):
+        cache, writable = {}, False
+    if not isinstance(cache, dict) or not all(isinstance(v, dict) for v in cache.values()):
+        cache, writable = {}, False
     today = datetime.date.today()
     todo = []
     for url in urls:
@@ -570,30 +656,105 @@ def liveness(urls, verify, corpus=None):
             age = 9999
         if age > STALE_DAYS:
             todo.append(url)
-    unreachable = 0
+    failed, refused, answered, filed = [], [], 0, 0
     if todo and verify:
         for url in todo:
             try:
-                done = subprocess.run(["curl", "-sSL", "--max-time", "20", "-A", UA, url],
-                                      capture_output=True, timeout=40)
-                body = done.stdout.decode("utf-8", "replace")
-                m = re.search(r"<title(?:\s[^>]*)?>(.*?)</title>", body, re.S)
-                title = re.sub(r"\s+", " ", m.group(1)).strip() if m else ""
-            except (subprocess.TimeoutExpired, OSError):
+                # -q first, and only first, so the caller's ~/.curlrc adds nothing to the
+                # request: a `header = "From: ..."` line there would send an address the check
+                # says it never sends.
+                done = subprocess.run(["curl", "-q", "-sSL", "--max-time", "20", "-A", UA,
+                                       "-w", "\\n" + STATUS_MARK + " %{http_code} %{content_type}",
+                                       url], capture_output=True, timeout=40)
+            except (subprocess.TimeoutExpired, OSError) as exc:
                 # Transport failure. Say nothing rather than something false: leave any prior
                 # verdict exactly as it was, and do not re-stamp `checked`, so the next run
                 # with a network re-checks instead of trusting a fortnight-old shrug.
-                unreachable += 1
+                failed.append((url, "curl timed out" if isinstance(exc, subprocess.TimeoutExpired)
+                               else NO_CURL))
                 continue
-            cache[url] = {"checked": today.isoformat(),
-                          "title": title,
-                          "state": ("DEPRECATED-OR-EMPTY" if not title else "live")}
+            if done.returncode != 0:
+                # curl ran and failed: the same transport failure, reported the same way.
+                failed.append((url, "curl exit {}".format(done.returncode)))
+                continue
+            body, status, kind = curl_answer(done.stdout)
+            if status is None:
+                failed.append((url, "no HTTP status read"))
+                continue
+            answered += 1
+            if status in REFUSED_STATUSES:
+                # The site declined the request. That says nothing about the page, so it is
+                # counted and named, and the verdict and its date stay as they were.
+                refused.append((url, "HTTP {}".format(status)))
+                continue
+            entry = {"checked": today.isoformat()}
+            if 200 <= status < 300 and kind and kind not in HTML_TYPES and body.strip():
+                entry.update(title="", state="live", content_type=kind)
+            else:
+                m = re.search(r"<title(?:\s[^>]*)?>(.*?)</title>", body, re.S | re.I)
+                title = re.sub(r"\s+", " ", m.group(1)).strip() if m else ""
+                entry.update(title=title, state="DEPRECATED-OR-EMPTY" if not title else "live")
+            cache[url] = entry
+            filed += 1
+    # The cache is written whole to a file beside it, then moved over it, so a write cut short
+    # (a full disk) leaves the cache as it was rather than a prefix no later run can read.
+    unsaved = False
+    if filed and writable:
+        part = "{}.{}.part".format(cache_path, os.getpid())
         try:
-            with open(cache_path, "w", encoding="utf-8") as h:
+            with open(part, "w", encoding="utf-8") as h:
                 json.dump(cache, h, indent=1, sort_keys=True)
+            os.replace(part, cache_path)
         except OSError:
-            pass
-    return cache, todo, unreachable
+            unsaved = True
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+    if report is not None:
+        report.update(unreachable=failed, refused=refused, answered=answered,
+                      cache=("unreadable" if not writable else "unsaved" if unsaved else ""))
+    return cache, todo, len(failed)
+
+
+def not_verified_text(fetched, report):
+    """The URL_NOT_VERIFIED line: which hosts the run could not verify, and why.
+
+    A count alone could not tell one dead host from a caller with no network: a lapsed
+    publisher domain fails to resolve on every run, keeps the verdict it had and prints with
+    no marker, and "1 unreachable" said nothing of where. Each host is named with what it
+    answered. An unreachable host in a run where other fetches were answered is that host,
+    not the caller's network, and the line says so; what to file for it is not decided here.
+    Where curl could not be started for every one of them, the cause is curl, not the
+    network, and no request was sent: the line said the caller's network was the likely cause.
+    """
+    if not fetched:
+        return "none - no URL needed re-checking this run"
+    groups = collections.Counter()
+    for kind in ("refused", "unreachable"):
+        for url, why in report.get(kind) or ():
+            groups[(urllib.parse.urlsplit(url).netloc or url, kind, why)] += 1
+    if not groups:
+        return "none - every URL re-checked this run was answered"
+    named = "; ".join("{} {} ({}, {} URL{})".format(host, kind, why, n, "" if n == 1 else "s")
+                      for (host, kind, why), n in sorted(groups.items()))
+    line = ("{} URL(s) on {} host(s), no verdict written, each left as the cache held it: {}"
+            .format(sum(groups.values()), len({g[0] for g in groups}), named))
+    if report.get("refused"):
+        line += ". A refusal says nothing about the page, and is not worked around"
+    if report.get("unreachable"):
+        answered = report.get("answered") or 0
+        if all(why == NO_CURL for _, why in report["unreachable"]):
+            # The one external dependency could not be started, and the network was never tried.
+            line += (". curl could not be started (not installed, not on PATH, or not "
+                     "runnable), so no request was sent")
+        elif answered:
+            line += (". {} other fetch(es) this run got an HTTP answer, so an unreachable host "
+                     "here is that host, not the caller's network".format(answered))
+        else:
+            line += (". No fetch this run got an HTTP answer, so the caller's network is the "
+                     "likely cause")
+    return line
 
 
 def attack_urls(pattern, how):
@@ -1122,7 +1283,9 @@ def main():
                 urls.add(record["where"]["url"])
         for _, u in attack_urls(patterns[f.pid], None):
             urls.add(u)
-    cache, fetched, unreachable = liveness(sorted(urls), not args.no_verify, args.corpus)
+    unverified = {}
+    cache, fetched, unreachable = liveness(sorted(urls), not args.no_verify, args.corpus,
+                                           unverified)
 
     # The headline count is what came back, not what was asked for. This printed
     # len(args.shapes) until 0.11.1, so every exact selection announced "SHAPES: 0" over
@@ -1212,13 +1375,25 @@ def main():
     # whether or not --corpus was honoured, which is how the redirect defect stayed invisible.
     # The unreachable count is here so a caller can tell a dead source from a dead network.
     cache_path = os.path.join(args.corpus, "reference", "url-liveness.json")
-    # Under --no-verify the URLs the cache holds no fresh verdict for are counted: they print
-    # with no marker, as a live one does, and "0 re-checked" said nothing of them.
+    # Under --no-verify the URLs the cache holds no fresh verdict for are counted: one the cache
+    # lacks prints with no marker, as a live one does, a stale verdict with the marker it
+    # carries, and "0 re-checked" said nothing of them.
+    # A cache that exists and could not be read is left as it was and nothing is written to it,
+    # so every URL is re-checked on every run: the line says so, where a zero-byte cache read
+    # as 7 URLs re-checked and every one answered, run after run.
+    state = {"unreadable": " (unreadable: left as it was, nothing written, so no verdict is "
+                           "kept between runs)",
+             "unsaved": " (could not be written: this run's verdicts were not saved)"}
     print("URL_LIVENESS: {} distinct URLs, {} re-checked this run, {} unreachable this run "
-          "(network, not a verdict), {} with no fresh verdict in the cache{}, cache at {}".format(
+          "(network, not a verdict), {} with no fresh verdict in the cache{}, {} refused this run "
+          "(the site declined the request, not a verdict), cache at {}{}".format(
               len(urls), len(fetched) if not args.no_verify else 0, unreachable,
-              len(fetched), " and printed unchecked, with no marker" if args.no_verify else
-              " before this run", cache_path))
+              len(fetched), " and printed unchecked: a stale verdict with its old marker, a "
+              "URL the cache lacks with none" if args.no_verify else
+              " before this run", len(unverified.get("refused") or ()), cache_path,
+              state.get(unverified.get("cache"), "")))
+    if not args.no_verify:
+        print("URL_NOT_VERIFIED: {}".format(not_verified_text(fetched, unverified)))
     print("CONTRACT: CORROBORATED and OBSERVED are separate claims and must stay separate. "
           "LOCUS is where the pattern applies, from its classes or its own markers, shape and "
           "evidence; LOCUS_OBSERVED is where its "

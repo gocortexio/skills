@@ -20,7 +20,9 @@ tier deciding where the block itself had already committed:
   filled the DATA slot on firewall and VPN questions.
 
 Each is pinned on the corpus record or pattern the probe named, and on a synthetic input
-carrying only what the ladder reads. Run with PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+carrying only what the ladder reads. Run with PYTHONDONTWRITEBYTECODE=1, so the run leaves no
+`__pycache__` in this tree: git ignores it, but a copy of the directory made with cp, tar or
+rsync carries it.
 """
 import pathlib
 import re

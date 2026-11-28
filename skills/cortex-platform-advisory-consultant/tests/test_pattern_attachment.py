@@ -15,7 +15,8 @@ Evidence is the test that can be made mechanically: a block and its pattern that
 evidence type cannot be the same detection. Where they genuinely are the same scenario read
 from another telemetry source, the exception is written down with its reason.
 
-Run with PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+Run with PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores
+it, but a copy of the directory made with cp, tar or rsync carries it.
 """
 import json
 import os

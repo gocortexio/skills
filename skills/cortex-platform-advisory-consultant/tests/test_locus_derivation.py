@@ -19,7 +19,8 @@ this docstring said the class "can only add a second locus" while test_span_sour
 pinned it replacing the record's own; 238 (block, matched class) pairs dropped one that way.
 
 Import-level calls, so the whole corpus is derived in well under a second. Run with
-PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores it, but
+a copy of the directory made with cp, tar or rsync carries it.
 """
 import collections
 import json

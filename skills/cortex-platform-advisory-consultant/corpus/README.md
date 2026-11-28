@@ -25,7 +25,7 @@ corpus/
   patterns/
     patterns.jsonl            detection scenarios shared across records
   reference/
-    attack-techniques.json    ATT&CK v19.2, log sources, locally tunable elements, and
+    attack-techniques.json    ATT&CK v20.1, log sources, locally tunable elements, and
                               which ids are revoked or deprecated and what replaced them
     d3fend-countermeasures.json  D3FEND 1.6.0, what to do, keyed by ATT&CK id, a revoked
                               id's list carried to its replacement
@@ -92,7 +92,7 @@ Some sources are licensed intelligence, not public research. Those records carry
 3. **No verbatim wording.** Every field is written fresh. `what.summary` states the behaviour in plain words; `how.logic` states the detection in plain words. If a phrasing could only have come from the report, rewrite it.
 4. **Month precision on dates.** A restricted record uses `YYYY-MM` at finest, with `when.precision` set to `month`. An exact publication date plus a subject line is close enough to a fingerprint to identify the report; the month keeps the timeline useful without that.
 
-The technical substance is kept in full: field names, log messages, protocols, ports, file paths, indicators, ATT&CK techniques. Abstraction applies to the source's identity and its wording, not to the detection.
+The technical substance is kept in full: field names, log messages, protocols, ports, file paths, indicators other than network addresses (see "Writing the `how` block"), ATT&CK techniques. Abstraction applies to the source's identity and its wording, not to the detection.
 
 ## Public sources
 
@@ -131,6 +131,7 @@ python3 scripts/validate.py
 - `fields` are the concrete tests. Give the XDM path where one is known, the raw vendor field where it is not, and never guess a field name to fill the slot; leave it out instead.
 - `fidelity` is honest about what the logic can carry. `alert` means it is specific enough to wake someone. Most of what comes out of a threat report is `hunt`.
 - `caveat` is where the known false positive goes. An engineer who finds it out the hard way will not trust the rest of the record.
+- No indicator address, by the owner's ruling of 2026-11-27. An observation carries no global IPv4 or IPv6 literal anywhere, in a marker, `iocs`, `fields` or prose, because the gate this bundle passes before publication reads every address literal alike and cannot tell a published indicator from an estate address. Keep the domain, hash, path or behaviour, say that the source publishes the address and the record does not carry it, and do not leave behind a port or a generic value that would then fire alone on ordinary traffic. `validate.py` refuses a global literal, in an observation or in a pattern (whose markers every citing block inherits), written plainly, escaped, defanged or zero-padded, and refuses a global three-number prefix that a regex marker completes with a group, a class, an escape or a dot. It passes the documentation, private, loopback and link-local ranges, `who.versions_affected`, a version written as four numbers straight after a version cue (version, build, release, firmware, fixed in or V8, each of which may be followed by `:` or `=`, or a `v` joined to the digits), an object identifier after OID or sysObjectID, and a build string straight before a suffix of `-`, letters, a dot and a number. Each version in a list takes its own cue.
 
 ## Where a record sits (LOCUS)
 
@@ -314,7 +315,7 @@ no `inventory`/`absence` shape is reported as a gap.
 
 ## Bulk-generated exposure records
 
-699 of the exposure records are generated from the CISA Known Exploited
+727 of the exposure records are generated from the CISA Known Exploited
 Vulnerabilities catalogue, one per vendor/product pair. They are distinguishable
 by the `exp-kev-` id prefix, `where.source_type: database`, and the
 `known-exploited-catalogue` tag. A product the catalogue files under two strings, such
@@ -386,7 +387,7 @@ rule author through the handoff.
 
 It is evidence that a detection scenario has been implemented against real
 telemetry by other people. It is **not** a quality score, and a pattern without it
-is not weaker. 31 of the 475 patterns have none, and 22 of the 31 apply to an
+is not weaker. 45 of the 544 patterns have none, and 22 of the 45 apply to an
 `ot.*` class, because the public rule corpora barely cover operational technology.
 For those the corpus is often the only written source, which is a reason to
 scrutinise them harder before shipping, not a reason to discount them.
@@ -406,16 +407,27 @@ artefact, so the eviction advice for LSASS dumping is the process, not a reboot 
 memory a responder collects first.
 `tests/test_external_corroboration.py` fails when a block disagrees with its pattern,
 which is how a missed regeneration shows up. The block was
-last regenerated at 0.42.0, against Splunk security_content v6.7.0 and the SigmaHQ
-index already held. Before that it had not been run since 2026-07-31, so every
-pattern added after that date carried none and read as uncorroborated.
+last regenerated at 0.50.0, against the same index, which added blocks to 12 of the 18
+patterns that release added and moved no other. At 0.49.0 the same run added blocks to 42 of
+the 50 patterns that release added and moved no other. At 0.48.0 it ran against SigmaHQ master at
+commit `698f091` (2026-11-18) and Splunk security_content v6.11.0, and moved only Sigma rule
+counts. SigmaHQ has cut no
+release since `r2026-07-01`, so its rules are pinned to a master commit and its date, not
+to a tag. The run before it, in the same release, against v6.11.0 and the SigmaHQ index
+then held (master `1aacbed`, 2026-07-28), moved only Splunk detection counts. At 0.47.0,
+against the index 0.46.0 used (v6.9.1), it reproduced every block already held and added
+one to the pattern 0.47.0 added. At 0.46.0 the same run moved only Splunk detection
+counts. At 0.42.0, against v6.7.0, it had not been run since 2026-07-31, so every pattern
+added after that date had carried none and read as uncorroborated.
 
 ## Library patterns
 
-A pattern normally reaches a consumer through a record that cites it. 34 patterns
-are cited by no record, and each says in `derived_from` where it came from: 25 from
-the public rule corpora (Sigma and Splunk), 3 from MITRE ATT&CK, 3
-from CISA malware analysis reports, 1 from MITRE FiGHT, and 2 record none. Writing an
+A pattern normally reaches a consumer through a record that cites it. 30 patterns
+are cited by no record, and each says in `derived_from` where it came from: 22 from
+the public rule corpora (Sigma and Splunk), 3 from MITRE ATT&CK, 2
+from CISA malware analysis reports, 1 from MITRE FiGHT, and 2 record none. Until 0.49.0
+there were 34; that release's telecommunications records cite three of the rule-corpus
+patterns and one of the CISA ones. Writing an
 observation to carry them would mean inventing a source, so they stay uncited. One
 of the two with none, `pat-lnk-pointing-to-user-writable-path`, lost its only
 citation in 0.43.0, when the block citing it turned out to describe a different
@@ -457,8 +469,29 @@ is not who the lookup is for.
 
 An alias that is also an ordinary word needs a gate as well as an entry: a false
 class sets the plane the whole answer is about. `ambiguous_aliases`,
-`ambiguous_vendor_aliases` and `ambiguous_class_aliases` hold the gates, each entry
-with its reason, and `_gate_comment` in the file says how each is read. A new
+`ambiguous_vendor_aliases`, `ambiguous_class_aliases` and `ambiguous_sector_aliases`
+(0.47.0) hold the gates, each entry with its reason, and `_gate_comment` in the file
+says how each is read. A sector gate is `compound`: the word names its sector unless it
+is one half of a listed technical compound ("utility server", "report generator"), and
+`sector_gate_admit` is the one admit list every sector gate shares. A new
 single-word product alias that is a dictionary word fails the tests until it is
 either gated or listed in `_ambiguous_reviewed_keep` with a reason.
 `references/resolution.md` has the rules and what each one fixed.
+
+A phrase that names a managed thing of any class is not an alias at all. It goes in
+`class_neutral_terms` (0.45.0) with the reason `RESOLVED_BY` prints: `resolve()` consumes it,
+so its words are never searched as free text, and it resolves no class. `network element`, the
+telecom management model's word for any managed node, is the first entry; a class alias for it
+would have set the radio access plane on router and switch questions. `validate.py` refuses an
+entry that is also an alias of any table, or whose reason holds a `;`.
+
+U2000, U2020, iManager, iMaster NCE and NCE (0.45.0) are aliases of Huawei network
+management, the product eSight already resolved to. For U2000, iManager and NCE that is the
+family the database generator files them under: its family rule takes a product name that
+begins u2000, imanager or nce. A bare U2020 and iMaster NCE are not in that rule, and are
+aliased to the same product by choice, since it is the Huawei network management product the
+corpus carries. The product is on `app.rmm` alone, by the element-manager case in
+`references/exposures.md`: a management product lists `app.rmm` first and what it manages
+second, and one that administers several kinds of device, as a telecom element manager does,
+carries `app.rmm` alone. A caller who means the managed equipment names it as well: "Huawei
+U2020 and BBU" resolves `app.rmm` and `telecom.ran`.

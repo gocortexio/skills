@@ -17,7 +17,8 @@ distinguished from an empty one. Nothing tested it. RESPONSE_DOCTRINE was condit
 code and only ever non-empty by accident of six always-on doctrine rules; it is now
 unconditional, and this file is what stops the next block going the same way.
 
-Run with PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+Run with PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores
+it, but a copy of the directory made with cp, tar or rsync carries it.
 """
 import collections
 import json
@@ -474,10 +475,11 @@ def test_a_locus_reached_only_by_filler_is_reported_absent():
     supply-chain record: a model-namespace record's non-supply block now reaches CONTROL.
     ORGANISATION was the Zorblax fixture's other locus until the 2026-10-01 third validation
     placed posture questions there, and a tag match on an edge appliance's patch-speed
-    question now holds it."""
+    question now holds it. ENDPOINT went the same way at 0.49.0: the telecom record of Linux
+    implants after edge exploitation is tagged edge, and its host implant block holds it."""
     out = consult("Zorblax Edge Gateway 9000", "--limit", "12", today=LATER)
     matched = dist(out, "LOCUS_MATCHED")
-    for locus in ("ENDPOINT", "SUPPLY"):
+    for locus in ("SUPPLY",):
         assert locus in absent_loci(out)
         assert matched[locus] > 0, "fixture no longer reaches {} at all".format(locus)
         line = absent_bullet(out, locus)
@@ -1049,16 +1051,23 @@ def test_a_vendor_question_keeps_the_vendors_products_as_its_subject():
     assert "MANAGEMENT" not in analogue_only(out)
 
 
+# The product nothing names. It was IOS XR until 0.50.0, whose Fire Ant record names IOS XR, so
+# that question now answers at the product tier. NX-OS takes its place: the alias table resolves
+# it to Cisco in network.router, as it did IOS XR, and no observation names it (one exposure
+# does). Only the name changed; what the two tests below hold is the same.
+UNNAMED = "Cisco NX-OS"
+
+
 def test_a_product_nothing_names_keeps_the_vendors_reserve_and_says_whose_it_is():
-    """No finding names IOS XR and seventeen name Cisco in network.router: the reserve is filled
-    from them as before, and the lines name Cisco, not the product."""
-    out = consult("Cisco IOS XR", today=FOURTH)
+    """No finding names NX-OS and 25 name Cisco in network.router: the reserve is filled from
+    them as before, and the lines name Cisco, not the product."""
+    out = consult(UNNAMED, today=FOURTH)
     assert "RESOLUTION: VENDOR-LEVEL" in out
     assert subject_tiers_stated(out) == ("vendor",)
-    assert "naming Cisco, because no finding names IOS XR:" in subject_line(out)
+    assert "naming Cisco, because no finding names NX-OS:" in subject_line(out)
     assert reserved_bullets(out) == [] or \
         {tier for _, _, _, tier, _ in reserved_bullets(out)} == {"vendor"}
-    full = blocks(consult("Cisco IOS XR", "--limit", "2000", "--no-locus-spread", today=FOURTH))
+    full = blocks(consult(UNNAMED, "--limit", "2000", "--no-locus-spread", today=FOURTH))
     vendor = collections.Counter(b["LOCUS"] for b in full
                                  if b["MATCH_TIER"] == "vendor" and b["PRIORITY"] != "CONTEXT")
     assert dist(out, "LOCUS_SUBJECT") == {l: vendor.get(l, 0) for l in LOCI}
@@ -1145,7 +1154,7 @@ def test_a_named_product_leads_the_vendors_other_products(question):
 
 
 @pytest.mark.parametrize("question", ["Cisco", "Palo Alto Networks Panorama", "Okta",
-                                      "Cisco IOS XR", MIXED])
+                                      UNNAMED, MIXED])
 def test_the_order_moves_only_for_another_product_of_a_named_products_vendor(question):
     """A vendor question, a product nothing names and a product named by its vendor's own name
     keep the 0.43.0 order: the vendor tier still precedes every class analogue, so "Palo Alto

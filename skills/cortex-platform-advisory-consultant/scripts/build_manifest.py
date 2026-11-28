@@ -14,10 +14,10 @@ kind of source each is, and whether the citation is abstract because the source 
 
 WHY IT IS BUILT FROM THE CORPUS AND NOT FROM THE PRIVATE RECORD. A manifest transcribed from a
 document that does not ship cannot be checked by anyone who has the bundle, so it rots exactly
-where nobody can see it. This bundle has been bitten by that: a comment in the release gate
-carried hand-typed counts that went stale and then cost a real decision, and the fix recorded
-there was to recompute rather than to re-type. Derived from `observations.jsonl`, the manifest
-is falsifiable by the person holding it -- `--check` is the whole argument.
+where nobody can see it. That is not hypothetical: elsewhere in this project, hand-typed counts
+in a code comment went stale and then cost a real decision, and the lesson was to derive a count
+rather than re-type it. Derived from `observations.jsonl`, the manifest is falsifiable by the
+person holding it -- `--check` is the whole argument.
 
 WHAT IT DELIBERATELY OMITS. No per-source licence column: the corpus does not carry licence as
 a field, and inventing one row by row would be prose nothing compares. `disclosure` is carried

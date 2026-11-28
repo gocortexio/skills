@@ -14,7 +14,8 @@ words, then to one naming what resolved, then to one whose markers fit the platf
 question names, then to the newer, and only then to the id. The library block sinks a pattern
 written for another platform below every neutral or fitting one.
 
-Run with PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+Run with PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores
+it, but a copy of the directory made with cp, tar or rsync carries it.
 """
 import json
 import os

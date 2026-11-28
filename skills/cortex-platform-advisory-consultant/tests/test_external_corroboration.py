@@ -13,7 +13,8 @@ the patterns they sit on. That catches both ways the block went stale before 0.4
 - An ATT&CK id migration renamed a pattern's techniques and left its block counting rules for
   the old id. A matched technique the pattern no longer cites is stale.
 
-Run with PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+Run with PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores
+it, but a copy of the directory made with cp, tar or rsync carries it.
 """
 import json
 import os

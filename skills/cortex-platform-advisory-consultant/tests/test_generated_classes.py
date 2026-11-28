@@ -14,7 +14,8 @@ declines to advise on. 0.41.0 moved the corrections into the classifier. This fi
 half that a maintainer-side fix cannot supply: it fails the next time a regeneration and a
 correction disagree, whichever of the two was changed.
 
-Run with PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+Run with PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores
+it, but a copy of the directory made with cp, tar or rsync carries it.
 """
 import collections
 import json
@@ -110,6 +111,16 @@ CORRECTED = {
     "exp-kev-progress-kemp-loadmaster": ["network.load_balancer"],
     "exp-zdi-cisco-identity-services-engine": ["identity.sso"],
     "exp-zdi-fortinet-forticlient": ["security.edr"],
+    # 0.48.0, catalogue 2026.11.20. The Cisco vendor default made the collaboration edge and the
+    # calling platform routers, and the "synology" keyword made DiskStation Manager a backup
+    # product.
+    "exp-kev-cisco-expressway-series": ["app.collaboration"],
+    "exp-kev-cisco-broadworks": ["app.collaboration"],
+    "exp-kev-synology-diskstation-manager-dsm": ["server.file_transfer"],
+    # 0.48.0, the release's validation. The Barracuda vendor default gave a catch-all naming seven
+    # lines the gateway's class alone, so a load balancer or WAF question listed nothing.
+    "exp-kev-barracuda-networks-multiple-products": ["security.email_gateway",
+                                                     "network.load_balancer", "network.proxy"],
 }
 
 

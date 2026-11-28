@@ -19,7 +19,8 @@ No test read an advise.py finding block, which is how each of these shipped:
 Most tests read one advise.py run over every pattern, so each property is held on all of
 them and not on a hand-picked example.
 
-Run with PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+Run with PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores
+it, but a copy of the directory made with cp, tar or rsync carries it.
 """
 import collections
 import json

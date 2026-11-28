@@ -22,7 +22,8 @@ network device a network.vpn_gateway entry, each with its rule, words and field.
 identifier reads decides the primary; otherwise it is the span. A class read this way widens
 only the vendor-class exposure tier. validate.py holds every entry to the rule.
 
-Run with PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+Run with PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores
+it, but a copy of the directory made with cp, tar or rsync carries it.
 """
 import collections
 import copy
@@ -137,7 +138,9 @@ def test_a_vpn_question_lists_the_vendors_own_vpn_flaws():
     assert header(out, "EXPOSURES").startswith(
         "3 shown of 3 naming what was asked (product=0, vendor-class=3, vendor=0)")
     unlisted = header(out, "EXPOSURES_NOT_LISTED")
-    assert "other-products-of-vendor=1," in unlisted and "class-only=30," in unlisted
+    # 32 until catalogue 2026.11.20 added the SonicOS SSLVPN record, a VPN gateway of another
+    # vendor (0.48.0).
+    assert "other-products-of-vendor=1," in unlisted and "class-only=33," in unlisted
     listed = exposure_blocks(out)
     assert set(listed) == {"exp-kev-check-point-multiple-products",
                            "exp-kev-check-point-security-gateway",
@@ -151,7 +154,7 @@ def test_a_vpn_question_lists_the_vendors_own_vpn_flaws():
     assert multi["EXPOSURE_LOCUS_SPAN"] == "MANAGEMENT, CONTROL"
     assert "span-source=identifier" in multi["EXPOSURE_LOCUS_BASIS"]
     listing = run("query.py", "Check Point VPN")
-    assert "vendor-class=3," in listing and "class-only=30," in listing
+    assert "vendor-class=3," in listing and "class-only=33," in listing
 
 
 def test_the_asa_snmp_and_cli_flaws_carry_management():
@@ -208,7 +211,11 @@ def test_a_cve_and_its_carrier_finding_share_a_plane():
                 if plane not in Q.record_loci(obs, PATTERNS, LOCUS_MAP, consult.locus_for):
                     disagree.add(identifier)
     assert disagree == pinned, disagree
-    assert pairs == 20, pairs
+    # 20 until 0.50.0. The PEERSTITCH observation carries CVE-2025-61624, which five Fortinet
+    # exposures read as MANAGEMENT (Multiple Products and the FortiOS, FortiPAM, FortiProxy and
+    # FortiSwitchManager PSIRT records), and its blocks print CONTROL and MANAGEMENT, so the
+    # five new pairs agree and the disagreeing set above is unchanged.
+    assert pairs == 25, pairs
 
 
 # ------------------------------------------------------------- validate.py's checks
@@ -222,12 +229,12 @@ def _problems(record):
 def test_every_shipped_signal_is_one_the_rule_would_write():
     for record in RECORDS:
         assert not _problems(record), record["id"]
-    assert len(CARRIERS) == 89
+    assert len(CARRIERS) == 90
     by_family = collections.Counter(r["id"].split("-")[1] for r in CARRIERS)
-    assert by_family == {"kev": 59, "nvd": 19, "psirt": 10, "zdi": 1}
+    assert by_family == {"kev": 60, "nvd": 19, "psirt": 10, "zdi": 1}
     entries = [e for r in CARRIERS for e in r["what"]["identifier_signals"]]
-    assert len(entries) == 191
-    assert sum(1 for e in entries if e.get("locus")) == 139
+    assert len(entries) == 193
+    assert sum(1 for e in entries if e.get("locus")) == 141
 
 
 def test_validate_refuses_a_signal_the_rule_cannot_have_written():
@@ -334,7 +341,9 @@ def test_validate_reads_a_dropped_field_as_carrying_none(monkeypatch):
     for record in RECORDS:
         assert not _problems(record), record["id"]
     quoted = sum(len(Q.catalogue_descriptions(r)) for r in read)
-    assert (len(kev), len(read), quoted, len(calls)) == (699, 515, 900, 900)
+    # 0.48.0: catalogue 2026.11.20 added 15 records, 13 of them read (OpenSSH and Brotli list an
+    # ENDPOINT class first) and quoting 13 descriptions, and grew nine read records by 10 more.
+    assert (len(kev), len(read), quoted, len(calls)) == (727, 541, 953, 953)
     note = LOCUS_MAP["_why_identifier_reading"]
     assert "({} across {} records)".format(quoted, len(read)) in note, note
     assert "the other {} list an undecomposed class first".format(len(kev) - len(read)) in note
@@ -394,11 +403,11 @@ def test_validate_prints_the_exposure_distribution_consult_derives():
             counts[locus] += 1
             decided += basis.startswith("tier=identifier;")
     printed = " ".join("{}={}".format(k, counts.get(k, 0)) for k in LOCUS_MAP["locus_order"])
-    assert printed == "CONTROL=266 MANAGEMENT=131 DATA=264 ENDPOINT=148 SUPPLY=79 ORGANISATION=6"
+    assert printed == "CONTROL=274 MANAGEMENT=137 DATA=282 ENDPOINT=150 SUPPLY=79 ORGANISATION=6"
     assert "-> {};".format(printed) in line, line
     assert line.endswith("; {} carrying what.identifier_signals, {} placed by every identifier's "
                          "own text".format(len(CARRIERS), decided)), line
-    assert (len(CARRIERS), decided) == (89, 24)
+    assert (len(CARRIERS), decided) == (90, 25)
 
 
 # ----------------------------------------------------- what must not move (pass before and after)
@@ -526,16 +535,18 @@ def test_the_earliest_words_win_and_the_first_field_decides():
 
 def test_a_class_question_naming_no_vendor_is_not_widened():
     """A class read from an identifier's text reaches the vendor-class tier only: "VPN gateway"
-    counts the same 30 class-only exposures it did before."""
+    counts only the exposures its class gives: 30 at 0.44.0, where a reading taken for every
+    question listed 71, and 33 since catalogue 2026.11.20 added the SonicOS SSLVPN record
+    (0.48.0)."""
     out = consult_out("VPN gateway", "--limit", "3")
-    assert "class-only=30," in header(out, "EXPOSURES_NOT_LISTED")
+    assert "class-only=33," in header(out, "EXPOSURES_NOT_LISTED")
 
 
 def test_the_primary_is_question_independent():
     """X-07: a question's matched class only ever appends, so a carrier's primary and first span
     value are the same whatever is asked. The count is held first: before 0.44.0 no record
     carried the field, and a loop over none passes."""
-    assert len(CARRIERS) == 89
+    assert len(CARRIERS) == 90
     for record in CARRIERS:
         bare = consult.placed(record, None, None, LOCUS_MAP)
         for asked in (None, {"network.firewall"}, {"network.vpn_gateway"}, {"app.rmm"}):

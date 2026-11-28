@@ -16,7 +16,8 @@ first, using the same product matcher as `score()`. Three defects shaped it:
   (EPMM)", so the EPMM catalogue record ranked third for "Ivanti EPMM", behind two EPM records
   that won the tie on their id.
 
-Run with PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+Run with PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores
+it, but a copy of the directory made with cp, tar or rsync carries it.
 """
 import json
 import os
@@ -493,12 +494,20 @@ def test_a_bare_handset_name_is_refused_with_a_count(question, refused, prose):
 # "iMessage") was then offered as the product managing the devices. Nothing in the word tells
 # the two apart, so both get one answer: the refusal stands, and names the word the plane turns
 # on. (question, the names that reached nothing, the handset records its handset word names)
+#
+# The spyware family was Pegasus until 0.50.0. That release's bank-to-wallet record names the
+# Ugandan payment aggregator Pegasus Technologies, so "pegasus" now reaches an observation in
+# loose prose, and the premise these cases need, a name that reaches nothing, no longer holds
+# for it. Predator, another commercial spyware family a handset question names the same way,
+# reaches nothing and takes its place. The Pegasus questions keep their own test below: still
+# refused, with no finding and no record offered, now under the heading for a question whose
+# only name is the handset's.
 NAME_BESIDE_HANDSET = [("Kandji for iOS", "kandji", 3), ("Jamf iOS", "jamf", 3),
                        ("MaaS360 iOS", "maas360", 3), ("Mosyle iPad", "mosyle", 0),
                        ("Hexnode watchOS", "hexnode", 1),
                        ("SOTI MobiControl iPhone", "mobicontrol, soti", 0),
-                       ("Pegasus iOS", "pegasus", 3), ("iOS iMessage", "imessage", 3),
-                       ("Pegasus spyware on iPhone", "pegasus", 0)]
+                       ("Predator iOS", "predator", 3), ("iOS iMessage", "imessage", 3),
+                       ("Predator spyware on iPhone", "predator", 0)]
 
 
 @pytest.mark.parametrize("question,unknown,refused", NAME_BESIDE_HANDSET)
@@ -525,13 +534,58 @@ def test_a_name_beside_a_handset_name_is_the_word_the_plane_turns_on(question, u
                 "it names" if one else "they name")) in out
     assert "A handset name is never an alias to add" in out
     # Never the headline that calls the question a gap in the alias table, and never the
-    # sentence reading the name as the managing product: "Pegasus" is spyware.
+    # sentence reading the name as the managing product: "Predator" is spyware.
     assert "IF THIS IS A TECHNOLOGY THE CORPUS SHOULD KNOW BY NAME" not in out
     assert "its class is app.mdm" not in out
     assert "THE ONLY NAME IN THE QUESTION" not in out
     assert "CANDIDATE_CLASSES" not in out
     if refused:
         assert counts(header(out, "EXPOSURES_NOT_LISTED"))["handset"] == refused
+
+
+PEGASUS_TECHNOLOGIES = "obs-generic-bank-to-wallet-aggregator-manipulated-by-its-own-administrator"
+
+
+@pytest.mark.parametrize("question,refused", [("Pegasus iOS", 3),
+                                              ("Pegasus spyware on iPhone", 0)])
+def test_a_spyware_name_that_reaches_a_held_back_record_is_still_refused_and_offers_nothing(
+        question, refused):
+    """Since 0.50.0 "pegasus" reaches the bank-to-wallet record, which names the payment
+    aggregator Pegasus Technologies, in loose prose. A handset question holds such a record
+    back, so the question is still refused with no finding, and the record is not offered.
+
+    The word reached a record, so it is not a name that reached nothing, and the answer is the
+    one a question whose only name is the handset's gets: the general refusal heading, the
+    management plane offered through --as app.mdm, and no word offered as an alias to add.
+    0.49.1, whose corpus "pegasus" did not reach, gave it the beside-a-name heading."""
+    assert "Pegasus Technologies" in BY_ID[PEGASUS_TECHNOLOGIES]["what"]["summary"], \
+        "the premise is gone: no record names Pegasus Technologies"
+    code, out, _ = consult(question)
+    assert code == 1
+    mode = header(out, "RESOLUTION")
+    assert mode.startswith(
+        "RESOLUTION: UNRESOLVED - nothing in this question matched a vendor, product or class; "
+        "out of scope as a handset (corpus/schema/scope.json): "), mode
+    assert " unless " not in mode, mode
+    assert "; 1 observation(s) its words reached only in loose prose are held back with the " \
+        "question" in mode, mode
+    assert header(out, "FINDINGS") == "FINDINGS: 0 shown of 0 matched"
+    assert "=== FINDING " not in out
+    assert "=== EXPOSURE " not in out
+    assert PEGASUS_TECHNOLOGIES not in out
+    assert counts(header(out, "EXPOSURES_NOT_LISTED"))["handset"] == refused
+    assert ("=== THE ONLY NAME IN THE QUESTION IS ON THE HANDSET LIST, AND HANDSETS ARE OUT OF "
+            "SCOPE ===") in out
+    assert "A handset name is never an alias to add" in out
+    assert "--as app.mdm" in out
+    assert "BESIDE A NAME THIS CORPUS DOES NOT KNOW" not in out
+    assert "reached no record" not in out
+    assert "turns on pegasus" not in out
+    assert "add its vendor and product with class app.mdm" not in out
+    assert "add the vendor, product and product class to corpus/schema/aliases.json" not in out
+    assert "IF THIS IS A TECHNOLOGY THE CORPUS SHOULD KNOW BY NAME" not in out
+    assert "its class is app.mdm" not in out
+    assert "CANDIDATE_CLASSES" not in out
 
 
 # An ordinary word is no name. "iOS spyware", "iPhone spyware" and "stalkerware on iPhone" were
@@ -823,8 +877,11 @@ def test_a_declared_class_alone_lists_no_exposure():
 # PSIRT record none of whose fifteen identifiers is exploited.
 
 KEV_EXPOSURES = [r for r in EXPOSURES if Q.KEV_TAG in (r.get("tags") or [])]
-FORTIOS_FIVE = ["CVE-2025-25249", "CVE-2026-24858", "CVE-2025-59718", "CVE-2024-23113",
-                "CVE-2022-40684"]
+# The five of the catch-all record's descriptions that name FortiOS. Catalogue 2026.10.26 added
+# CVE-2025-61624, and a record describes only its six most recently added identifiers, so
+# CVE-2022-40684 left the described set and is now counted as not described (0.46.0).
+FORTIOS_FIVE = ["CVE-2025-61624", "CVE-2025-25249", "CVE-2026-24858", "CVE-2025-59718",
+                "CVE-2024-23113"]
 
 
 def test_every_catalogue_summary_reads_back_as_its_descriptions():
@@ -843,7 +900,10 @@ def test_every_catalogue_summary_reads_back_as_its_descriptions():
 @pytest.mark.parametrize("question,record_id,own", [
     ("Fortinet FortiGate", "exp-kev-fortinet-multiple-products", FORTIOS_FIVE),
     ("Fortinet FortiMail", "exp-kev-fortinet-multiple-products", ["CVE-2025-32756"]),
-    ("Check Point Security Gateway", "exp-kev-check-point-multiple-products", ["CVE-2026-85102"]),
+    # Catalogue 2026.11.20 added CVE-2026-123039, whose description names the Security Gateway
+    # among five products, so the record names the gateway for two of its three (0.48.0).
+    ("Check Point Security Gateway", "exp-kev-check-point-multiple-products",
+     ["CVE-2026-123039", "CVE-2026-85102"]),
     ("Mozilla Firefox", "exp-kev-mozilla-multiple-products", ["CVE-2010-3765"]),
     ("VMware vRealize Automation", "exp-kev-vmware-multiple-products", ["CVE-2022-22960"]),
     # "Ivanti MobileIron's Core & Connector, Sentry, and ...": MobileIron Core is EPMM's former
@@ -891,9 +951,10 @@ def test_the_catch_all_match_says_which_identifiers_name_the_product():
     block = blocks[ids.index("exp-kev-fortinet-multiple-products")]
     assert block["EXPOSURE_MATCH"] == (
         "product - PRODUCT - filed under Multiple Products, which names no product; the "
-        "catalogue's own description names the product asked about for 5 of its 6 "
+        "catalogue's own description names the product asked about for 5 of its 7 "
         "identifier(s): FortiOS (as FortiGate) in {}; its description of CVE-2025-32756 does "
-        "not name it".format(", ".join(FORTIOS_FIVE)))
+        "not name it; 1 is not described in this record, so whether the catalogue names the "
+        "product for it is not read here".format(", ".join(FORTIOS_FIVE)))
     assert ids.index("exp-kev-fortinet-multiple-products") < ids.index("exp-psirt-fortinet-fortios")
     assert counts(header(out, "EXPOSURES"))["product"] == 7
     listing = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "query.py"),
@@ -979,3 +1040,175 @@ def test_detection_held_reads_back_as_the_carrier_map_for_every_exposure():
         rest = [i for i in ids if i not in carried]
         assert parts[-1] == ("no observation carries " + ", ".join(rest) if rest
                              else "every identifier is carried"), record["id"]
+
+
+# --- 0.46.0: a product the ingest adds is reachable by its name -----------------------------
+#
+# consult.py lists an exposure only through an alias, so a record ingested without one is in the
+# corpus and in no answer: probed on 0.46.0 as first built, "ISC BIND", "Zammad" and four more
+# returned UNRESOLVED with their own record counted as prose, and "Collabora Online" answered
+# twelve findings about the word "online".
+
+@pytest.mark.parametrize("question,record_id", [
+    ("ISC BIND", "exp-kev-isc-bind"),
+    ("Zammad", "exp-kev-zammad-gmbh-zammad"),
+    ("Strapi", "exp-kev-strapi-strapi"),
+    ("ProFTPD", "exp-kev-proftpd-proftpd"),
+    ("AhsayCBS", "exp-kev-ahsay-ahsaycbs"),
+    ("Collabora Online", "exp-kev-collabora-collabora-online-built-in-code-server"),
+    ("ONLYOFFICE Docs", "exp-kev-onlyoffice-docs"),
+    ("Docker Buildx", "exp-zdi-docker-buildx"),
+    ("SiteGuard", "exp-kev-eg-secure-solutions-siteguard-server-edition"),
+    ("Siemens Software Center", "exp-kev-siemens-software-center"),
+    ("SonicWall Secure Mobile Access", "exp-zdi-sonicwall-secure-mobile-access"),
+    ("BeyondTrust Remote Support", "exp-kev-beyondtrust-remote-support"),
+    # The 2026-11-22 ingest: fifteen KEV products and four ZDI products, and the ESX identifier
+    # filed under the name ESXi took again, which lands on the held ESXi record.
+    ("Apache Roller", "exp-kev-apache-roller"),
+    ("Apache Axis", "exp-kev-apache-axis"),
+    ("Cisco Expressway", "exp-kev-cisco-expressway-series"),
+    ("BroadWorks", "exp-kev-cisco-broadworks"),
+    ("Synology DSM", "exp-kev-synology-diskstation-manager-dsm"),
+    ("REDCap", "exp-kev-vanderbilt-university-research-electronic-data-capture-redcap"),
+    ("Puppet Enterprise", "exp-kev-perforce-puppet-enterprise"),
+    ("UnrealIRCd", "exp-kev-unrealircd-unrealircd"),
+    ("Openwave Webtop", "exp-kev-openwave-messaging-limited-webtop-media-transcoder"),
+    ("GPUStack", "exp-kev-gpustack-gpustack"),
+    ("OpenSSH", "exp-kev-openbsd-openssh"),
+    ("FreeSWITCH", "exp-kev-signalwire-freeswitch"),
+    ("SonicOS SSLVPN", "exp-kev-sonicwall-sonicos-sslvpn"),
+    ("Brotli", "exp-kev-google-brotli"),
+    ("ATEN eco DC", "exp-zdi-aten-eco-dc"),
+    ("Docker Agent", "exp-zdi-docker-agent"),
+    ("Docker Sandboxes", "exp-zdi-docker-sandboxes"),
+    ("Foglight", "exp-zdi-quest-foglight-for-databases"),
+    ("VMware ESX", "exp-kev-vmware-esxi"),
+])
+def test_a_product_this_release_ingested_answers_by_its_name(question, record_id):
+    resolved = Q.resolve(question, ALIASES)
+    record = BY_ID[record_id]
+    assert Q.exposure_tier(record, resolved) == "product", (question, resolved)
+
+
+# --- 0.48.0: the name a defender uses reaches the record the ingest added ---------------------
+#
+# The release's validation asked for two of the new records the way a defender names what they
+# run, and each answered "EXPOSURES: 0 shown of 0" while the corpus held a catalogued, exploited
+# flaw in it. Both answers were confidently empty rather than labelled thin.
+
+@pytest.mark.parametrize("question", [
+    "Synology NAS", "Synology network attached storage", "Synology DSM", "DiskStation NAS",
+])
+def test_a_synology_nas_question_reaches_the_diskstation_manager_records(question):
+    """"Synology NAS" resolved the vendor and the nas class, security.backup, and the three
+    DiskStation records are server.file_transfer, the class "dsm" and "diskstation" gave them, so
+    all three, CVE-2024-10441 among them, were the vendor's other lines. Every name of
+    DiskStation Manager now resolves the product and both classes."""
+    resolved = Q.resolve(question, ALIASES)
+    assert resolved["products"] == {"DiskStation Manager"}, resolved["products"]
+    assert resolved["classes"] == {"server.file_transfer", "security.backup"}, resolved["classes"]
+    assert tier("exp-kev-synology-diskstation-manager-dsm", question) == "product"
+    assert tier("exp-zdi-synology-diskstation-manager", question) == "product"
+    assert tier("exp-zdi-synology-diskstation-ds925", question) == "vendor-class"
+
+
+def test_an_openssh_question_reaches_the_remote_access_findings():
+    """The owner ruled on 2026-11-22 that the OpenSSH record keeps endpoint.os, its telnetd
+    sibling's class, and that the "openssh" alias also carries network.remote_access, so an
+    OpenSSH question reaches the remote-access findings beside the operating-system ones. The
+    record stays at the product tier; pat-ssh-brute-force is cited only by a router record and
+    is not reached this way."""
+    resolved = Q.resolve("OpenSSH", ALIASES)
+    assert resolved["classes"] == {"endpoint.os", "network.remote_access"}, resolved["classes"]
+    assert tier("exp-kev-openbsd-openssh", "OpenSSH") == "product"
+    code, out, err = consult("OpenSSH", "--limit", "400", "--no-locus-spread")
+    assert code == 0, err
+    assert "shares class network.remote_access" in out
+    assert "shares class endpoint.os" in out
+
+
+def test_the_synology_nas_answer_lists_the_exploited_diskstation_flaw():
+    code, out, err = consult("Synology NAS", "--limit", "1")
+    assert code == 0, err
+    assert counts(header(out, "EXPOSURES")) == {"product": 2, "vendor-class": 1, "vendor": 0}
+    listed = {b["EXPOSURE_ID"]: b for b in exposure_blocks(out)}
+    dsm = listed["exp-kev-synology-diskstation-manager-dsm"]
+    assert dsm["EXPOSURE_MATCH"].startswith("product - PRODUCT"), dsm["EXPOSURE_MATCH"]
+    assert dsm["EXPOSURE_KIND"].startswith("EXPLOITED"), dsm["EXPOSURE_KIND"]
+    assert dsm["EXPOSURE_IDENTIFIERS"] == "CVE-2024-10441"
+    assert counts(header(out, "EXPOSURES_NOT_LISTED"))["other-products-of-vendor"] == 0
+
+
+@pytest.mark.parametrize("question,klass", [
+    ("Barracuda Load Balancer", "network.load_balancer"),
+    ("Barracuda application delivery controller", "network.load_balancer"),
+    ("Barracuda Web Application Firewall", "network.proxy"),
+    ("Barracuda web application firewalls", "network.proxy"),
+])
+def test_every_line_the_barracuda_catch_all_names_reaches_it(question, klass):
+    """CVE-2026-111560's description names the Email Security Gateway, Load Balancer, ADC,
+    Message Archiver, WAF Control Center, WAF and Web Security Gateway, and the record carried
+    the gateway's class alone, so a load balancer or WAF question listed nothing. The KEV
+    classifier now gives it a class for each line, the WAF the class FortiWeb's records carry,
+    and "web application firewall" resolves that class beside the two its words already gave."""
+    resolved = Q.resolve(question, ALIASES)
+    assert klass in resolved["classes"], resolved["classes"]
+    assert tier("exp-kev-barracuda-networks-multiple-products", question) == "vendor-class"
+
+
+@pytest.mark.parametrize("question", ["Barracuda backup", "Barracuda RMM", "Barracuda firewall"])
+def test_a_barracuda_line_the_description_does_not_name_does_not_reach_it(question):
+    """Barracuda sells a backup product, a remote-management product and a network firewall the
+    description does not name, so the archiver keeps the gateway's class rather than
+    security.backup, the WAF Control Center the WAF's rather than app.rmm, and the WAF the proxy
+    class rather than network.firewall, as FortiWeb's records do."""
+    assert tier("exp-kev-barracuda-networks-multiple-products", question) == \
+        "other-products-of-vendor"
+
+
+@pytest.mark.parametrize("question", ["Barracuda Load Balancer",
+                                      "Barracuda Web Application Firewall"])
+def test_the_barracuda_line_answers_list_the_catalogued_flaw(question):
+    code, out, err = consult(question, "--limit", "1")
+    assert code == 0, err
+    listed = {b["EXPOSURE_ID"]: b for b in exposure_blocks(out)}
+    record = listed["exp-kev-barracuda-networks-multiple-products"]
+    assert record["EXPOSURE_MATCH"].startswith("vendor-class - VENDOR IN A CLASS ASKED ABOUT")
+    assert record["EXPOSURE_IDENTIFIERS"] == "CVE-2026-111560"
+    assert record["EXPOSURE_KIND"].startswith("EXPLOITED")
+    # A known limit, unchanged by the classes: the record's first class is the gateway's, so it
+    # sits on DATA although the flaw needs an authenticated administrator, and the identifier
+    # reading rule finds no administrative interface named in its description.
+    assert record["EXPOSURE_LOCUS"] == "DATA"
+
+
+def test_the_unresolved_answer_quotes_the_measurement_skill_md_states():
+    """The block every UNRESOLVED answer closes with printed 29 and 129 while SKILL.md's measured
+    commands read 32 and 116, and nothing compared the two (found probing 0.46.0)."""
+    skill = open(os.path.join(ROOT, "SKILL.md"), encoding="utf-8").read()
+    one = re.search(r"--as app\.ai_platform\s+# (\d+) findings", skill).group(1)
+    four = re.search(r"cloud\.saas\s+# (\d+), all six loci filled", skill).group(1)
+    code, out, err = consult("Frobnicator 9000")
+    assert "--as app.ai_platform alone matched {} findings".format(one) in out, out[-1500:]
+    assert "matched {} and filled all six loci".format(four) in " ".join(out.split())
+
+
+def test_the_measurement_skill_md_states_is_what_consult_measures():
+    """The test above holds SKILL.md and the UNRESOLVED answer to one figure, and nothing held
+    the figure to the corpus: 0.50.0's records took the four-class answer from 116 findings to
+    126 while both still said 116. The single class must still leave ORGANISATION empty and the
+    four must still fill all six loci, which is the argument the figures make."""
+    skill = open(os.path.join(ROOT, "SKILL.md"), encoding="utf-8").read()
+    one = int(re.search(r"--as app\.ai_platform\s+# (\d+) findings", skill).group(1))
+    four = int(re.search(r"cloud\.saas\s+# (\d+), all six loci filled", skill).group(1))
+    for classes, stated in (("app.ai_platform", one),
+                            ("app.ai_platform,network.proxy,security.pam,cloud.saas", four)):
+        code, out, err = consult("Portkey", "--as", classes)
+        assert code == 0, err
+        matched = int(re.search(r"^FINDINGS: \d+ shown of (\d+) matched", out, re.M).group(1))
+        assert matched == stated, (classes, matched, stated)
+        loci = counts(header(out, "LOCUS_MATCHED"))
+        if stated == one:
+            assert loci["ORGANISATION"] == 0, loci
+        else:
+            assert len(loci) == 6 and all(loci.values()), loci

@@ -1,7 +1,7 @@
 ---
 name: cortex-platform-advisory-consultant
-description: Consult on what a vendor technology has historically been caught up in, what to detect as a result, and what to do about it once found. Answers three questions from a corpus of 1,142 threat advisory records joined to MITRE ATT&CK and D3FEND. One, scoping -- "I run this technology, what should I worry about" -- which works even when the corpus has never heard of the product. Two, rule design -- "here are the patterns or techniques I am considering, what does the corpus say". Three, coverage -- "what should I build that I have not got", ranked by gap against what the caller already implements. Answers cover the management, control and data planes, not only the plane the ranking favours. Use whenever someone names a firewall, VPN, EDR, cloud platform, OT device or any product they run and asks what to worry about, what to detect, what use cases to build, or where coverage is thin.
-version: 0.44.0
+description: Consult on what a vendor technology has historically been caught up in, what to detect as a result, and what to do about it once found. Answers three questions from a corpus of 1,223 threat advisory records joined to MITRE ATT&CK and D3FEND. One, scoping -- "I run this technology, what should I worry about" -- which works even when the corpus has never heard of the product. Two, rule design -- "here are the patterns or techniques I am considering, what does the corpus say". Three, coverage -- "what should I build that I have not got", ranked by gap against what the caller already implements. Answers cover the management, control and data planes, not only the plane the ranking favours. Use whenever someone names a firewall, VPN, EDR, cloud platform, OT device or any product they run and asks what to worry about, what to detect, what use cases to build, or where coverage is thin.
+version: 0.50.0
 license: AGPL-3.0-or-later
 ---
 
@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # cortex-platform-advisory-consultant
 
-The current version is 0.44.0; the per-version change history lives in [CHANGELOG.md](CHANGELOG.md).
+The current version is 0.50.0; the per-version change history lives in [CHANGELOG.md](CHANGELOG.md).
 
 
 Somebody names a technology they run. This skill returns what that technology, its
@@ -65,7 +65,9 @@ because `advise.py` selects and does not resolve.
 **Pass `--have` with the telemetry you collect**, as `evidence_type` values from
 `corpus/schema/vocab.json`, to either script. Without it every `DATA_GAP` comes back
 `UNASSESSED`, which is not the same answer as "no gap"; any other value is refused and named
-in `DECLARED_TELEMETRY_REJECTED`.
+in `DECLARED_TELEMETRY_REJECTED`. `DATA_GAP` compares those type tokens, not feeds, so it can
+report a false zero: `auth_log` declared for administrator logins meets a pattern needing VPN
+user logins. Hand-check what each declared type actually holds.
 
 **Read the echo before you read a finding.** Both scripts state what they did with the
 request, because a guess is returned in the same confident format as an exact match:
@@ -86,9 +88,7 @@ request, because a guess is returned in the same confident format as an exact ma
 - `advise.py` also prints `FINDINGS: N pattern(s) returned` and a `SELECTED_BY:` breakdown
   of that total across exact pattern id, exact ATT&CK id and free-text guess. `FINDINGS` is
   how many patterns are printed below, so it is the count to trust; the trailing `across N
-  shape(s) asked` is only how many free-text arguments you passed. Before 0.11.1 the
-  headline was that argument count under the key `SHAPES`, which read `0` on every exact
-  selection. If you are working from notes that say to read `SHAPES:`, they predate the fix.
+  shape(s) asked` is only how many free-text arguments you passed.
 
 Skipping those lines is the failure this section exists to prevent. The blocks under a guess
 are as complete, as specific and as citable as the blocks under an exact selection, and
@@ -117,12 +117,12 @@ used on a `RESOLUTION:` line:
 python3 scripts/consult.py "Portkey"                       # UNRESOLVED, tells you what to do
 python3 scripts/consult.py "Portkey" --as app.ai_platform  # 32 findings
 python3 scripts/consult.py "Portkey" \
-  --as app.ai_platform,network.proxy,security.pam,cloud.saas   # 116, all six loci filled
+  --as app.ai_platform,network.proxy,security.pam,cloud.saas   # 126, all six loci filled
 ```
 
 **Name every class the technology behaves as.** The measurement above is the argument: one
 class matched 32 findings and left ORGANISATION empty; naming what the thing also *is* -- a
-proxy, a credential store, a SaaS app -- matched 116 and filled all six loci. A single class
+proxy, a credential store, a SaaS app -- matched 126 and filled all six loci. A single class
 is usually an under-description.
 
 Every mode but `product` and `mechanism` prints a `CLASS_LEVEL_WARNING`, worded for the
@@ -165,8 +165,9 @@ that reached no record, and a mechanism answer adds `MECHANISM_WARNING:` when on
 looks like a name, with `CANDIDATE_CLASSES:` for an `--as` re-ask.
 
 **The header says which words resolved and which were refused.** `RESOLVED_BY:` follows
-`RESOLVED_TO:` and names the alias behind every vendor, product, class and sector. `GATED:`
-appears when a word matched an alias and was refused because it is also an ordinary word:
+`RESOLVED_TO:` and names the alias behind every vendor, product, class and sector, and any
+phrase consumed as naming no class. `GATED:` appears when a word matched an alias and was
+refused because it is also an ordinary word:
 `exchange` in "key exchange", `quantum` in "post-quantum", `IDs` in "event IDs", `ms` in
 "500 ms". Such a product word resolves only within two words of a name for its vendor or of
 an unambiguous product of that vendor, so `Cisco IOS` and `Cisco ASA and IOS` work and `iOS
@@ -341,7 +342,7 @@ Every key is prefixed, and neither takes a slot or clears `LOCUS_ABSENT`;
   spread looks wrong or before changing how the quota picks.
 - `references/answering-another-session.md` -- the one-call contract for a rule-design consult
   from another session, and the header and finding keys both scripts print. Read it when
-  the caller is a session rather than a person.
+  the caller is a session rather than a person, or to translate a firewall's logs into `--have`.
 - `references/exposures.md` -- what the `EXPOSURE` and `LIBRARY` blocks list, their order and
   header counts, and the handset refusal. Read it before relying on either block.
 - `references/emit-xql.md` -- what the XQL skeleton promises, its statuses and comment kinds,
@@ -368,8 +369,8 @@ One line per match. A technology with real history returns thirty or more record
 so **start here and expand only what the question needs** -- the full form of the
 same query costs about ten times as much to read.
 
-**The listing is capped and says so.** For the query above the header reads `20 of 38
-observation(s) and 10 of 89 exposure(s) shown, of 1142 records in corpus`, and an `OUTPUT CAPPED:` line names the flag to raise when the caps
+**The listing is capped and says so.** For the query above the header reads `20 of 42
+observation(s) and 10 of 91 exposure(s) shown, of 1223 records in corpus`, and an `OUTPUT CAPPED:` line names the flag to raise when the caps
 bite: `--limit` for observations, `--exposure-limit` for exposures, `--pattern-limit` for
 the library block, which shows six of the class's patterns by default. What a cap removes
 is the tail of the ranking, never the corpus, so raise them when the question is "what is
@@ -411,7 +412,7 @@ they came from: `LIBRARY_MATCH` quotes each pattern's own `derived_from`.
 
 ## What the corpus holds
 
-1,142 records in `corpus/observations/observations.jsonl`, grouped by vendor, plus 475
+1,223 records in `corpus/observations/observations.jsonl`, grouped by vendor, plus 544
 patterns. Two record types:
 
 - **`observation`** (`obs-`) -- hand-written, carries `how[]` detection logic.
@@ -428,8 +429,8 @@ on the **record**; the handoff supplies both unmerged.
 keyed by the ATT&CK ids every finding already prints, which is what lets a consultation
 answer what to do as well as what to look for. A block takes one control per tactic in
 turn, contain, eradicate and recover first, a control D3FEND maps directly before one it
-only infers, and names the rest in `NOT_SHOWN`. D3FEND covers 222 of the 407 technique
-ids this corpus cites, 12 through a revoked predecessor: the other 45% report the gap
+only infers, and names the rest in `NOT_SHOWN`. D3FEND covers 220 of the 406 technique
+ids this corpus cites, 12 through a revoked predecessor: the other 46% report the gap
 rather than an empty block, because silence must not read as coverage.
 
 `corpus/reference/response-doctrine.json` holds 12 sequencing and scoping rules, matched
@@ -439,7 +440,7 @@ appliance. Each cites the advisories that say it, with their own words. They are
 incident order rather than lifecycle order, so preparation comes last, being the part
 nobody can action today.
 
-`corpus/reference/attack-techniques.json` ships 1,166 ATT&CK v19.2 techniques with the
+`corpus/reference/attack-techniques.json` ships 1,184 ATT&CK v20.1 techniques with the
 log sources each is visible in and the elements ATT&CK says to tune locally, so a
 rule author needs no separate ATT&CK copy.
 
@@ -448,8 +449,8 @@ rule author needs no separate ATT&CK copy.
 In scope: what has happened to a vendor, product or product class; the detection
 logic and telemetry for each; carrying a class-level lesson across vendors, so
 somebody asking about their VPN concentrator gets more than their brand. A question naming
-only a vendor is carried to the classes of that vendor's own records, printed as
-`CLASSES_FROM_VENDOR:`.
+only a vendor is carried to its records' classes, or its product lines' where none exist,
+printed as `CLASSES_FROM_VENDOR:`.
 
 Out of scope: vulnerability management (CVEs are recorded where a source named
 them; this is not a feed); attribution (actor names are repeated as sources gave

@@ -30,16 +30,16 @@ differently from the label every finding prints.
 cent of records carry no network or telecom class, and a hand-read sample put 54 per
 cent of detection blocks outside any plane. The last three values exist because forcing
 a service desk or a dependency into "management plane" produces a label that fires on
-everything and therefore says nothing. Distribution over all 770 how-blocks: `CONTROL`
-206, `ENDPOINT` 190, `MANAGEMENT` 155, `ORGANISATION` 89, `DATA` 79, `SUPPLY` 51, with
-354 carrying a span. The 894 exposure records place as `CONTROL` 266, `DATA` 264,
-`ENDPOINT` 148, `MANAGEMENT` 131, `SUPPLY` 79, `ORGANISATION` 6. 89 of them carry
-`what.identifier_signals` and 24 are placed by it. `validate.py` prints both
-lines on every run, and a third counting what each per-block rule placed: 45 blocks placed
-without their record's surface, 30 of them on a supply surface and 1 by their host evidence;
-20 placed by a cloud administrative operation; 64 placed as a posture question; 2 placed off
+everything and therefore says nothing. Distribution over all 980 how-blocks: `CONTROL`
+302, `ENDPOINT` 238, `MANAGEMENT` 191, `ORGANISATION` 98, `DATA` 96, `SUPPLY` 55, with 480
+carrying a span. The 928 exposure records place as `DATA` 282, `CONTROL` 274,
+`ENDPOINT` 150, `MANAGEMENT` 137, `SUPPLY` 79, `ORGANISATION` 6. 90 of them carry
+`what.identifier_signals` and 25 are placed by it. `validate.py` prints both
+lines on every run, and a third counting what each per-block rule placed: 96 blocks placed
+without their record's surface, 70 of them on a supply surface and 3 by their host evidence;
+20 placed by a cloud administrative operation; 73 placed as a posture question; 2 placed off
 an administrative API class they never read; 2 placed by an administrative API class listed
-after the first; 7 placed by an endpoint class listed after the first; 15 patterns declaring
+after the first; 15 placed by an endpoint class listed after the first; 15 patterns declaring
 a locus.
 
 **`control plane` means the network sense here.** A cloud provider's control-plane API

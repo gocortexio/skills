@@ -9,7 +9,7 @@ a public repository, and the bundle's own README said it did not.
 It is maintainer-side now, and what ships in its place is generated from the corpus by
 `scripts/build_manifest.py`. That choice is what these tests protect. A manifest transcribed
 by hand from a document nobody outside the estate can read would rot precisely where nobody
-can check it -- which is the failure this bundle has already paid for once, in a release-gate
+can check it -- which is a failure this project has already paid for once, elsewhere, in a code
 comment whose hand-typed counts went stale and then decided something.
 
 Derived from the corpus, it is falsifiable by anyone holding the bundle.
@@ -180,9 +180,9 @@ def test_a_pattern_reachable_only_from_restricted_records_declares_it():
 def test_no_shipped_page_states_a_corpus_count_that_is_wrong():
     """A count typed into prose is a copy of the corpus, and a copy falls behind.
 
-    This bundle already knows that -- the docstring at the top of this file describes a
-    release-gate comment whose hand-typed counts went stale and then decided something, and
-    SOURCES.md was made derived for exactly that reason. The prose was not. Stripping 95 records
+    This bundle already knows that -- the docstring at the top of this file describes a code
+    comment elsewhere in this project whose hand-typed counts went stale and then decided
+    something, and SOURCES.md was made derived for exactly that reason. The prose was not. Stripping 95 records
     and 103 patterns left three shipped statements claiming 1,216 and 536, including the skill's
     own `description:`, which is the first thing a reader of a public skills repository sees.
 
@@ -235,3 +235,55 @@ def test_no_shipped_page_states_a_corpus_count_that_is_wrong():
         "matching one of them makes this test pass on a stale number".format(checked)
     )
     assert not wrong, "shipped prose states a corpus total that is wrong:\n  " + "\n  ".join(wrong)
+
+
+def test_the_readme_counts_the_patterns_each_rule_corpus_corroborates():
+    """F30 (0.47.0): the README states how many patterns name each rule corpus, and a release
+    adding a corroborated pattern moved both counts while the README kept the old ones."""
+    import re
+    with open(os.path.join(ROOT, "corpus", "patterns", "patterns.jsonl"), encoding="utf-8") as h:
+        patterns = [json.loads(line) for line in h if line.strip()]
+    readme = " ".join(open(os.path.join(ROOT, "README.md"), encoding="utf-8").read().split())
+    for corpus, label in (("SigmaHQ/sigma", "`SigmaHQ/sigma`"),
+                          ("splunk/security_content", "`splunk/security_content`")):
+        sourced = sum(1 for p in patterns if any(corpus in s for s in
+                      (p.get("external_corroboration") or {}).get("sources") or []))
+        line = readme.split(label, 1)[1].split("- `", 1)[0]
+        stated = [int(n) for n in re.findall(r"(\d+) in `external_corroboration.sources`", line)]
+        assert stated == [sourced], (corpus, stated, sourced)
+
+
+def test_the_readme_states_the_attack_reference_at_its_size():
+    """The README says it states the third-party terms itself because a reader "does not open"
+    the ATT&CK reference, and gives that file's size. The figure was written when the file was
+    545,731 bytes and stayed at 545 KB while an ATT&CK upgrade took it to 686,294 bytes. It is
+    kilobytes of 1,000 bytes, rounded down, as it was when written."""
+    import re
+    readme = " ".join(open(os.path.join(ROOT, "README.md"), encoding="utf-8").read().split())
+    stated = [int(n) for n in re.findall(r"does not open a (\d+) KB JSON", readme)]
+    size = os.path.getsize(os.path.join(ROOT, "corpus", "reference", "attack-techniques.json"))
+    assert stated == [size // 1000], (stated, size)
+
+
+def test_the_readme_lists_every_top_level_part_of_the_bundle_it_describes():
+    """'What is in this bundle' left out references/ and tests/ until 0.50.0. Every directory at
+    the bundle root is named there, so a new one cannot ship unlisted."""
+    readme = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
+    listing = readme.split("## What is in this bundle", 1)[1].split("\n## ", 1)[0]
+    dirs = sorted(d for d in os.listdir(ROOT)
+                  if os.path.isdir(os.path.join(ROOT, d)) and not d.startswith(".")
+                  and d not in ("__pycache__",))
+    missing = [d for d in dirs if "`{}/".format(d) not in listing]
+    assert not missing, "README's bundle listing omits: {}".format(missing)
+
+
+def test_the_corpus_readme_counts_the_kev_records_it_describes():
+    """corpus/README.md said 699 KEV-generated exposure records while the corpus held 727: the
+    count was right at 0.43.0, and stayed while later generator runs added products."""
+    import re
+    readme = " ".join(open(os.path.join(ROOT, "corpus", "README.md"), encoding="utf-8")
+                      .read().split())
+    stated = [int(n) for n in re.findall(r"(\d+) of the exposure records are generated from "
+                                         r"the CISA Known Exploited", readme)]
+    kev = sum(1 for r in records() if (r.get("id") or "").startswith("exp-kev-"))
+    assert stated == [kev], (stated, kev)

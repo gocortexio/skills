@@ -23,7 +23,8 @@ first places a block that reads only host evidence. A contested evidence type no
 part in the surface reach test either. Each rule is pinned on the corpus blocks the probes
 named, on synthetic blocks carrying only what the ladder reads, in both directions, and on
 the whole corpus: exactly eleven blocks move, and no pattern or exposure. Run with
-PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores it, but
+a copy of the directory made with cp, tar or rsync carries it.
 """
 import pathlib
 import re
@@ -65,6 +66,31 @@ HOST_LISTED = {
     "obs-google-sheets-visualization-api-browser-injected-crypto-skimmer#how3",
     "obs-microsoft-active-directory-ntds-shadow-copy-extraction#how1",
     "obs-anthropic-claude-code-session-parents-tunnel-and-persistence#how2",
+}
+
+# 0.49.0's telecommunications records added blocks of both shapes, each a host implant or web
+# shell read on the host: the FreePBX shell and its PHP process past an internet-facing
+# management surface, and the GTPDOOR, GPRS-DNS intrusion and web-shell tunnelling blocks on
+# records listing endpoint.os after a carrier class.
+TELCO_HOST_EVIDENCE = {
+    "obs-sangoma-freepbx-compromise-for-sip-trunk-theft#how1",
+    "obs-sangoma-freepbx-compromise-for-sip-trunk-theft#how3",
+}
+TELCO_HOST_LISTED = {
+    "obs-generic-gtp-tunnelled-backdoor-on-roaming-adjacent-hosts#how1",
+    "obs-generic-gtp-tunnelled-backdoor-on-roaming-adjacent-hosts#how2",
+    "obs-generic-gtp-tunnelled-backdoor-on-roaming-adjacent-hosts#how5",
+    "obs-generic-nested-web-shell-tunnelling-in-operator-networks#how2",
+    "obs-generic-telecom-core-intrusion-via-gprs-dns-and-signalling-hosts#how1",
+    "obs-generic-telecom-core-intrusion-via-gprs-dns-and-signalling-hosts#how4",
+}
+# 0.50.0's round adds two host_listed blocks, each host process evidence on a record listing
+# endpoint.os third: the offensive tooling run on a mobile-money operator's hosts, and the
+# SCTPE sample's hash matched on file and process events of signalling and core hosts. No
+# 0.50.0 record adds a block of the host_evidence, admin_api_listed or operation shapes.
+TELCO2_HOST_LISTED = {
+    "obs-generic-mobile-money-operator-credentials-used-to-pay-mule-accounts#how3",
+    "obs-generic-signalling-injected-through-a-nodes-own-sctp-associations#how4",
 }
 
 # The operation tier's blocks before the fourth validation, every one with every typed marker
@@ -348,9 +374,9 @@ def test_the_new_rules_place_exactly_these_blocks():
         rule = tier(consult.locus_for(record, how, None, LOCUS_MAP)[2])
         if rule in by_rule:
             by_rule[rule].add(consult.finding_key(record, index))
-    assert by_rule == {"host_evidence": {S7 + "#how0"},
+    assert by_rule == {"host_evidence": {S7 + "#how0"} | TELCO_HOST_EVIDENCE,
                        "admin_api_listed": {NODE + "#how0", NODE + "#how1"},
-                       "host_listed": HOST_LISTED,
+                       "host_listed": HOST_LISTED | TELCO_HOST_LISTED | TELCO2_HOST_LISTED,
                        "operation": OPERATION_BEFORE | {BEDROCK + "#how0",
                                                         STATE_FILE + "#how1"}}, by_rule
     for pattern in PATTERNS.values():
@@ -395,8 +421,13 @@ def test_siemens_no_longer_reports_endpoint_absent():
 
 def test_the_host_blocks_of_the_linux_kernel_listing_read_endpoint():
     """query-kev-growth: the restricted-library Unix credential-file block and two AI-platform
-    host blocks sat on CONTROL, so the listing's loci for those records named no ENDPOINT."""
-    out = run(SCRIPTS / "query.py", "Linux kernel")
+    host blocks sat on CONTROL, so the listing's loci for those records named no ENDPOINT.
+
+    What is held is each record's listing line, not its rank. Until 0.50.0 all three sat in the
+    default 20; that release's three Linux-host records (SCTP signalling injection 1st, the
+    IOS XR router 17th, the GRIDTIDE spreadsheet backdoor 18th) moved the AI-assistant record
+    to 23rd, so the listing is read in full."""
+    out = run(SCRIPTS / "query.py", "Linux kernel", "--limit", "100")
     loci = {}
     for line in out.splitlines():
         found = re.match(r"^obs (\S+) .* loci=(\S+)\s*$", line)
@@ -409,8 +440,9 @@ def test_the_host_blocks_of_the_linux_kernel_listing_read_endpoint():
 
 def test_the_credential_file_pattern_is_observed_on_endpoint():
     """revoked-and-family: the pattern's one citing block sat on CONTROL by its record's first
-    class, so a credential file read at a shell spanned ENDPOINT, CONTROL."""
+    class, so a credential file read at a shell spanned ENDPOINT, CONTROL. 0.49.0's FreePBX
+    record cites it a second time, declared ENDPOINT for the same reason."""
     out = run(SCRIPTS / "advise.py", "--patterns", "pat-credential-file-read-by-interactive-tool",
               "--no-verify")
     assert header(out, "LOCUS_SPAN") == "ENDPOINT", header(out, "LOCUS_SPAN")
-    assert header(out, "LOCUS_OBSERVED").startswith("ENDPOINT=1 "), header(out, "LOCUS_OBSERVED")
+    assert header(out, "LOCUS_OBSERVED").startswith("ENDPOINT=2 "), header(out, "LOCUS_OBSERVED")

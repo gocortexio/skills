@@ -17,6 +17,7 @@ Python 3.9+, standard library only. Run from the bundle root:
 
 import argparse
 import collections
+import ipaddress
 import json
 import os
 import pathlib
@@ -740,6 +741,144 @@ def check_markdown_disclosure(root, problems):
                         "example rather than a real filing.".format(found.group(0))))
 
 
+# An observation record carries no indicator address, by the owner's ruling of 2026-11-27: the
+# 0.49.0 drafting left out every address its sources published, and 0.49.1 stripped the ones
+# earlier releases had shipped. The reason is the gate this bundle passes before it is published.
+# It reads every address literal alike, so it cannot tell a published indicator from an estate
+# address, and an address that ships teaches it to pass addresses. This check applies the ruling
+# where a record or a pattern is drafted, so drafting cannot reintroduce one before the gate sees
+# it. It is not the gate's own rule and the two differ in both directions: this one is stricter
+# on escaped, defanged, zero-padded and IPv6 literals and on an address prefix in a regex marker,
+# and looser on a version-cued literal and on the special ranges that are not global, which the
+# gate blocks. A pattern is read too, because every block citing it inherits its markers.
+#
+# The exemptions are versions written as four numbers: `who.versions_affected` as a whole, where
+# records name affected builds and fixed releases; a literal straight after a version cue (a
+# word such as "build" or "V8", which may be followed by ':' or '=', or a "v" joined to the
+# digits) or after an object-identifier cue; and one straight before a build suffix, '-' and
+# letters then a dot and a digit. Measured on the shipped corpus, only V8 exempts anything outside
+# `who.versions_affected`, which is exempt whole; the other cues and the suffix were chosen in
+# advance, for versions and object identifiers written in prose, and none is a word an author
+# would put before an indicator. No example is spelled out here, because the gate reads this file
+# too. An address in the documentation, private, loopback and link-local ranges is never an
+# indicator and passes, as the loopback address in a local listener's marker must. Exposure
+# records are not read: they are generated from catalogues, and their descriptions carry version
+# strings no cue precedes.
+IPV4_LITERAL = re.compile(r"(?<![\d.])(\d{1,3}(?:\\?\.\d{1,3}){3})(?!\.?\d)")
+IPV6_CANDIDATE = re.compile(r"(?<![0-9A-Za-z:.])((?:[0-9A-Fa-f]{1,4})?(?::[0-9A-Fa-f]{0,4}){2,7})"
+                            r"(?![0-9A-Za-z:])")
+# Three numbers joined by dots, optionally escaped, then a dot and a regex construct where the
+# last number would be: a group, a class, an escape such as \d, or a dot. Read in a regex
+# marker's value only. In prose the same shape is a version branch with its last number left
+# open, which is not an address.
+REGEX_PREFIX = re.compile(r"(?<![\d.\\])(\d{1,3}(?:\\?\.\d{1,3}){2})\\?\.(?=[(\[\\.])")
+# The common defanging tokens, read as the dot or colon they stand for. A source's defanged
+# indicator is still its indicator, and the corpus already copies source defanging verbatim.
+DEFANG_DOT = re.compile(r"\[\.\]|\(\.\)|\{\.\}|\[dot\]|\(dot\)|\{dot\}|\s+dot\s+", re.IGNORECASE)
+DEFANG_COLON = re.compile(r"\[:\]")
+VERSION_CUE = re.compile(r"(?i)(?:\b(?:versions?|builds?|release|firmware|fixed in|v8|oid"
+                         r"|sysobjectid)\s*[:=]?\s*|\bv)$")
+VERSION_TAIL = re.compile(r"^-[A-Za-z]+\.\d")
+# Named although the ipaddress module already counts them as not global, because its notion
+# of global has moved between Python releases and these four are the ones the rule promises.
+DOCUMENTATION_RANGES = tuple(ipaddress.ip_network(n) for n in (
+    "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32"))
+ADDRESS_EXEMPT_PATHS = (("who", "versions_affected"),)
+
+
+def indicator_address(literal):
+    """The address a literal names when it is a global unicast one, else None."""
+    text = literal.replace("\\", "")
+    if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", text):
+        # The ipaddress module refuses a zero-padded number, which other parsers accept, so
+        # the padding is dropped and each number read as decimal.
+        text = ".".join(str(int(number)) for number in text.split("."))
+    try:
+        address = ipaddress.ip_address(text)
+    except ValueError:
+        return None
+    if any(address in net for net in DOCUMENTATION_RANGES if net.version == address.version):
+        return None
+    if (address.is_private or address.is_loopback or address.is_link_local
+            or address.is_multicast or address.is_unspecified or address.is_reserved
+            or not address.is_global):
+        return None
+    return str(address)
+
+
+def refanged(text):
+    """The text with its defanging tokens read as the dots and colons they stand for."""
+    return DEFANG_COLON.sub(":", DEFANG_DOT.sub(".", text))
+
+
+def addresses_in(text, regex=False):
+    """Every indicator address written in one string, version-shaped literals left out.
+
+    `regex` is set for a regex marker's value, where an address prefix followed by a regex
+    construct names the addresses it matches and is refused as their network.
+    """
+    text = refanged(text)
+    found = []
+    for pattern in (IPV4_LITERAL, IPV6_CANDIDATE):
+        for match in pattern.finditer(text):
+            if VERSION_CUE.search(text[:match.start()]) or VERSION_TAIL.match(
+                    text[match.end():]):
+                continue
+            address = indicator_address(match.group(1))
+            if address:
+                found.append(address)
+    if regex:
+        for match in REGEX_PREFIX.finditer(text):
+            if VERSION_CUE.search(text[:match.start()]):
+                continue
+            prefix = ".".join(str(int(n)) for n in match.group(1).replace("\\", "").split("."))
+            if indicator_address(prefix + ".1"):
+                found.append(prefix + ".0/24")
+    return found
+
+
+def check_indicator_addresses(record, where, problems, pattern=False):
+    """No global address literal in an observation's or a pattern's markers, iocs, fields or
+    free text. `pattern` is set for a pattern, which carries no record_type."""
+    if not pattern and record.get("record_type") != "observation":
+        return
+
+    def walk(value, path, regex=False):
+        if tuple(path) in ADDRESS_EXEMPT_PATHS:
+            return
+        if isinstance(value, dict):
+            in_regex = value.get("match") == "regex"
+            for key, item in value.items():
+                walk(item, path + [key], in_regex and key == "value")
+        elif isinstance(value, list):
+            for index, item in enumerate(value):
+                walk(item, path + [index], regex)
+        elif isinstance(value, str):
+            for address in addresses_in(value, regex):
+                shown = "".join("[{}]".format(p) if isinstance(p, int) else
+                                ("." if n else "") + p for n, p in enumerate(path))
+                problems.append(Problem(where, "{} carries the address {}. By the owner's ruling "
+                                        "of 2026-11-27 {} carries no indicator address, written "
+                                        "plainly, escaped, defanged or as a prefix in a regex: "
+                                        "the gate this bundle passes before it is published "
+                                        "reads every address literal alike and cannot tell a "
+                                        "published indicator from an estate address. Keep the "
+                                        "domain, hash, path or behaviour, and say the source "
+                                        "publishes the address and this {} does not carry it. A "
+                                        "version written as four numbers passes straight after "
+                                        "a version cue (version, build, release, firmware, fixed "
+                                        "in, V8, each of which may be followed by ':' or '=', or "
+                                        "a v joined to the digits), an object identifier after "
+                                        "OID or sysObjectID, and a build string before a suffix "
+                                        "of '-', letters, a dot and a number; each version in a "
+                                        "list takes its own cue".format(
+                                            shown, address,
+                                            "a pattern" if pattern else "an observation",
+                                            "pattern" if pattern else "record")))
+
+    walk(record, [])
+
+
 def check_record_type(record, where, problems):
     """The two record shapes have different obligations; the schema alone cannot express this."""
     kind = record.get("record_type")
@@ -1371,8 +1510,50 @@ def check_seed_support(record, where, problems):
 
 # The modes resolve() knows for a gated class alias, and the platforms query.py breaks ties on.
 CLASS_GATE_MODES = ("upper", "refuse_near", "require_near")
+# A sector gate (0.47.0) has one mode, `compound`, and a class gate may not use it.
+SECTOR_GATE_MODES = ("compound",)
+# Words that never form a technical compound with a sector word. A compound list holding one
+# refuses ordinary questions ("power on our substations", "our research labs", "research is our
+# business"), which is how two review rounds found sector questions lost.
+FUNCTION_WORDS = frozenset((
+    "a an the this that these those our your their my his her its we you they it i "
+    "on of off in into onto at by for from to with without under over about as is are was were "
+    "be been being has have had do does did and or but nor not no so if then than "
+    "new old first second third previous prior older earlier own use free source published "
+    "states exists began concentrates own").split())
 PLATFORMS = ("windows", "linux", "macos", "unix")
 SENTINEL_VENDORS = ("any", "Multiple")
+
+
+def check_compound_lists(gate, key, rule, aliases, where, problems):
+    """A compound sector gate's lists: lists of non-empty strings (a string where a list belongs
+    is read one character at a time), at least one of before and after, no function word, and no
+    word that is also an admit word, which the admit check would make a dead entry."""
+    lists = {}
+    for side in ("before", "after"):
+        value = rule.get(side)
+        if value is None:
+            continue
+        if not isinstance(value, list) or not all(isinstance(w, str) and w.strip() for w in value):
+            problems.append(Problem(where, "{} {!r} {} is not a list of non-empty strings".format(
+                gate, key, side)))
+            continue
+        lists[side] = value
+    if not lists.get("before") and not lists.get("after"):
+        problems.append(Problem(where, "{} {!r} (compound) lists no compound words before or "
+                                "after it".format(gate, key)))
+    admit = aliases.get("sector_gate_admit")
+    admit = set(admit) if isinstance(admit, list) else set()
+    for side, words in lists.items():
+        for word in words:
+            # Every token a function word: "on", "of the", "our". A longer compound may carry
+            # one ("built in", "open source") because its other word makes it technical.
+            if word.split() and all(w in FUNCTION_WORDS for w in word.lower().split()):
+                problems.append(Problem(where, "{} {!r} {} entry {!r} is a function word, which "
+                                        "forms no technical compound".format(gate, key, side, word)))
+            if word in admit:
+                problems.append(Problem(where, "{} {!r} {} entry {!r} is also an admit word, so it "
+                                        "can never refuse".format(gate, key, side, word)))
 
 
 def check_aliases(aliases, vocab, problems):
@@ -1389,7 +1570,8 @@ def check_aliases(aliases, vocab, problems):
         return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]+", " ", key.lower())).strip()
 
     tables = {name: {norm(k) for k in (aliases.get(name) or {})}
-              for name in ("product_aliases", "vendor_aliases", "class_aliases")}
+              for name in ("product_aliases", "vendor_aliases", "class_aliases",
+                           "sector_aliases")}
     classes = set(vocab.get("product_class") or {})
     for key, value in (aliases.get("vendor_aliases") or {}).items():
         if value in SENTINEL_VENDORS:
@@ -1398,7 +1580,8 @@ def check_aliases(aliases, vocab, problems):
     for gate, table in (("ambiguous_aliases", "product_aliases"),
                         ("_ambiguous_reviewed_keep", "product_aliases"),
                         ("ambiguous_vendor_aliases", "vendor_aliases"),
-                        ("ambiguous_class_aliases", "class_aliases")):
+                        ("ambiguous_class_aliases", "class_aliases"),
+                        ("ambiguous_sector_aliases", "sector_aliases")):
         for key, reason in (aliases.get(gate) or {}).items():
             if norm(key) not in tables[table]:
                 problems.append(Problem(where, "{} key {!r} is not a key of {}".format(
@@ -1406,24 +1589,58 @@ def check_aliases(aliases, vocab, problems):
             text = reason.get("reason") if isinstance(reason, dict) else reason
             if not str(text or "").strip():
                 problems.append(Problem(where, "{} key {!r} gives no reason".format(gate, key)))
-            if gate == "ambiguous_class_aliases":
+            # A sector gate (0.47.0) is read by the same class_gate() as a class gate, with its
+            # own mode; a mode resolve() does not know refuses the word.
+            if gate in ("ambiguous_class_aliases", "ambiguous_sector_aliases"):
                 mode = (reason or {}).get("mode") if isinstance(reason, dict) else None
-                if mode not in CLASS_GATE_MODES:
-                    problems.append(Problem(where, "ambiguous_class_aliases {!r} has mode {!r}, "
-                                            "not one of {}".format(key, mode,
-                                                                   ", ".join(CLASS_GATE_MODES))))
+                modes = CLASS_GATE_MODES if gate == "ambiguous_class_aliases" else SECTOR_GATE_MODES
+                if mode not in modes:
+                    problems.append(Problem(where, "{} {!r} has mode {!r}, not one of {}".format(
+                        gate, key, mode, ", ".join(modes))))
+                elif mode == "compound":
+                    check_compound_lists(gate, key, reason, aliases, where, problems)
                 elif mode != "upper" and not (reason or {}).get("near"):
-                    problems.append(Problem(where, "ambiguous_class_aliases {!r} ({}) lists no "
-                                            "context words".format(key, mode)))
+                    problems.append(Problem(where, "{} {!r} ({}) lists no context words".format(
+                        gate, key, mode)))
                 if isinstance(reason, dict) and "acronym_plural" in reason and (
                         mode != "upper" or not isinstance(reason["acronym_plural"], bool)):
-                    problems.append(Problem(where, "ambiguous_class_aliases {!r} sets "
-                                            "acronym_plural, which is a true or false for the "
-                                            "upper mode only".format(key)))
+                    problems.append(Problem(where, "{} {!r} sets acronym_plural, which is a true "
+                                            "or false for the upper mode only".format(gate, key)))
+                if isinstance(reason, dict) and "after_number" in reason and (
+                        mode != "compound" or not isinstance(reason["after_number"], bool)):
+                    problems.append(Problem(where, "{} {!r} sets after_number, which is a true "
+                                            "or false for the compound mode only".format(gate, key)))
+    admit = aliases.get("sector_gate_admit")
+    if aliases.get("ambiguous_sector_aliases") and (
+            not isinstance(admit, list) or not all(isinstance(w, str) and w.strip() for w in admit)):
+        problems.append(Problem(where, "sector_gate_admit is not a list of non-empty strings"))
     overlap = {norm(k) for k in aliases.get("ambiguous_aliases") or {}} \
         & {norm(k) for k in aliases.get("_ambiguous_reviewed_keep") or {}}
     for key in sorted(overlap):
         problems.append(Problem(where, "{!r} is both gated and reviewed as kept".format(key)))
+    # class_neutral_terms (0.45.0): phrases resolve() reads after every alias table, consumes,
+    # and resolves to no class. A key that is also an alias of any table is claimed by the alias
+    # first, so the entry would do nothing while reading as though it did; it is refused. Each
+    # carries the reason RESOLVED_BY prints, and consult.py joins that line's items with "; ",
+    # so a reason holding one would print as two items.
+    neutral = aliases.get("class_neutral_terms")
+    if neutral is not None and not isinstance(neutral, dict):
+        problems.append(Problem(where, "class_neutral_terms is not a map of a phrase to the "
+                                "reason it names no class"))
+        neutral = {}
+    alias_tables = dict(tables, sector_aliases={norm(k) for k in
+                                                aliases.get("sector_aliases") or {}})
+    for key, reason in (neutral or {}).items():
+        for name in sorted(alias_tables):
+            if norm(key) in alias_tables[name]:
+                problems.append(Problem(where, "class_neutral_terms key {!r} is also a key of {}"
+                                        .format(key, name)))
+        if not isinstance(reason, str) or not reason.strip():
+            problems.append(Problem(where, "class_neutral_terms key {!r} gives no reason"
+                                    .format(key)))
+        elif ";" in reason:
+            problems.append(Problem(where, "class_neutral_terms key {!r} has a ';' in its reason, "
+                                    "which RESOLVED_BY prints as a second item".format(key)))
     for key in aliases.get("singular_only") or []:
         if not any(norm(key) in names for names in tables.values()):
             problems.append(Problem(where, "singular_only {!r} is not an alias".format(key)))
@@ -1450,6 +1667,29 @@ def check_aliases(aliases, vocab, problems):
                 problems.append(Problem(where, "vendor_families line {!r} has two parents, {!r} "
                                         "and {!r}".format(line, seen[line], head)))
             seen[line] = head
+    # An implied sector (0.49.0) orders every answer naming its key, so a key that names no
+    # vendor or product the tables resolve does nothing, and a value outside the sector
+    # vocabulary lifts nothing, and neither would show anywhere but here.
+    implied = aliases.get("implied_sectors") or {}
+    if implied:
+        # What resolve() can yield: a vendor alias's vendor, a product alias's vendor or product.
+        entries = [e for e in (aliases.get("product_aliases") or {}).values() if isinstance(e, dict)]
+        vendors = (set((aliases.get("vendor_aliases") or {}).values())
+                   | {e.get("vendor") for e in entries}) - set(SENTINEL_VENDORS) - {None}
+        products = {e.get("product") for e in entries} - {None}
+        sectors = set((vocab or {}).get("target_sector") or [])
+        for name, sector in implied.items():
+            if name.startswith("_"):
+                continue
+            if name not in vendors and name not in products:
+                problems.append(Problem(where, "implied_sectors {!r} is neither a vendor nor a "
+                                        "product the alias tables resolve".format(name)))
+            if not isinstance(sector, str):
+                problems.append(Problem(where, "implied_sectors {!r} implies {!r}, which is not "
+                                        "one sector".format(name, sector)))
+            elif sectors and sector not in sectors:
+                problems.append(Problem(where, "implied_sectors {!r} implies {!r}, which is not a "
+                                        "target_sector in vocab.json".format(name, sector)))
     for group in aliases.get("vendor_spellings") or []:
         if not isinstance(group, list) or len(group) < 2:
             problems.append(Problem(where, "vendor_spellings entry {!r} is not a list of two or "
@@ -1595,6 +1835,9 @@ def main():
                                            xdm_fields, where, "pattern", problems)
                 check_literal_backslashes(pattern.get("markers"), where, "pattern", "markers",
                                           problems)
+                # Every block citing a pattern inherits its markers, so an address in one would
+                # reach every such block; the observation's rule reads the pattern whole.
+                check_indicator_addresses(pattern, where, problems, pattern=True)
                 if xdm_fields:
                     check_sketch(pattern.get("xql_sketch"), xdm_fields, where, problems)
                 for tid in pattern.get("technique") or []:
@@ -1637,6 +1880,7 @@ def main():
             check_schema(record, schema, where, problems)
             check_vocab(record, vocab, where, problems)
             check_disclosure(record, where, problems)
+            check_indicator_addresses(record, where, problems)
             check_record_type(record, where, problems)
             check_dates(record, where, problems)
             check_seed_support(record, where, problems)
@@ -1806,7 +2050,7 @@ def main():
     # The reference carried Enterprise and ICS only until 2026-08-27, which made a
     # Mobile-domain id out of scope rather than wrong -- T1451 and T1430 were cited by
     # four pieces of content and resolved against nothing by design. It now carries all
-    # three domains and the count is 410/410.
+    # three domains, and every cited id resolves; the count is printed, never written here.
     #
     # Still reported and never fatal, but for a different reason now. ATT&CK renumbers
     # and revokes between releases, so an id that stops resolving is a signal to go and

@@ -14,7 +14,8 @@ printed and comparing. That is what these tests do, per script, per selection pa
 advise.py has its own file. This one covers the rest, and exists so a script gaining a
 truncation later cannot quietly acquire the same defect.
 
-Run with PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+Run with PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores
+it, but a copy of the directory made with cp, tar or rsync carries it.
 """
 import collections
 import json
@@ -604,6 +605,13 @@ def test_validate_refuses_an_alias_gate_that_points_at_nothing(tmp_path):
     aliases["ambiguous_class_aliases"]["ids"]["mode"] = "uppercase"
     aliases["vendor_aliases"]["somebody"] = "any"
     aliases["platform_of"]["linux"] = "penguin"
+    # class_neutral_terms (0.45.0): a phrase that is also an alias of any table, sectors
+    # included, is claimed by the alias first and does nothing; a reason is printed in
+    # RESOLVED_BY, so it must exist and must not hold the "; " that line separates items with.
+    aliases["class_aliases"]["network element"] = "telecom.ran"
+    aliases["class_neutral_terms"]["electric"] = "a sector word"
+    aliases["class_neutral_terms"]["element manager"] = ""
+    aliases["class_neutral_terms"]["telecom kit"] = "any kit; of any class"
     path.write_text(json.dumps(aliases, indent=2), encoding="utf-8")
 
     code, out, _ = run("validate.py", "--corpus", str(corpus))
@@ -613,5 +621,50 @@ def test_validate_refuses_an_alias_gate_that_points_at_nothing(tmp_path):
                      "ambiguous_vendor_aliases key 'ms' gives no reason",
                      "ambiguous_class_aliases 'ids' has mode 'uppercase'",
                      "vendor alias 'somebody' names 'any', which is not a vendor",
-                     "platform_of 'linux' is 'penguin'"):
+                     "platform_of 'linux' is 'penguin'",
+                     "class_neutral_terms key 'network element' is also a key of class_aliases",
+                     "class_neutral_terms key 'electric' is also a key of sector_aliases",
+                     "class_neutral_terms key 'element manager' gives no reason",
+                     "class_neutral_terms key 'telecom kit' has a ';' in its reason"):
+        assert expected in out, expected
+
+
+def test_validate_refuses_a_sector_gate_that_points_at_nothing(tmp_path):
+    """The sector gate (0.47.0) is read by the same class_gate() as a class gate, so it is held
+    to its rules: a key that is no sector alias protects nothing, a sector gate takes only the
+    compound mode and a class gate never does, and a compound gate with no compound words refuses
+    nothing while reading as though it gated the word."""
+    corpus = _corpus_copy(tmp_path)
+    path = corpus / "schema" / "aliases.json"
+    aliases = json.loads(path.read_text(encoding="utf-8"))
+    gates = aliases["ambiguous_sector_aliases"]
+    gates["not-a-sector-word"] = {"reason": "a reason", "mode": "compound", "after": ["x"]}
+    gates["transport"]["mode"] = "require_near"
+    gates["power"] = {"reason": "a reason", "mode": "compound"}
+    gates["research"]["reason"] = ""
+    # The final review (F2, F7, F10): a string where a list belongs is read one character at a
+    # time, a function word forms no technical compound, and an admit word in a refuse list is
+    # a dead entry the admit check always overrides.
+    gates["utility"]["after"] = "server"
+    gates["health"]["after"] = gates["health"]["after"] + ["on", "of the"]
+    gates["generation"]["before"] = gates["generation"]["before"] + ["public"]
+    aliases["ambiguous_class_aliases"]["ids"] = {"reason": "test", "mode": "compound",
+                                                 "after": ["zzz"]}
+    path.write_text(json.dumps(aliases, indent=2), encoding="utf-8")
+
+    code, out, _ = run("validate.py", "--corpus", str(corpus))
+    assert code == 1, out[:400]
+    for expected in ("ambiguous_sector_aliases key 'not-a-sector-word' is not a key of "
+                     "sector_aliases",
+                     "ambiguous_sector_aliases 'transport' has mode 'require_near', not one of "
+                     "compound",
+                     "ambiguous_sector_aliases 'power' (compound) lists no compound words before "
+                     "or after it",
+                     "ambiguous_sector_aliases key 'research' gives no reason",
+                     "ambiguous_sector_aliases 'utility' after is not a list of non-empty strings",
+                     "ambiguous_sector_aliases 'health' after entry 'on' is a function word",
+                     "ambiguous_sector_aliases 'health' after entry 'of the' is a function word",
+                     "ambiguous_sector_aliases 'generation' before entry 'public' is also an admit "
+                     "word",
+                     "ambiguous_class_aliases 'ids' has mode 'compound'"):
         assert expected in out, expected

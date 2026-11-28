@@ -10,7 +10,8 @@ D3FEND table -- keyed on pre-19.2 ids -- joined T1685 to nothing while T1562.001
 countermeasures. The generators now emit the lifecycle and re-key through it, and these
 tests hold the shipped files to that.
 
-Run with PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+Run with PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores
+it, but a copy of the directory made with cp, tar or rsync carries it.
 """
 import json
 import pathlib

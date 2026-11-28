@@ -54,6 +54,9 @@
   "xdm.source.ipv4": {
    "type": "IPv4"
   },
+  "xdm.source.process.executable.path": {
+   "type": "String"
+  },
   "xdm.source.process.name": {
    "type": "String"
   },
@@ -97,7 +100,13 @@
   "xdm.target.process.command_line": {
    "type": "String"
   },
+  "xdm.target.process.executable.md5": {
+   "type": "String"
+  },
   "xdm.target.process.executable.path": {
+   "type": "String"
+  },
+  "xdm.target.process.executable.sha256": {
    "type": "String"
   },
   "xdm.target.process.name": {

@@ -24,6 +24,7 @@
   "server.database": "Database engine",
   "server.file_transfer": "Managed file transfer product",
   "server.mail": "Mail server",
+  "server.dns": "DNS server: an authoritative or recursive name server",
   "server.hypervisor": "Hypervisor or virtualisation host",
   "app.collaboration": "Chat, conferencing or document collaboration platform",
   "app.itsm": "IT service management or ticketing platform",
@@ -61,7 +62,9 @@
   "telecom.ran": "Radio access network: base stations, gNB, O-RAN components and the air interface",
   "telecom.core": "Mobile core network functions, control plane and user plane",
   "telecom.signalling": "Inter-operator signalling and roaming interconnect, including SS7, Diameter and GTP",
-  "telecom.subscriber": "Subscriber equipment and identity: UE, SIM and subscriber databases"
+  "telecom.subscriber": "Subscriber equipment and identity: UE, SIM and subscriber databases",
+  "telecom.voice": "Carrier voice: IMS, session border controllers, call session controllers and softswitches, media servers and media gateways, and SIP interconnect between operators. An enterprise PBX or unified communications platform is app.collaboration",
+  "telecom.bss": "Operator business support: billing, charging and mediation, call detail record stores, subscriber CRM and order management"
  },
  "role": {
   "victim": "The technology itself was exploited, compromised or targeted",

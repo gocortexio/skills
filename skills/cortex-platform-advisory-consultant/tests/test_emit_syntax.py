@@ -18,7 +18,8 @@ rule author's. Until 0.43.0 it was also wrong, and nothing tested what it printe
 - the text printed no caveat, and the JSON dropped the legacy field tests and cut the
   countermeasures at twelve with no count.
 
-Run with PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+Run with PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores
+it, but a copy of the directory made with cp, tar or rsync carries it.
 """
 import json
 import pathlib
@@ -1391,6 +1392,10 @@ EVENT_TYPE_LITERALS = {
     "OPERATION_TYPE_REGISTRY_DELETE_KEY": "an XDM_CONST.OPERATION_TYPE member",
     "OPERATION_TYPE_REGISTRY_DELETE_VALUE": "an XDM_CONST.OPERATION_TYPE member",
     "OPERATION_TYPE_FILE_REMOVE": "an XDM_CONST.OPERATION_TYPE member",
+    "OPERATION_TYPE_FILE_CREATE": "an XDM_CONST.OPERATION_TYPE member",
+    "OPERATION_TYPE_FILE_WRITE": "an XDM_CONST.OPERATION_TYPE member",
+    "OPERATION_TYPE_FILE_RENAME": "an XDM_CONST.OPERATION_TYPE member",
+    "INVITE": "a SIP request method (RFC 3261), as an SBC or SIP proxy log writes it",
 }
 
 

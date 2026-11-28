@@ -12,7 +12,8 @@ The invariant these tests hold is that the header count and the findings underne
 cannot disagree, whichever path selected them. They run the CLI rather than the
 functions, because the contract is the printed text.
 
-Run with PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+Run with PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores
+it, but a copy of the directory made with cp, tar or rsync carries it.
 """
 import pathlib
 import re
@@ -159,7 +160,8 @@ def test_url_liveness_counts_what_it_printed_unchecked():
             entry.get("checked", "1970-01-01"))).days <= A.STALE_DAYS
     line = re.search(r"^URL_LIVENESS: (\d+) distinct URLs, 0 re-checked this run, 0 unreachable "
                      r"this run \(network, not a verdict\), (\d+) with no fresh verdict in the "
-                     r"cache and printed unchecked, with no marker", out, re.M)
+                     r"cache and printed unchecked: a stale verdict with its old marker, a URL the "
+                     r"cache lacks with none", out, re.M)
     assert line, out[:2500]
     assert int(line.group(1)) == len(urls)
     assert int(line.group(2)) == sum(1 for u in urls if not fresh(u))

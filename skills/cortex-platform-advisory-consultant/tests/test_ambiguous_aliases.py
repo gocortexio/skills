@@ -519,8 +519,9 @@ def test_query_json_carries_the_resolution():
     resolved = json.loads(done.stdout)["resolved"]
     assert resolved["products"] == [] and resolved["vendors"] == []
     assert any(g.startswith("quantum (product Check Point") for g in resolved["gated"])
+    # class_phrases since 0.49.0: the phrases a class alias consumed, which refine the order.
     assert set(resolved) == {"vendors", "products", "classes", "sectors", "terms",
-                             "resolved_by", "gated"}
+                             "resolved_by", "gated", "class_phrases"}
 
 
 # --- 0.43.0: a plural that is another word, and a renamed vendor ---------------------------

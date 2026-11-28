@@ -9,8 +9,10 @@ lines, and the page listed none of them for `consult.py`. These tests read the l
 the page and hold them to real output, both ways: nothing printed that the page does not
 name, and nothing named that no probe below prints.
 
-Run with PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+Run with PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores
+it, but a copy of the directory made with cp, tar or rsync carries it.
 """
+import os
 import pathlib
 import re
 import subprocess
@@ -115,8 +117,8 @@ def test_the_consultation_finding_keys_are_the_documented_list_in_order():
             block, page)
 
 
-def advise_blocks(*argv):
-    out = run("advise.py", "--no-verify", *argv)
+def advise_blocks(*argv, out=None):
+    out = run("advise.py", "--no-verify", *argv) if out is None else out
     header, blocks, current = [], [], None
     for line in out.splitlines():
         if line.startswith("--- PATTERN_ID:"):
@@ -146,3 +148,78 @@ def test_the_advise_keys_are_the_documented_lists():
         for block in blocks:
             assert block == fields, "advise.py {} prints pattern keys {} where the page lists {}" \
                 .format(argv, block, fields)
+
+
+# Named in the header list as values or history, not as keys a line opens with: REVOKED and
+# DEPRECATED are what an ATTACK_REQUESTED line says of an id, and SHAPES is the headline's name
+# before 0.11.1.
+NOT_HEADER_KEYS = {"REVOKED", "DEPRECATED", "SHAPES"}
+
+
+def advise_verified(tmp_path, *argv):
+    """advise.py without --no-verify, so the lines a re-check prints print too. It runs against
+    a copy of the corpus, so the bundle's cache is never written, with a stub curl first on
+    PATH answering every URL with a titled page, so nothing reaches the network."""
+    import shutil
+    corpus = tmp_path / "corpus"
+    shutil.copytree(str(BUNDLE / "corpus"), str(corpus))
+    cache = corpus / "reference" / "url-liveness.json"
+    cache.write_text("{}", encoding="utf-8")
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    stub = bindir / "curl"
+    stub.write_text(
+        "#!{}\n"
+        "import sys\n"
+        "args = sys.argv[1:]\n"
+        "fmt = args[args.index('-w') + 1] if '-w' in args else ''\n"
+        "sys.stdout.write('<title>Stub page</title>' + fmt.replace('\\\\n', '\\n')\n"
+        "                 .replace('%{{http_code}}', '200')\n"
+        "                 .replace('%{{content_type}}', 'text/html'))\n".format(sys.executable),
+        encoding="utf-8")
+    stub.chmod(0o755)
+    env = dict(os.environ, PATH=str(bindir) + os.pathsep + os.environ.get("PATH", ""),
+               PYTHONDONTWRITEBYTECODE="1")
+    done = subprocess.run([sys.executable, "-B", str(SCRIPTS / "advise.py"), "--corpus",
+                           str(corpus), *argv], capture_output=True, text=True, timeout=300,
+                          env=env)
+    assert done.returncode in (0, 1), done.stderr
+    assert re.search(r"^URL_LIVENESS: \d+ distinct URLs, [1-9]\d* re-checked this run",
+                     done.stdout, re.M), "the stub curl was never asked: " + done.stdout[:2000]
+    return done.stdout
+
+
+def test_every_documented_advise_header_key_prints_in_some_probe(tmp_path):
+    """The other direction. The page named URL_NOT_VERIFIED, and nothing held it there: every
+    probe above passes --no-verify, where the line never prints, and a page losing the key
+    passed. One probe here re-checks its URLs through a stub curl."""
+    heads = documented("The header opens with", "NO_MATCH")
+    printed = set()
+    for argv in (["--attack", "T1003"], ["--patterns", "pat-log-forwarding-gap,pat-nonexistent"],
+                 ["--attack", "T1550.002"], ["a device stops sending logs"]):
+        printed |= set(advise_blocks(*argv)[0])
+    verified, _ = advise_blocks(out=advise_verified(tmp_path, "--patterns",
+                                                    "pat-edge-appliance-integrity-mismatch"))
+    extra = set(verified) - set(heads)
+    assert not extra, "advise.py, re-checking, prints header keys the page does not name: {}" \
+        .format(sorted(extra))
+    assert "URL_NOT_VERIFIED" in verified
+    never = set(heads) - NOT_HEADER_KEYS - printed - set(verified)
+    assert not never, "the page names advise header keys no probe prints: {}".format(sorted(never))
+
+
+def test_the_firewall_translation_quotes_the_vocabulary_and_names_only_its_values():
+    """K52 (2026-11-08 note): a firewall's logs are translated into --have values against
+    vocab.json's own definitions, and file_artefact is excluded because of its definition. The
+    page quotes each definition it relies on, so a definition edited in the vocabulary has to be
+    carried to the page in the same change."""
+    import json
+    vocab = json.loads((BUNDLE / "corpus" / "schema" / "vocab.json").read_text(encoding="utf-8"))
+    evidence = vocab["evidence_type"]
+    text = " ".join(PAGE.read_text(encoding="utf-8").split())
+    section = text.split("**What a firewall gives `--have` (0.47.0).**")[1].split("**Prefer")[0]
+    for value in ("netflow", "network_ids", "dns", "http_proxy", "file_artefact"):
+        assert '"{}"'.format(evidence[value]) in section, (value, evidence[value])
+    named = set(re.findall(r"`([a-z_]+)`", section)) - {"have", "evidence_type"}
+    assert named <= set(evidence), named - set(evidence)
+    assert "OBSERVED on one lab firewall" in section

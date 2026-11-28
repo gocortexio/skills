@@ -13,7 +13,8 @@ first group and the multiplier can only reorder them inside it.
 This test passes against the ranking as it stands and exists to keep passing through any
 change to the sort key.
 
-Run with PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+Run with PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores
+it, but a copy of the directory made with cp, tar or rsync carries it.
 """
 import json
 import pathlib
@@ -610,7 +611,7 @@ def test_block_scope_reads_the_block_and_leaves_other_records_alone():
 # The 2026-10-01 review of the fix above: block_scope() demoted a block whenever the resolver
 # found any other product in its text, and about a dozen blocks that are about what was asked
 # lost the tier that way, each labelled "this block concerns another". These are the review's
-# cases; each was demoted at 668299e.
+# cases; each was demoted by the fix above.
 
 REMOTE_ENCRYPTION = "obs-generic-ransomware-remote-encryption-of-shares-from-single-host"
 WORM = "obs-generic-self-replicating-package-worm-via-install-hook"
@@ -921,7 +922,8 @@ def test_an_exposures_only_answer_carries_its_handset_refusal():
 # false. "Synacor Zimbra Collaboration Suite (ZCS)" drew its whole product tier from the
 # web-server campaign: an antivirus exclusion for IIS's module directory, an ASP.NET ViewState
 # block and a block that is not a detection. "VMware ESXi" took shadow-copy deletion, Windows
-# domain account creation and LDAP share enumeration at product tier. Each held at 5b12154.
+# domain account creation and LDAP share enumeration at product tier. Each still held after
+# the second review's fix.
 
 HIVE = "obs-generic-hive-ransomware-as-a-service-with-log-and-recovery-destruction"
 HELPDESK = "obs-generic-helpdesk-impersonation-to-ransomware-deployment"

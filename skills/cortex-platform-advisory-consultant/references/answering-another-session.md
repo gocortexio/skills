@@ -64,7 +64,10 @@ whenever how-blocks cite the id under patterns it does not select, whether or no
 any, and names each record carrying them that cites no pattern returned, so appears nowhere
 else in the answer. `SHAPES_EMPTY`,
 `DECLARED_TELEMETRY` and `DECLARED_TELEMETRY_REJECTED` follow, then `LOCUS_RETURNED` and
-`LOCUS_ABSENT` over the patterns returned, and it closes with `URL_LIVENESS` and `CONTRACT`.
+`LOCUS_ABSENT` over the patterns returned, and it closes with `URL_LIVENESS`, then
+`URL_NOT_VERIFIED` unless `--no-verify` was passed, and `CONTRACT`.
+Before 0.11.1 the headline was the free-text argument count under the key `SHAPES`, which read
+`0` on every exact selection, so notes that say to read `SHAPES:` predate the fix.
 When nothing was selected, a `NO_MATCH` line after the header says which path came back
 empty, and the script exits 1. Every free-text shape gets a `### SHAPE:` banner with a
 `SHAPE_RESULT` line, which counts the patterns that overlapped the shape and how many
@@ -82,6 +85,36 @@ every pattern citing it. A shape spelling a whole ATT&CK name ("pass the hash") 
 technique only. `ATTACK_RECORD_ONLY` names a pattern another selection already returned as
 returned, not as one to select.
 
+**What a firewall gives `--have` (0.47.0).** `DECLARED_TELEMETRY` echoes the `evidence_type`
+values passed and `DECLARED_TELEMETRY_REJECTED` names any other word, so a caller who runs a
+firewall has to translate it first. SKILL.md shows a firewall consultation passing `netflow`
+(`--have netflow,edr_process,auth_log`), not the translation. Make it from what the firewall
+records, read against the definitions in `corpus/schema/vocab.json`:
+
+- Traffic or session logs are `netflow`, which the vocabulary defines as "Flow records or
+  firewall session logs".
+- Threat logs, its signature hits, are `network_ids` ("IDS or IPS signature hits").
+- `dns` ("DNS query logs") only where the firewall records the names queried. A firewall that
+  logs DNS sessions without the query names has given `netflow`; passing `dns` for it tells every
+  pattern that needs the name that its telemetry is there, and hides the `DATA_GAP` that should
+  have named the missing query log. A `DATA_GAP` naming `dns` on a name-based pattern such as
+  `pat-dns-tunnelled-c2` is about that method, not the behaviour: on the lab firewall below, each
+  tunnelled query appeared as its own one-packet DNS session (OBSERVED, 2026-11-05), so a count of
+  short DNS sessions from one host to one external address that is not its resolver can see it
+  in `netflow` (REASONED). No pattern in this corpus is written that way yet.
+- A URL log is `http_proxy` ("Web proxy or web access logs"): at path level for plain HTTP, and
+  for HTTPS only where the firewall decrypts the session. Without decryption an HTTPS record holds
+  the host alone, which a pattern testing a path cannot use.
+- Never `file_artefact`, which the vocabulary defines as "Files found on disk during response".
+  A firewall's record of a file crossing it is not a file found on a disk.
+- The firewall's own system, authentication or configuration logs, where they are collected, are
+  `syslog`, `auth_log` or `config_diff`.
+
+The case that prompted this is OBSERVED on one lab firewall configured without decryption, and
+with no DNS query names in its records (2026-11-05): HTTPS downloads were recorded with host-only URLs and no file record,
+and its DNS appeared as sessions without query names. For that firewall the honest declaration is
+`netflow,network_ids,http_proxy`, read as host-only for HTTPS, and not `dns` or `file_artefact`.
+
 **Prefer `--patterns` and `--attack`.** Free-text search is kept but demoted to a
 labelled guess, because it is not reliable here: this corpus names patterns evocatively
 rather than descriptively, so a search for audit-trail destruction returned a
@@ -98,7 +131,14 @@ occasions somebody falls back to free text that the line matters.
 **URL liveness is cached with a date** in `corpus/reference/url-liveness.json`, re-checked
 after 14 days. It pays for itself twice: it removes the per-consult verification cost, and
 a URL that was live and is now empty is a deprecated technique -- which is how the whole
-T1562 family was caught.
+T1562 family was caught. A re-check that cannot verify a URL writes nothing and keeps the
+verdict and date the URL had, so the URL is asked again on every run that prints it: a
+transport failure counts as unreachable and a refusal (HTTP 401, 403, 407, 429, 451 or 503) as
+refused, both in `URL_LIVENESS`, and `URL_NOT_VERIFIED` names each host with what it answered.
+A cache file that exists and cannot be read is never written, and `URL_LIVENESS` says so after
+its path: with no verdict kept between runs, every printed URL is fetched again on every run.
+A 2xx answer served with a content type other than HTML, a PDF above all, has no `<title>`,
+and is filed live with its content type; one served with no content type is read by its title.
 
 ## When the session asks the technology question
 

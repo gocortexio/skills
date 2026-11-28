@@ -18,7 +18,8 @@ These tests are the comparison that can be made without a network: an identifier
 newer than its source, a single-source study does not observe past its own publication, a
 verified record says when its source was read, and a public title is the publisher's own.
 
-Run with PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+Run with PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores
+it, but a copy of the directory made with cp, tar or rsync carries it.
 """
 import html
 import json
@@ -56,6 +57,9 @@ def public(record):
 NEWER_IDENTIFIER_EXEMPT = {
     "obs-simplehelp-remote-support-ransomware-entry":
         "AA23-352A was revised on 2025-06-04 and the revision names CVE-2024-57727",
+    "obs-generic-cpe-management-protocol-mass-exploitation":
+        "a mechanism record spanning 2016 to 2025; CVE-2024-40891 comes from its GreyNoise "
+        "corroboration (2025), which where.corroborations cites",
 }
 
 
@@ -400,20 +404,23 @@ TITLE_DIVERGES = {
     "obs-generic-mobile-network-observed-techniques-from-fight": "knowledge base, cited by what it is",
     "obs-generic-ai-platform-incidents-from-atlas": "knowledge base, cited by what it is",
 }
-# What the cache holds for a page that answered with an error rather than itself.
-NOT_A_PAGE_TITLE = {"403 Forbidden", "Temporary outage - We're on it!"}
 
 
 def test_a_public_title_matches_the_cached_page_title():
     """The liveness cache records each page's own <title>. The record's title must be that
-    title, allowing only for a trailing ' | Site' or ' - Site'."""
+    title, allowing only for a trailing ' | Site' or ' - Site'.
+
+    Until 0.50.0 this also passed any record whose page the cache held under "403 Forbidden" or
+    "Temporary outage - We're on it!", error pages filed as the page. The re-check no longer
+    files a refusal, no entry carries either title, and the allowance would only have passed an
+    error page filed again. One that is filed fails here, as it should."""
     bad = []
     for record in HANDWRITTEN:
         where = record.get("where") or {}
         page = (LIVENESS.get(where.get("url")) or {}).get("title")
         if not public(record) or not page:
             continue
-        if record["id"] in TITLE_DIVERGES or page in NOT_A_PAGE_TITLE:
+        if record["id"] in TITLE_DIVERGES:
             continue
         ours, theirs = _norm(where["title"]), _norm(page)
         if theirs != ours and not re.match(re.escape(ours) + r" [|-] [^|]+( \| [^|]+)?$", theirs):
@@ -714,3 +721,139 @@ def test_validate_says_how_many_records_it_held_to_their_pages():
                           capture_output=True, text=True, timeout=300, cwd=ROOT)
     line = [l for l in done.stdout.splitlines() if l.startswith("cited advisory identifiers:")]
     assert line and re.search(r": \d+ record\(s\) cite only CISA pages held", line[0]), line
+
+
+# ---------------------------------------------------------------- 0.47.0 records (K77, K78)
+#
+# Earlier drafting put values beside true ones that no source stated ("fabrication by
+# adjacency"), and validate.py cannot see it. Volexity prints the device-registration phish's
+# client identifier and does not name the client; Microsoft names Microsoft Authentication
+# Broker's client and prints no identifier. Joining the two would be exactly that failure.
+
+BROKER_ID = "29d9ed98-a469-4536-ade2-f981bc1d605e"
+
+
+def test_no_detection_block_joins_a_client_identifier_to_a_client_name_no_source_joined():
+    joined = [r["id"] for r in RECORDS for how in r.get("how") or []
+              if BROKER_ID in json.dumps(how) and "Authentication Broker" in json.dumps(how)]
+    assert not joined, joined
+
+
+@pytest.mark.parametrize("rid,url", [
+    ("obs-microsoft-entra-id-authorization-code-phished-to-register-a-device",
+     "https://www.volexity.com/blog/2025/04/22/phishing-for-codes-russian-threat-actors-target-microsoft-365-oauth-workflows/"),
+    ("obs-microsoft-entra-id-device-code-phish-ends-in-a-registered-device",
+     "https://www.microsoft.com/en-us/security/blog/2025/02/13/storm-2372-conducts-device-code-phishing-campaign/"),
+    ("obs-microsoft-entra-id-aitm-relay-signs-in-from-an-http-library",
+     "https://www.microsoft.com/en-us/security/blog/2026/04/09/investigating-storm-2755-payroll-pirate-attacks-targeting-canadian-employees/"),
+])
+def test_each_0_47_0_record_cites_the_one_source_it_was_read_from(rid, url):
+    where = BY_ID[rid]["where"]
+    assert where["url"] == url and where["verified"] is True and where["retrieved"] == "2026-11-08"
+    assert BY_ID[rid]["status"] == "verified"
+
+
+def test_the_device_registration_phishes_cite_the_device_registration_pattern():
+    for rid in ("obs-microsoft-entra-id-authorization-code-phished-to-register-a-device",
+                "obs-microsoft-entra-id-device-code-phish-ends-in-a-registered-device"):
+        cited = [how.get("pattern_id") for how in BY_ID[rid]["how"]]
+        assert "pat-attacker-device-registration" in cited, (rid, cited)
+
+
+def test_the_scripted_client_pattern_reads_one_way_and_its_session_half_is_the_existing_pattern():
+    """K78: the new pattern is a scripted client completing a person's sign-in, with the
+    transparent-proxy caveat labelled REASONED; the in-session change of agent was already
+    pat-session-token-replay's, and gets no second pattern."""
+    with open(os.path.join(ROOT, "corpus", "patterns", "patterns.jsonl"), encoding="utf-8") as h:
+        patterns = {p["id"]: p for p in map(json.loads, h)}
+    pattern = patterns["pat-interactive-sign-in-completed-by-a-scripted-client"]
+    assert "transparent proxy" in pattern["caveat"] and "REASONED" in pattern["caveat"]
+    assert "clears nothing" in pattern["caveat"]
+    # F11 (second review): the publisher reads the library's success as a replayed token, and
+    # the caveat quotes that reading rather than calling the success interactive.
+    assert "an authenticated session token had been replayed" in pattern["caveat"]
+    assert "interactive" not in pattern["caveat"]
+    record = BY_ID["obs-microsoft-entra-id-aitm-relay-signs-in-from-an-http-library"]
+    assert [how.get("pattern_id") for how in record["how"]] == [
+        "pat-interactive-sign-in-completed-by-a-scripted-client", "pat-session-token-replay"]
+    agents = [m for how in record["how"] for m in how.get("markers") or []
+              if m["type"] == "user_agent"]
+    # The publisher prints axios/1.7.9 and calls that version "typically" the one, so the marker
+    # takes the family and keeps the printed indicator in its note (F14).
+    assert {(m["match"], m["value"]) for m in agents} == {("prefix", "axios/")}, agents
+    assert all("axios/1.7.9" in m.get("note", "") for m in agents), agents
+
+
+def test_every_marker_of_the_scripted_client_pattern_holds_for_its_observed_case():
+    """F11 (second review): a marker requiring a credential-presenting sign-in excluded the only
+    case the pattern cites, which its publisher reads as a replayed token. Each marker of the
+    pattern is held here to what record 742 how[0] carries, and a marker with no entry fails, so a
+    new one has to be checked against the case before it can stay."""
+    with open(os.path.join(ROOT, "corpus", "patterns", "patterns.jsonl"), encoding="utf-8") as h:
+        pattern = {p["id"]: p for p in map(json.loads, h)}[
+            "pat-interactive-sign-in-completed-by-a-scripted-client"]
+    how = BY_ID["obs-microsoft-entra-id-aitm-relay-signs-in-from-an-http-library"]["how"][0]
+    relayed = [m for m in how["markers"] if m.get("event") == "relayed_sign_in"]
+    interrupted = [m for m in how["markers"] if m.get("event") == "interrupted_sign_in"]
+    holds = {
+        "SUCCESS": any(m["type"] == "event_outcome" and m["value"] == "SUCCESS" for m in relayed),
+        "sign_in_user_agent_is_an_http_library_or_command_line_client_rather_than_a_browser":
+            any(m["type"] == "user_agent" and m["value"] == "axios/" for m in relayed),
+        # The user's own sign-in activity before the relay was not axios: the person's account
+        # signs in from a browser, as the publisher's agent change implies.
+        "account_is_a_person_whose_own_sign_ins_come_from_browsers":
+            any("not axios" in m.get("expr", "") for m in interrupted),
+    }
+    for marker in pattern["markers"]:
+        key = marker.get("expr") or marker["value"]
+        assert key in holds, "a pattern marker nobody has held to the cited case: {}".format(key)
+        assert holds[key], "the cited case does not meet {}".format(key)
+
+
+def test_the_relay_block_carries_all_three_conditions_the_publisher_reads_together():
+    """F12, F18: error sequence, change of agent and an unchanged session identifier, which the
+    publisher says "should be evaluated together", were two in this block and one in the next."""
+    how = BY_ID["obs-microsoft-entra-id-aitm-relay-signs-in-from-an-http-library"]["how"][0]
+    exprs = " | ".join(m.get("expr", "") for m in how["markers"])
+    assert "50199" in exprs and "session identifier" in exprs and "not axios" in exprs, exprs
+
+
+def test_no_0_47_0_block_requires_what_its_publisher_only_says_may_hold():
+    """F2, F16: a computed marker is a requirement of the whole block, so the ClientAppID the
+    publisher says "may differ" is weighting in the logic, not a marker."""
+    how = BY_ID["obs-microsoft-entra-id-authorization-code-phished-to-register-a-device"]["how"][2]
+    assert [m["expr"] for m in how["markers"]] == [
+        "mail access whose deviceId is a device newly registered for that user"]
+    assert "ClientAppID" in how["logic"] and "do not require it" in how["logic"]
+
+
+def test_every_reasoned_caveat_in_the_0_47_0_records_says_so():
+    """The builder's own inferences carry REASONED, and the publisher's hedges are quoted. Each
+    clause the two reviews named is held to its label here, sentence by sentence."""
+    r740 = BY_ID["obs-microsoft-entra-id-authorization-code-phished-to-register-a-device"]
+    r741 = BY_ID["obs-microsoft-entra-id-device-code-phish-ends-in-a-registered-device"]
+    r742 = BY_ID["obs-microsoft-entra-id-aitm-relay-signs-in-from-an-http-library"]
+    assert "does not appear to be documented" in r740["how"][2]["caveat"]
+    assert "(REASONED)" in r740["notes"] and "companion" not in r740["notes"]
+    assert "which is why" not in r741["how"][0]["caveat"]
+    assert "many of the mitigations" in r741["how"][1]["caveat"]
+    assert "the one two-factor approval" not in r740["how"][0]["caveat"]
+    labelled = [
+        (r740["how"][0]["caveat"], "only narrows registrations"),
+        (r740["how"][0]["caveat"], "prompt-flood marker does not hold here"),
+        (r740["how"][0]["caveat"], "first-authentication marker holds"),
+        (r740["how"][0]["markers"][1]["note"], "a test on geography does not catch it"),
+        (r740["how"][1]["caveat"], "on its own is not the finding"),
+        (r740["how"][1]["caveat"], "which every Microsoft 365 user reaches"),
+        (r740["how"][2]["caveat"], "an address-based rule sees Microsoft"),
+        (r740["how"][2]["caveat"], "that threshold does not hold here"),
+        (r741["how"][0]["caveat"], "nothing in the join separates"),
+        (r741["how"][1]["caveat"], "clears nothing"),
+        (r741["how"][1]["caveat"], "so it does not hold here"),
+        (r741["how"][1]["caveat"], "first-authentication marker holds"),
+        (r742["how"][0]["caveat"], "the agent on its own is not the finding"),
+        (r742["how"][1]["caveat"], "is not an eviction"),
+    ]
+    for text, clause in labelled:
+        sentence = [s for s in text.split(". ") if clause in s]
+        assert sentence and "(REASONED)" in sentence[0], (clause, sentence)

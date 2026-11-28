@@ -23,7 +23,8 @@ Two more from the same probes: a Windows binary named like a Unix command, and a
 saying its identifier was carried by an observation without saying which, which the lookup
 then could not reach.
 
-Run with PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+Run with PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores
+it, but a copy of the directory made with cp, tar or rsync carries it.
 """
 import json
 import os
@@ -422,7 +423,10 @@ def test_every_name_of_a_family_resolves_its_product_and_one_class_set(entry):
 def test_fortigate_and_fortios_reach_the_same_answer():
     """78 findings on network.firewall for FortiGate and 116 on network.vpn_gateway for FortiOS,
     with DATA absent on one and analogue-only on the other; the family now resolves the union of
-    what its two aliases carried, so neither name loses a class it had."""
+    what its two aliases carried, so neither name loses a class it had. 154 matched until 0.49.0,
+    whose telecom records add 24 class-tier analogues on the firewall and VPN gateway classes.
+    0.50.0 adds 11 more: the PEERSTITCH record's 7 blocks, which name FortiGate, and the
+    mobile-money record's 4, class-tier analogues on the VPN gateway class it lists second."""
     for question in ("Fortinet FortiGate", "Fortinet FortiOS", "FortiGate", "FortiOS"):
         assert Q.resolve(question, ALIASES)["classes"] == {
             "network.firewall", "network.vpn_gateway"}, question
@@ -432,7 +436,7 @@ def test_fortigate_and_fortios_reach_the_same_answer():
     for key in ("FINDINGS", "MATCH_TIERS", "LOCUS_MATCHED", "LOCUS_ELIGIBLE", "LOCUS_ABSENT",
                 "EXPOSURES", "EXPOSURE_LOCUS", "LIBRARY_LOCUS"):
         assert header(gate, key) == header(fos, key), key
-    assert header(gate, "FINDINGS") == "FINDINGS: 154 shown of 154 matched"
+    assert header(gate, "FINDINGS") == "FINDINGS: 189 shown of 189 matched"
     for kind, key in (("FINDING", "FINDING_KEY"), ("EXPOSURE", "EXPOSURE_ID"),
                       ("LIBRARY", "LIBRARY_PATTERN_ID")):
         assert sorted(b[key] for b in blocks(gate, kind)) == \
@@ -453,9 +457,12 @@ def test_fortigate_and_fortios_reach_the_same_answer():
 
 def test_what_the_fortigate_answer_already_reached_does_not_move():
     """A class is added, never a tier: the product and vendor matches, the exposures naming the
-    product, and FortiManager, which is no name of the family, stay as they were."""
+    product, and FortiManager, which is no name of the family, stay as they were. The product
+    tier was 11 until 0.50.0, whose PEERSTITCH record names FortiGate in each of its 7 blocks;
+    that is a record added at the product tier, not a class moving a finding into it, and the
+    vendor tier and the exposures are unchanged."""
     out = consult("Fortinet FortiGate", "--limit", "1")
-    assert header(out, "MATCH_TIERS").startswith("MATCH_TIERS: product=11, vendor=2,")
+    assert header(out, "MATCH_TIERS").startswith("MATCH_TIERS: product=18, vendor=2,")
     assert "(product=7," in header(out, "EXPOSURES"), header(out, "EXPOSURES")
     assert Q.resolve("Fortinet FortiManager", ALIASES)["classes"] == {
         "app.rmm", "network.firewall"}
@@ -516,6 +523,63 @@ def test_a_bare_s7_names_no_controller(question):
 def test_a_vendor_only_siemens_question_does_not_move():
     assert header(consult("Siemens", "--limit", "1"), "MATCH_TIERS").startswith(
         "MATCH_TIERS: product=0, vendor=8, class=33,")
+
+
+# --- SonicOS and its SSLVPN (0.48.0) ----------------------------------------------------------
+#
+# Catalogue 2026.11.20 filed a SonicOS SSLVPN flaw as a record of its own beside SonicOS, and the
+# release added "sonicos sslvpn" and "sonicos ssl vpn" with the VPN class alone and no family
+# entry. Its validation found the break running both ways: a SonicOS question listed four
+# exposures and never the SSLVPN one, the failure the Fortinet entry was written for, and
+# "SonicOS SSLVPN", which until then resolved SonicOS with both classes and matched 154 findings,
+# matched 117 and lost two SonicOS records.
+
+@pytest.mark.parametrize("question", ["SonicWall SonicOS", "SonicOS", "SonicWall SonicOS SSLVPN"])
+def test_a_sonicos_question_reaches_the_sslvpn_record(question):
+    assert tier("exp-kev-sonicwall-sonicos-sslvpn", question) == "product"
+    assert tier("exp-kev-sonicwall-sonicos", question) == "product"
+
+
+def test_the_sonicos_answer_lists_the_sslvpn_flaw_as_a_component():
+    out = consult("SonicWall SonicOS", "--limit", "1", "--exposure-limit", "60")
+    listed = {b["EXPOSURE_ID"]: b for b in blocks(out, "EXPOSURE")}
+    sslvpn = listed.get("exp-kev-sonicwall-sonicos-sslvpn")
+    assert sslvpn and sslvpn["EXPOSURE_MATCH"] == (
+        "product - PRODUCT - names the product asked about (SonicOS SSLVPN (a component of "
+        "SonicOS))"), sorted(listed)
+    assert "(product=3, vendor-class=2, vendor=0)" in header(out, "EXPOSURES")
+
+
+@pytest.mark.parametrize("question", ["SonicOS SSLVPN", "SonicOS SSL VPN"])
+def test_an_sslvpn_question_still_reaches_the_sonicos_records(question):
+    """A component asked about brings only itself at the product tier, as KSMBD does, and the
+    SonicOS records come back through the firewall class the two aliases now carry beside the
+    VPN class, as the fortios alias does."""
+    resolved = Q.resolve(question, ALIASES)
+    assert resolved["products"] == {"SonicOS SSLVPN"}, resolved["products"]
+    assert resolved["classes"] == {"network.firewall", "network.vpn_gateway"}, resolved["classes"]
+    assert tier("exp-kev-sonicwall-sonicos-sslvpn", question) == "product"
+    for record_id in ("exp-kev-sonicwall-sonicos", "exp-nvd-sonicwall-sonicwall-sonicos",
+                      "exp-zdi-sonicwall-gms-virtual-appliance"):
+        assert tier(record_id, question) == "vendor-class", record_id
+
+
+def test_the_sslvpn_answer_is_no_thinner_than_before_the_record_split():
+    """0.47.0 answered "SonicOS SSLVPN" with 154 findings, all at the class tier, and 13
+    exposures. The same 154 match now, and the 13 exposures with the SSLVPN record beside them;
+    the two naming SonicOS are listed at the vendor-class tier rather than the product tier,
+    because the question names the component. 0.49.0's telecom records add 24 class-tier
+    analogues on the VPN gateway class, so 178 match; the exposures do not move. 0.50.0's
+    PEERSTITCH record (7 blocks) and mobile-money record (4), both on that class, make it 189."""
+    out = consult("SonicOS SSLVPN", "--limit", "1", "--exposure-limit", "60")
+    assert header(out, "FINDINGS") == "FINDINGS: 1 shown of 189 matched"
+    assert header(out, "MATCH_TIERS").startswith("MATCH_TIERS: product=0, vendor=0, class=189,")
+    assert "14 shown of 14 naming what was asked (product=1, vendor-class=13, vendor=0)" in \
+        header(out, "EXPOSURES")
+    listed = {b["EXPOSURE_ID"] for b in blocks(out, "EXPOSURE")}
+    assert {"exp-kev-sonicwall-sonicos-sslvpn", "exp-kev-sonicwall-sonicos",
+            "exp-nvd-sonicwall-sonicwall-sonicos", "exp-zdi-sonicwall-gms-virtual-appliance",
+            "exp-nvd-sonicwall-sonicwall-firewall-appliances"} <= listed, sorted(listed)
 
 
 # --- one product, one class set, wherever the resolver joins two names (0.44.0) ---------------

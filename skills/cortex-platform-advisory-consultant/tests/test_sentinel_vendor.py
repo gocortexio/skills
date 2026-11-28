@@ -17,7 +17,8 @@ the sentinel into RESOLVED_TO, so the 131 `any` records scored as vendor matches
 chain" returned 512 findings under `RESOLUTION: product`. A sentinel is now never a resolved
 vendor, never a record's vendor match and never a corroborator.
 
-Run with PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+Run with PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores
+it, but a copy of the directory made with cp, tar or rsync carries it.
 """
 import json
 import os

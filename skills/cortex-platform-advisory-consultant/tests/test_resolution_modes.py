@@ -21,7 +21,8 @@ The mode is now decided by `resolution_mode()` from `mode_counts()`, which reads
 so the mode and the MATCH_TIERS line cannot disagree. CLASS_LEVEL_WARNING is the one gating
 key and prints for every mode except `product` and `mechanism`.
 
-Run with PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+Run with PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores
+it, but a copy of the directory made with cp, tar or rsync carries it.
 """
 import json
 import os

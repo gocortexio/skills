@@ -117,22 +117,29 @@ def test_a_seed_banner_says_which_meaning_applies():
     assert not any(l.rstrip().endswith("(its notes say which)") for l in lines)
 
 
-# The first twelve FINDING_KEYs at b17f576, before the seed support moved any STATUS line or
+# The first twelve FINDING_KEYs before the seed support moved any STATUS line or
 # confidence. Confidence feeds no ranking, so neither answer may move.
+# Re-pinned at 0.49.0: the telecom records cite patterns these blocks share, which moves
+# records_citing_pattern and so the order among the verified blocks; the seeds stay last.
+# Re-pinned at 0.50.0: the PEERSTITCH record names FortiGate, and two of its verified blocks
+# lead the answer. The ten after them keep their order from 0.49.0, the two seed blocks still
+# last of the twelve, and FortiManager's two blocks move below the first twelve. In the Cisco
+# ASA answer one of its blocks, a class analogue sharing the firewall class, enters ninth;
+# the eleven others keep their order, and the Juniper J-Web block moves below twelve.
 UNMOVED = {
     "Fortinet FortiGate": [
+        "obs-fortinet-fortigate-memory-only-implant-in-logging-and-vpn-daemons#how3",
+        "obs-fortinet-fortigate-memory-only-implant-in-logging-and-vpn-daemons#how2",
         "obs-fortinet-fortios-ssl-vpn-exploitation#how0",
         "obs-fortinet-ssl-vpn-implant-that-reinstates-itself-after-update#how1",
-        "obs-fortinet-appliance-implant-persisting-in-the-boot-image#how1",
         "obs-fortinet-ssl-vpn-auth-bypass-with-two-factor-enabled#how1",
         "obs-fortinet-appliance-implant-persisting-in-the-boot-image#how2",
+        "obs-fortinet-appliance-implant-persisting-in-the-boot-image#how1",
         "obs-fortinet-ssl-vpn-implant-that-reinstates-itself-after-update#how0",
         "obs-fortinet-ssl-vpn-auth-bypass-with-two-factor-enabled#how0",
         "obs-fortinet-fortios-ssl-vpn-exploitation#how1",
         "obs-fortinet-product-family-breadth-and-management-reach#how0",
-        "obs-fortinet-product-family-breadth-and-management-reach#how1",
-        "obs-fortinet-fortimanager-unregistered-device-config-theft#how1",
-        "obs-fortinet-fortimanager-unregistered-device-config-theft#how0"],
+        "obs-fortinet-product-family-breadth-and-management-reach#how1"],
     "Cisco ASA": [
         "obs-cisco-vpn-without-mfa-ransomware-entry#how1",
         "obs-cisco-vpn-without-mfa-ransomware-entry#how0",
@@ -141,11 +148,11 @@ UNMOVED = {
         "obs-cisco-secure-firewall-management-center-static-credential-login#how1",
         "obs-cisco-secure-firewall-management-center-static-credential-login#how0",
         "obs-cisco-secure-firewall-management-center-static-credential-login#how2",
-        "obs-paloaltonetworks-globalprotect-command-injection#how0",
         "obs-cisco-router-legacy-vulnerability-and-management-protocol-targeting#how2",
+        "obs-fortinet-fortigate-memory-only-implant-in-logging-and-vpn-daemons#how3",
         "obs-cisco-ios-xe-router-pivot-and-container-evasion#how2",
-        "obs-cisco-router-legacy-vulnerability-and-management-protocol-targeting#how1",
-        "obs-cisco-ios-xe-router-pivot-and-container-evasion#how1"],
+        "obs-paloaltonetworks-globalprotect-command-injection#how0",
+        "obs-cisco-router-legacy-vulnerability-and-management-protocol-targeting#how1"],
 }
 
 

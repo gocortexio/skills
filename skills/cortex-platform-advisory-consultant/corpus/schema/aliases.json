@@ -1,7 +1,7 @@
 {
   "_comment": "How a person's words become a corpus lookup. Keys are lowercase, punctuation stripped. Each entry narrows a query to a vendor, a product, a product_class, or some combination. query.py also does substring matching against vendor and product names, so this file only needs the terms that substring matching would miss: abbreviations, slang, model numbers and product names that changed.",
   "_ambiguous_comment": "Product aliases whose ordinary meaning competes with the product name. resolve() will not let one of these resolve on its own: a name for the owning vendor -- its whole name or any of its vendor aliases, never one word of a longer name -- has to appear within two tokens of it, or an unambiguous product alias of the same vendor has to appear within the same two tokens. Without that gate a caller asking about \"runtime application self-protection\" resolved to Android Runtime and Cisco IOS and was told RESOLUTION: product, with a GeoServer deserialisation record at rank 1 -- reported by a consuming content-pack session. The list is curated rather than derived, because both derivations tried are candidate generators and neither is a decider. Counting records whose vendor differs but whose prose carries the word ranks platform 85, client 31, tools 25, firewall 25 -- useful -- but also windows 17 and microsoft 11, which are not ambiguous to a caller who types them, while runtime and ios score 7 each and would sit far down the list. /usr/share/dict/words is worse: it flags confluence, chromium, outlook, asa and tomcat, and contains neither runtime nor ios. Add an entry when a caller could plausibly write the word meaning something other than the product. The dictionary still generates candidates: since 0.43.0 a test fails on any single-word product alias that is a dictionary word and is neither listed here nor kept in _ambiguous_reviewed_keep with a reason, so the decision is made rather than inherited.",
-  "_gate_comment": "How the tables above ambiguous_aliases are read. _ambiguous_reviewed_keep lists every single-word product alias that is also a dictionary word and was reviewed and kept ungated, with the reason; tests/test_ambiguous_aliases.py fails on a dictionary-word alias in neither list, so a new one is decided rather than inherited. ambiguous_vendor_aliases are vendor aliases that are ordinary words: one never adds a vendor on its own, is a no-op beside a product or name of the same vendor, and still counts as a name that corroborates that vendor's ambiguous products. ambiguous_class_aliases gate a class alias by mode: upper admits it only where the question writes it in capitals at that word, and with acronym_plural also as the acronym's plural in capitals with a lower-case s (ADs, SIMs), refuse_near refuses it within two words of any listed word, require_near admits it only within two words of one. singular_only aliases take no optional plural, because their plural is another word (cis, ads, hfs). vendor_families maps a vendor to the lines it acquired, which the corpus still files under their own names: a question naming the parent reaches a member's records as the parent's, a question naming a member never reaches the parent's other lines or a sibling's, and a record filed under the parent is the member's only where its products name the member. vendor_spellings lists names the corpus files one company under, which match each other both ways. platform_of maps a vendor, or a vendor and product, to the platform query.py uses to break ties.",
+  "_gate_comment": "How the tables above ambiguous_aliases are read. _ambiguous_reviewed_keep lists every single-word product alias that is also a dictionary word and was reviewed and kept ungated, with the reason; tests/test_ambiguous_aliases.py fails on a dictionary-word alias in neither list, so a new one is decided rather than inherited. ambiguous_vendor_aliases are vendor aliases that are ordinary words: one never adds a vendor on its own, is a no-op beside a product or name of the same vendor, and still counts as a name that corroborates that vendor's ambiguous products. ambiguous_class_aliases gate a class alias by mode: upper admits it only where the question writes it in capitals at that word, and with acronym_plural also as the acronym's plural in capitals with a lower-case s (ADs, SIMs), refuse_near refuses it within two words of any listed word, require_near admits it only within two words of one. ambiguous_sector_aliases (0.47.0) gate a sector alias that is also an ordinary technical word by the compound mode: the word names its sector by default and is refused only as one half of a tight technical compound, a before word directly before it (report generator, Linux distribution) or an after word directly after it (utility server, Power BI, health check), written with whitespace, a single unspaced hyphen or an underscore between, never a comma or a spaced dash. A before or after word is a technical noun or adjective, never a function word (validate.py refuses one) and never a noun a caller writes beside the sector word about their own estate or organisation (accounts, data, teams, servers, platform). sector_gate_admit is one list for every gate: an admit word directly before the sector word overrides an after-compound refusal (public utility server), and nothing overrides a before-compound (public key generation). utility and utilities share their lists. A refused sector word stays a free-text word and is reported under GATED. singular_only aliases take no optional plural, because their plural is another word (cis, ads, hfs). vendor_families maps a vendor to the lines it acquired, which the corpus still files under their own names: a question naming the parent reaches a member's records as the parent's, a question naming a member never reaches the parent's other lines or a sibling's, and a record filed under the parent is the member's only where its products name the member. vendor_spellings lists names the corpus files one company under, which match each other both ways. platform_of maps a vendor, or a vendor and product, to the platform query.py uses to break ties.",
   "_rasp_comment": "Mobile application shielding and RASP. These thirteen vendors are refused as sources, measured: zero files across 1,347 upstream packs, and a shielded binary's attestation goes to the vendor's own SaaS rather than a tenant dataset, so there is no evidence_type for it. That refusal stands and none of it is re-read. What these aliases do is different: they route the question to the classes a build-integrated SDK behaves as, so a caller who names one gets a labelled CLASS-LEVEL answer about compiling a third-party binary-rewriting dependency into a pipeline, instead of exit 1 -- or, before 0.29.0, an Android Runtime and a GeoServer record. dev.library and app.cicd reach 59 findings, 48 of them SUPPLY. security.edr fills two more loci and is deliberately not here: it derives ENDPOINT, and the handset is the one plane this corpus declines to advise on, which is the mistake this corpus made once with app.mdm and corrected. ENDPOINT and ORGANISATION come back as LOCUS_ABSENT, which is the honest answer and not a gap to paper over. Licel joined them 2026-09-04 on its own measurement rather than by resemblance: zero files for licel and dexprotector across 1,350 upstream packs, the same result the thirteen returned. It was reported by a consuming content-pack session, whose Licel Alice question returned nothing while Guardsquare answered -- the route existed and the vendor was simply missing from it, which is a registration gap and not a corpus gap. Licel's other product, Alice, is a real product name and an ordinary given name, so it is NOT here: it sits in product_aliases under the ambiguous gate, resolving only within two tokens of licel. class_aliases has no gate that asks for a vendor beside a word, only the capitals and context-word gates of ambiguous_class_aliases, and neither tells a product name from a given name, which is why a word like that cannot live in this table. Four class aliases were measured resolving falsely on 2026-09-13: ran, relay, ad and switch. ran and ad have been gated to capitals since 0.43.0. relay and switch still resolve falsely, are kept rather than deleted, and are pinned as failing by tests/test_class_aliases.py. Only switch is the sole route to its class; ot.protection_relay keeps three other aliases, so deleting relay would cost no class coverage. The earlier claim that each was the only way into its class was wrong.",
   "ambiguous_aliases": {
     "access management": "the tail of privileged access management; ForgeRock's only beside its vendor",
@@ -11,6 +11,7 @@
     "auditor": "an auditor asking for coverage; Netwrix Auditor only beside its vendor",
     "backup and replication": "Veeam's product name spelt with and; NAKIVO's only beside its vendor",
     "beacon": "a C2 beacon, the thing this corpus is mostly about",
+    "bts": "any vendor's base transceiver station, and a band's name; Nokia's BTS only beside its vendor",
     "cli": "any command-line interface",
     "client": "any client, in almost every record here",
     "coherence": "the ordinary noun; Oracle Coherence only beside its vendor",
@@ -45,12 +46,14 @@
     "horizon": "a time horizon, as in a 90 day horizon; omnissa horizon keeps its own alias",
     "ics": "industrial control systems, which is the ot.ics class",
     "ignition": "a car ignition, and Inductive Automation's SCADA platform; Laravel Ignition only beside its vendor",
+    "imanager": "NetIQ's iManager, the eDirectory administration console; Huawei's network management line only beside its vendor",
     "ios": "Apple iOS, far more often than Cisco IOS",
     "kernel": "any kernel",
     "live update": "any vendor's update client; ASUS Live Update only beside its vendor",
     "mail transfer agent": "any MTA; Exim only beside its vendor",
     "media server": "any media server; Plex's only beside its vendor",
     "multiple products": "a phrase an advisory uses, not a product",
+    "nce": "Juniper's Network Configuration Examples among other expansions; Huawei iMaster NCE only beside its vendor",
     "network attached storage": "any vendor's NAS; QNAP's only beside its vendor",
     "office": "a physical office, an office network",
     "pixel": "a tracking pixel in a phishing mail; the Android handset only beside its vendor",
@@ -80,7 +83,19 @@
     "vigor": "the ordinary noun; DrayTek Vigor only beside its vendor",
     "web server": "the concept, and the class; the alias points at a backup product",
     "webmail": "any webmail",
-    "word": "the English word, the most generic token in the table"
+    "word": "the English word, the most generic token in the table",
+    "psx": "Sony's PlayStation console; Ribbon's PSX policy and routing server only beside its vendor",
+    "live platform": "a live, production platform, as in our live platform was breached; AudioCodes' Live Platform only beside its vendor",
+    "sbc core": "the core of any vendor's session border controller estate, and SBC core network; Ribbon's SBC Core only beside its vendor",
+    "diameter signaling controller": "Ericsson's and others' products of the same name; Dialogic's only beside its vendor",
+    "qcell": "Hanwha Qcells, the solar maker; ZTE's QCell only beside its vendor",
+    "unisite": "Unisite CMS, an unrelated web application with its own NVD entry; ZTE's UniSite only beside its vendor",
+    "messaging gateway": "any messaging gateway, a carrier's UNO Messaging among them; Symantec Messaging Gateway only beside its vendor",
+    "apollo": "Apollo GraphQL and the Apollo space programme; ECI's Apollo optical platform only beside its vendor",
+    "npt": "network time and other expansions; ECI's NPT packet transport only beside its vendor",
+    "muse": "other vendors' products called Muse; ECI's Muse automation platform only beside its vendor",
+    "ad wan": "Active Directory replication across a WAN link; H3C's AD-WAN only beside its vendor",
+    "network packet transport": "ordinary words for any packet transport; ECI's NPT only beside its vendor"
   },
   "_ambiguous_reviewed_keep": {
     "acrobat": "the ordinary sense is rare in a security question",
@@ -99,11 +114,13 @@
     "kemp": "a product name with no competing sense",
     "macos": "a product name with no competing sense",
     "panorama": "the ordinary sense is rare in a security question, and bare Panorama is how callers name it",
+    "redcap": "British slang for a military policeman, rare in a security question, and bare REDCap is how callers name the research data platform",
     "snort": "the verb is rare in a security question, and bare Snort is how callers name the IDS",
     "struts": "the ordinary noun is rare in a security question",
     "yarn": "names the package manager whatever the context, and its alias names no vendor, so a gate could never admit it",
     "windows": "KNOWN FALSE POSITIVE, kept: 'maintenance windows' resolves Windows, and gating it would lose the commonest bare naming of the platform; tests/test_ambiguous_aliases.py pins it as still failing",
-    "outlook": "KNOWN FALSE POSITIVE, kept: 'threat outlook' resolves Outlook, and gating it would lose the commonest bare naming of the client; tests/test_ambiguous_aliases.py pins it as still failing"
+    "outlook": "KNOWN FALSE POSITIVE, kept: 'threat outlook' resolves Outlook, and gating it would lose the commonest bare naming of the client; tests/test_ambiguous_aliases.py pins it as still failing",
+    "mediant": "the mediant of two fractions and the musical scale degree are rare in a security question, and bare Mediant is how callers name AudioCodes' SBCs and gateways"
   },
   "ambiguous_vendor_aliases": {
     "algo": "short for algorithm, as in hash algo downgrade",
@@ -122,7 +139,9 @@
     "pulse": "a pulse of traffic; pulse secure keeps the vendor",
     "quest": "the ordinary noun",
     "rails": "guard rails; ruby on rails is a product alias",
-    "sentinel": "Microsoft Sentinel, the SIEM, and not Thales"
+    "sentinel": "Microsoft Sentinel, the SIEM, and not Thales",
+    "ribbon": "the Office and Outlook ribbon, the toolbar; Ribbon Communications only where a Ribbon product or its whole name is named",
+    "eci": "the 3-D Secure Electronic Commerce Indicator, Alibaba Cloud's Elastic Container Instance and ECI Software Solutions; ECI Telecom only where an ECI product or its whole name is named"
   },
   "ambiguous_class_aliases": {
     "ids": {
@@ -306,7 +325,7 @@
       ]
     },
     "udm": {
-      "reason": "Google SecOps' unified data model and Ubiquiti's Dream Machine, which are not the telecom subscriber database",
+      "reason": "Google SecOps' unified data model, Ubiquiti's Dream Machine (UDM, UDM Pro, UDM SE) and Friendly Technologies' Unified Device Management, a TR-069 device manager, which are not the telecom subscriber database",
       "mode": "refuse_near",
       "near": [
         "google",
@@ -316,7 +335,11 @@
         "unifi",
         "dream",
         "field",
-        "fields"
+        "fields",
+        "friendly",
+        "device management",
+        "pro",
+        "se"
       ]
     },
     "routing": {
@@ -353,6 +376,1879 @@
         "plant",
         "industrial"
       ]
+    },
+    "bbu": {
+      "reason": "a battery backup unit on a RAID controller, a server, a storage array or a UPS, which is the commoner sense in IT writing; a base station's baseband unit only beside the words that make it one. RAN is not one of them: lower-case ran is the verb (the BBU ran flat), and RAN in capitals sets the class through its own alias",
+      "mode": "require_near",
+      "near": [
+        "huawei",
+        "zte",
+        "ericsson",
+        "nokia",
+        "samsung",
+        "fiberhome",
+        "datang",
+        "enodeb",
+        "enodebs",
+        "gnodeb",
+        "gnodebs",
+        "nodeb",
+        "gnb",
+        "enb",
+        "base station",
+        "base stations",
+        "bts",
+        "rru",
+        "rrus",
+        "rrh",
+        "aau",
+        "rnc",
+        "bsc",
+        "radio",
+        "baseband",
+        "fronthaul",
+        "cpri",
+        "hotel",
+        "cell site",
+        "cell sites",
+        "cell tower",
+        "cell towers",
+        "lte",
+        "5g",
+        "4g",
+        "umts",
+        "gsm",
+        "telecom",
+        "mobile network",
+        "mobile networks",
+        "element",
+        "elements",
+        "upeu",
+        "umpt",
+        "lmpt",
+        "u2000",
+        "u2020",
+        "imanager",
+        "nce"
+      ]
+    },
+    "baseband unit": {
+      "reason": "a handset's baseband, the modem in a phone, as often as a base station's; the base station's only beside the words that make it one, and never beside a handset maker's or a mobile network's generation, which phones carry too",
+      "mode": "require_near",
+      "near": [
+        "huawei",
+        "zte",
+        "ericsson",
+        "nokia",
+        "fiberhome",
+        "datang",
+        "enodeb",
+        "enodebs",
+        "gnodeb",
+        "gnodebs",
+        "nodeb",
+        "gnb",
+        "enb",
+        "base station",
+        "base stations",
+        "bts",
+        "bbu",
+        "bbus",
+        "rru",
+        "rrus",
+        "rrh",
+        "aau",
+        "rnc",
+        "bsc",
+        "radio unit",
+        "radio units",
+        "fronthaul",
+        "cpri",
+        "hotel",
+        "cell site",
+        "cell sites",
+        "cell tower",
+        "cell towers",
+        "telecom",
+        "element",
+        "elements",
+        "upeu",
+        "umpt",
+        "lmpt",
+        "u2000",
+        "u2020",
+        "imanager",
+        "nce"
+      ]
+    },
+    "sms": {
+      "reason": "a text message of any kind, as in SMS phishing, an SMS alert, an SMS gateway's login, a short code or an SMS API token; a second factor only beside the words that name one",
+      "mode": "require_near",
+      "near": [
+        "otp",
+        "otps",
+        "one time",
+        "passcode",
+        "passcodes",
+        "mfa",
+        "2fa",
+        "factor",
+        "factors",
+        "verification code",
+        "verification codes",
+        "authenticator",
+        "remembered",
+        "step up"
+      ]
+    },
+    "sliver": {
+      "reason": "a thin piece of something; the Sliver C2 framework only beside the words that make it one",
+      "mode": "require_near",
+      "near": [
+        "c2",
+        "c2s",
+        "command and control",
+        "implant",
+        "implants",
+        "beacon",
+        "beacons",
+        "framework",
+        "frameworks",
+        "teamserver",
+        "team server",
+        "listener",
+        "listeners",
+        "payload",
+        "payloads",
+        "red team",
+        "post exploitation"
+      ]
+    },
+    "havoc": {
+      "reason": "widespread damage, as in caused havoc; the Havoc C2 framework only beside the words that make it one",
+      "mode": "require_near",
+      "near": [
+        "c2",
+        "c2s",
+        "command and control",
+        "implant",
+        "implants",
+        "beacon",
+        "beacons",
+        "framework",
+        "frameworks",
+        "teamserver",
+        "team server",
+        "listener",
+        "listeners",
+        "payload",
+        "payloads",
+        "red team",
+        "post exploitation"
+      ]
+    },
+    "mythic": {
+      "reason": "the adjective; the Mythic C2 framework only beside the words that make it one",
+      "mode": "require_near",
+      "near": [
+        "c2",
+        "c2s",
+        "command and control",
+        "implant",
+        "implants",
+        "beacon",
+        "beacons",
+        "framework",
+        "frameworks",
+        "teamserver",
+        "team server",
+        "listener",
+        "listeners",
+        "payload",
+        "payloads",
+        "red team",
+        "post exploitation"
+      ]
+    },
+    "covenant": {
+      "reason": "an agreement or a restriction; the Covenant C2 framework only beside the words that make it one",
+      "mode": "require_near",
+      "near": [
+        "c2",
+        "c2s",
+        "command and control",
+        "implant",
+        "implants",
+        "beacon",
+        "beacons",
+        "framework",
+        "frameworks",
+        "teamserver",
+        "team server",
+        "listener",
+        "listeners",
+        "payload",
+        "payloads",
+        "red team",
+        "post exploitation"
+      ]
+    },
+    "empire": {
+      "reason": "the ordinary noun; the Empire post-exploitation framework only beside the words that make it one, and 'powershell empire' is a phrase of its own",
+      "mode": "require_near",
+      "near": [
+        "c2",
+        "c2s",
+        "command and control",
+        "implant",
+        "implants",
+        "beacon",
+        "beacons",
+        "framework",
+        "frameworks",
+        "teamserver",
+        "team server",
+        "listener",
+        "listeners",
+        "payload",
+        "payloads",
+        "red team",
+        "post exploitation"
+      ]
+    },
+    "sccp": {
+      "reason": "Cisco's Skinny Client Control Protocol, the IP desk-phone signalling protocol, which is not SS7's connection control part",
+      "mode": "refuse_near",
+      "near": [
+        "skinny",
+        "cisco",
+        "phone",
+        "phones",
+        "handset",
+        "handsets",
+        "cucm",
+        "callmanager",
+        "call manager",
+        "unified communications",
+        "communications manager",
+        "unified cm",
+        "migration",
+        "sip",
+        "ip phone",
+        "ip phones",
+        "desk phone",
+        "desk phones"
+      ]
+    },
+    "ipx": {
+      "reason": "Novell's IPX/SPX network protocol; the inter-operator IP packet exchange only beside the words that make it one",
+      "mode": "require_near",
+      "near": [
+        "roaming",
+        "grx",
+        "gtp",
+        "diameter",
+        "interconnect",
+        "signalling",
+        "signaling",
+        "ss7",
+        "operator",
+        "operators",
+        "mobile",
+        "carrier",
+        "carriers",
+        "provider",
+        "providers",
+        "peering",
+        "hub",
+        "hubs",
+        "sccp",
+        "lte",
+        "5g",
+        "volte",
+        "mno",
+        "mnos",
+        "network",
+        "networks"
+      ]
+    },
+    "small cell": {
+      "reason": "small cell lung carcinoma and a small spreadsheet cell; the radio access small cell everywhere else",
+      "mode": "refuse_near",
+      "near": [
+        "lung",
+        "carcinoma",
+        "cancer",
+        "spreadsheet",
+        "excel"
+      ]
+    },
+    "cdr": {
+      "reason": "content disarm and reconstruction in mail and web security, a clinical data repository and the Consumer Data Right; the call detail record only beside the words of calls, billing or a carrier",
+      "mode": "require_near",
+      "near": [
+        "call",
+        "calls",
+        "billing",
+        "mediation",
+        "voice",
+        "softswitch",
+        "softswitches",
+        "subscriber",
+        "subscribers",
+        "telecom",
+        "telco",
+        "carrier",
+        "carriers",
+        "operator",
+        "operators",
+        "msc",
+        "lawful",
+        "intercept",
+        "sbc",
+        "voip",
+        "sip",
+        "theft",
+        "stolen",
+        "steal",
+        "stealing",
+        "exfiltration",
+        "exfiltrated",
+        "harvesting",
+        "harvest",
+        "roaming",
+        "sms"
+      ]
+    },
+    "sbc": {
+      "reason": "a single-board computer, a Raspberry Pi or a Jetson, often a rogue implant; the session border controller everywhere else",
+      "mode": "refuse_near",
+      "near": [
+        "raspberry",
+        "pi",
+        "raspbian",
+        "single board",
+        "board",
+        "boards",
+        "jetson",
+        "beaglebone",
+        "odroid",
+        "embedded",
+        "gpio",
+        "arduino",
+        "iot",
+        "lab",
+        "hobby",
+        "maker",
+        "drop box",
+        "dropbox",
+        "implant",
+        "implants",
+        "rogue",
+        "hardware",
+        "usb",
+        "sd card",
+        "plugged"
+      ]
+    },
+    "ims": {
+      "reason": "IBM's IMS mainframe transaction manager and IMs, instant messages; the IP multimedia subsystem only beside the words of a voice core",
+      "mode": "require_near",
+      "near": [
+        "core",
+        "volte",
+        "vonr",
+        "cscf",
+        "p cscf",
+        "s cscf",
+        "i cscf",
+        "sip",
+        "voice",
+        "carrier",
+        "operator",
+        "operators",
+        "5g",
+        "4g",
+        "lte",
+        "subscriber",
+        "subscribers",
+        "impi",
+        "impu",
+        "telephony",
+        "multimedia",
+        "hss",
+        "network",
+        "registration",
+        "wifi calling",
+        "wi fi calling"
+      ]
+    },
+    "sip": {
+      "reason": "macOS System Integrity Protection, written SIP in capitals too, and the verb; the session initiation protocol only beside the words of a call, a trunk or a phone system",
+      "mode": "require_near",
+      "near": [
+        "trunk",
+        "trunks",
+        "trunking",
+        "server",
+        "servers",
+        "registrar",
+        "flood",
+        "flooding",
+        "scan",
+        "scanning",
+        "scanner",
+        "spraying",
+        "invite",
+        "invites",
+        "register",
+        "registration",
+        "5060",
+        "5061",
+        "voip",
+        "pbx",
+        "sbc",
+        "sbcs",
+        "softswitch",
+        "carrier",
+        "carriers",
+        "ims",
+        "rtp",
+        "phone",
+        "phones",
+        "call",
+        "calls",
+        "extension",
+        "extensions",
+        "toll",
+        "fraud",
+        "interconnect",
+        "provider",
+        "providers",
+        "credential",
+        "credentials",
+        "password",
+        "passwords",
+        "brute force",
+        "account",
+        "accounts",
+        "teams",
+        "cucm",
+        "asterisk",
+        "freepbx",
+        "kamailio",
+        "opensips",
+        "endpoint",
+        "endpoints",
+        "uri",
+        "header",
+        "headers",
+        "message",
+        "messages",
+        "options"
+      ]
+    },
+    "bss": {
+      "reason": "the ELF .bss section, a Wi-Fi basic service set and the GSM base station subsystem; business support systems only beside the words of billing or a carrier",
+      "mode": "require_near",
+      "near": [
+        "billing",
+        "charging",
+        "oss",
+        "crm",
+        "mediation",
+        "rating",
+        "telecom",
+        "telco",
+        "operator",
+        "operators",
+        "carrier",
+        "carriers",
+        "subscriber",
+        "subscribers",
+        "order",
+        "orders",
+        "catalogue",
+        "catalog",
+        "digital",
+        "prepaid",
+        "postpaid",
+        "platform",
+        "stack",
+        "vendor"
+      ]
+    },
+    "msc": {
+      "reason": "Microsoft Management Console files (.msc, the GrimResource technique) and a Master of Science; the mobile switching centre only beside the words of a mobile core",
+      "mode": "require_near",
+      "near": [
+        "mobile",
+        "switching",
+        "gsm",
+        "umts",
+        "ss7",
+        "vlr",
+        "hlr",
+        "hss",
+        "sgsn",
+        "mgw",
+        "bsc",
+        "rnc",
+        "operator",
+        "operators",
+        "carrier",
+        "roaming",
+        "core",
+        "voice",
+        "call",
+        "calls",
+        "map",
+        "camel",
+        "msc server",
+        "server",
+        "servers"
+      ]
+    },
+    "pcf": {
+      "reason": "Pivotal Cloud Foundry, its Tanzu successor and the Power Apps component framework; the 5G policy control function only beside the words of a mobile core",
+      "mode": "require_near",
+      "near": [
+        "pcrf",
+        "policy control",
+        "5g",
+        "core",
+        "amf",
+        "smf",
+        "upf",
+        "nrf",
+        "udm",
+        "charging",
+        "n7",
+        "n15",
+        "operator",
+        "operators",
+        "carrier",
+        "sba",
+        "network function",
+        "network functions"
+      ]
+    },
+    "stp": {
+      "reason": "the spanning tree protocol on a switched network, far commoner in security writing; an SS7 signal transfer point only beside the words that make it one",
+      "mode": "require_near",
+      "near": [
+        "ss7",
+        "sigtran",
+        "signalling",
+        "signaling",
+        "global title",
+        "global titles",
+        "gt",
+        "gts",
+        "sccp",
+        "tcap",
+        "m3ua",
+        "mtp3",
+        "mtp",
+        "point code",
+        "point codes",
+        "linkset",
+        "linksets",
+        "hlr",
+        "roaming",
+        "interconnect",
+        "subscriber",
+        "subscribers"
+      ]
+    },
+    "sgw": {
+      "reason": "Check Point's Security Gateway and AWS Storage Gateway; the LTE serving gateway only beside the words of a packet core",
+      "mode": "require_near",
+      "near": [
+        "mme",
+        "pgw",
+        "p gw",
+        "epc",
+        "lte",
+        "4g",
+        "gtp",
+        "gtp u",
+        "gtp c",
+        "s1",
+        "s5",
+        "s8",
+        "s11",
+        "sgi",
+        "packet core",
+        "enodeb",
+        "enodebs",
+        "operator",
+        "operators",
+        "carrier",
+        "roaming",
+        "apn",
+        "hss"
+      ]
+    },
+    "pgw": {
+      "reason": "a payment gateway; the LTE packet data network gateway only beside the words of a packet core",
+      "mode": "require_near",
+      "near": [
+        "mme",
+        "sgw",
+        "s gw",
+        "epc",
+        "lte",
+        "4g",
+        "gtp",
+        "gtp u",
+        "gtp c",
+        "s5",
+        "s8",
+        "sgi",
+        "gi",
+        "packet core",
+        "enodeb",
+        "operator",
+        "operators",
+        "carrier",
+        "roaming",
+        "apn",
+        "pcrf",
+        "ggsn"
+      ]
+    },
+    "media gateway": {
+      "reason": "a video surveillance or streaming media gateway; a voice media gateway everywhere else",
+      "mode": "refuse_near",
+      "near": [
+        "video",
+        "genetec",
+        "camera",
+        "cameras",
+        "cctv",
+        "vms",
+        "streaming",
+        "stream",
+        "streams",
+        "milestone",
+        "surveillance"
+      ]
+    },
+    "auto configuration server": {
+      "reason": "the proxy auto-configuration (PAC, WPAD) server; the TR-069 auto configuration server everywhere else",
+      "mode": "refuse_near",
+      "near": [
+        "proxy",
+        "wpad",
+        "pac"
+      ]
+    },
+    "policy routing server": {
+      "reason": "an IP policy-routing server; Ribbon's PSX policy and routing server only beside the words of a voice network",
+      "mode": "require_near",
+      "near": [
+        "psx",
+        "ribbon",
+        "sonus",
+        "centralized",
+        "centralised",
+        "sip",
+        "voice",
+        "call",
+        "calls",
+        "softswitch",
+        "carrier",
+        "sbc",
+        "telephony"
+      ]
+    },
+    "centralized policy routing server": {
+      "reason": "an IP policy-routing server; Ribbon's PSX policy and routing server only beside the words of a voice network",
+      "mode": "require_near",
+      "near": [
+        "psx",
+        "ribbon",
+        "sonus",
+        "sip",
+        "voice",
+        "call",
+        "calls",
+        "softswitch",
+        "carrier",
+        "sbc",
+        "telephony"
+      ]
+    },
+    "charging function": {
+      "reason": "an electric vehicle charger's charging function; the 5G charging function everywhere else",
+      "mode": "refuse_near",
+      "near": [
+        "ev",
+        "electric",
+        "vehicle",
+        "vehicles",
+        "charger",
+        "chargers",
+        "ocpp",
+        "station",
+        "stations",
+        "battery",
+        "evse",
+        "car",
+        "cars"
+      ]
+    },
+    "online charging system": {
+      "reason": "an electric vehicle charging station's online system; the carrier's online charging system everywhere else",
+      "mode": "refuse_near",
+      "near": [
+        "ev",
+        "electric",
+        "vehicle",
+        "vehicles",
+        "charger",
+        "chargers",
+        "ocpp",
+        "station",
+        "stations",
+        "battery",
+        "evse",
+        "car",
+        "cars"
+      ]
+    },
+    "charging system": {
+      "reason": "an electric vehicle charging system; the carrier's charging system everywhere else",
+      "mode": "refuse_near",
+      "near": [
+        "ev",
+        "electric",
+        "vehicle",
+        "vehicles",
+        "charger",
+        "chargers",
+        "ocpp",
+        "station",
+        "stations",
+        "battery",
+        "evse",
+        "car",
+        "cars"
+      ]
+    },
+    "ad wan": {
+      "reason": "Active Directory replication across a wide-area link; H3C's AD-WAN everywhere else",
+      "mode": "refuse_near",
+      "near": [
+        "active directory",
+        "domain",
+        "domains",
+        "domain controller",
+        "domain controllers",
+        "replication",
+        "dc",
+        "dcs",
+        "forest",
+        "site link",
+        "site links",
+        "kerberos",
+        "ldap",
+        "link"
+      ]
+    },
+    "billing platform": {
+      "reason": "any business's billing platform, a hospital's, a cloud account's or a SaaS subscription's; carrier billing only beside the words of a carrier",
+      "mode": "require_near",
+      "near": [
+        "telecom",
+        "telco",
+        "carrier",
+        "carriers",
+        "operator",
+        "operators",
+        "subscriber",
+        "subscribers",
+        "mobile",
+        "prepaid",
+        "postpaid",
+        "cdr",
+        "cdrs",
+        "call",
+        "calls",
+        "roaming",
+        "voice",
+        "isp",
+        "convergent",
+        "charging",
+        "mediation",
+        "bss",
+        "oss"
+      ]
+    },
+    "billing system": {
+      "reason": "any business's billing system, a hospital's, a cloud account's or a SaaS subscription's; carrier billing only beside the words of a carrier",
+      "mode": "require_near",
+      "near": [
+        "telecom",
+        "telco",
+        "carrier",
+        "carriers",
+        "operator",
+        "operators",
+        "subscriber",
+        "subscribers",
+        "mobile",
+        "prepaid",
+        "postpaid",
+        "cdr",
+        "cdrs",
+        "call",
+        "calls",
+        "roaming",
+        "voice",
+        "isp",
+        "convergent",
+        "charging",
+        "mediation",
+        "bss",
+        "oss"
+      ]
+    },
+    "epc": {
+      "reason": "an Electronic Product Code on an RFID tag and an engineering, procurement and construction contractor; the LTE evolved packet core only beside the words of a mobile core",
+      "mode": "require_near",
+      "near": [
+        "lte",
+        "4g",
+        "mme",
+        "sgw",
+        "pgw",
+        "core",
+        "packet",
+        "operator",
+        "operators",
+        "carrier",
+        "enodeb",
+        "enodebs",
+        "gtp",
+        "volte",
+        "ims",
+        "hss",
+        "s1",
+        "roaming",
+        "5g"
+      ]
+    },
+    "acs": {
+      "reason": "Cisco Secure ACS, Azure Communication Services and an access control system; the TR-069 auto configuration server only beside the words of a CPE estate",
+      "mode": "require_near",
+      "near": [
+        "cpe",
+        "cpes",
+        "tr 069",
+        "tr069",
+        "cwmp",
+        "modem",
+        "modems",
+        "router",
+        "routers",
+        "gateway",
+        "gateways",
+        "ont",
+        "onts",
+        "broadband",
+        "isp",
+        "subscriber",
+        "subscribers",
+        "friendly",
+        "device manager",
+        "auto configuration",
+        "home",
+        "fleet"
+      ]
+    },
+    "cpe": {
+      "reason": "Common Platform Enumeration in vulnerability data; customer premises equipment everywhere else",
+      "mode": "refuse_near",
+      "near": [
+        "nvd",
+        "cve",
+        "cves",
+        "enumeration",
+        "dictionary",
+        "uri",
+        "string",
+        "strings",
+        "name",
+        "names",
+        "match",
+        "matching",
+        "identifier",
+        "identifiers",
+        "common platform",
+        "platform",
+        "2 3",
+        "cpe23"
+      ]
+    },
+    "spn": {
+      "reason": "a Kerberos service principal name, as in SPN scanning and Kerberoasting; China Mobile's slicing packet network only beside the words that make it one",
+      "mode": "require_near",
+      "near": [
+        "ptn",
+        "packet transport",
+        "slicing",
+        "transport network",
+        "utstarcom",
+        "skyflux",
+        "5g transport",
+        "fronthaul",
+        "backhaul",
+        "midhaul"
+      ]
+    },
+    "asterisk": {
+      "reason": "the wildcard character, as in an asterisk in an IAM policy; the Asterisk PBX only beside the words of a phone system",
+      "mode": "require_near",
+      "near": [
+        "pbx",
+        "voip",
+        "sip",
+        "freepbx",
+        "digium",
+        "sangoma",
+        "extension",
+        "extensions",
+        "trunk",
+        "trunks",
+        "dialplan",
+        "ami",
+        "phone",
+        "phones",
+        "telephony",
+        "server",
+        "servers",
+        "call",
+        "calls"
+      ]
+    },
+    "dvr": {
+      "reason": "a pay-TV recorder, a set-top or network/cloud DVR, in a cable or IPTV operator's question; a surveillance recorder only beside the words that make it one",
+      "mode": "require_near",
+      "near": [
+        "camera",
+        "cameras",
+        "cctv",
+        "surveillance",
+        "nvr",
+        "nvrs",
+        "ip camera",
+        "ip cameras"
+      ]
+    },
+    "digital video recorder": {
+      "reason": "a pay-TV recorder, a set-top or network/cloud DVR, in a cable or IPTV operator's question; a surveillance recorder only beside the words that make it one",
+      "mode": "require_near",
+      "near": [
+        "camera",
+        "cameras",
+        "cctv",
+        "surveillance",
+        "nvr",
+        "nvrs",
+        "ip camera",
+        "ip cameras"
+      ]
+    },
+    "sms blaster": {
+      "reason": "bulk SMS marketing software sold as an SMS blaster; the false base station only away from the words that make it the software",
+      "mode": "refuse_near",
+      "near": [
+        "marketing",
+        "promotional",
+        "software",
+        "saas",
+        "crm"
+      ]
+    }
+  },
+  "sector_gate_admit": [
+    "public",
+    "municipal",
+    "regional",
+    "national",
+    "state",
+    "local",
+    "rural",
+    "electric",
+    "electricity",
+    "water",
+    "gas",
+    "energy",
+    "cooperative"
+  ],
+  "ambiguous_sector_aliases": {
+    "power": {
+      "reason": "Power BI, Power Automate, power shell, a power cycle: technical compounds; the electricity sector everywhere else",
+      "mode": "compound",
+      "before": [
+        "ups",
+        "compute",
+        "computing",
+        "processing"
+      ],
+      "after": [
+        "bi",
+        "automate",
+        "apps",
+        "pages",
+        "query",
+        "pivot",
+        "shell",
+        "cycle",
+        "cycling",
+        "button",
+        "virtual",
+        "fx",
+        "point",
+        "toys"
+      ]
+    },
+    "utility": {
+      "reason": "a command-line utility, a utility server, a utility function: technical compounds; the utility sector everywhere else, a bare 'a utility' included",
+      "mode": "compound",
+      "before": [
+        "command line",
+        "command",
+        "cli",
+        "certutil",
+        "netsh",
+        "ntdsutil",
+        "psexec",
+        "bcp",
+        "adfind",
+        "rclone",
+        "sysinternals",
+        "disk",
+        "system",
+        "backup",
+        "compression",
+        "transfer",
+        "capture",
+        "diagnostic",
+        "diagnostics",
+        "admin",
+        "administration",
+        "administrative",
+        "built in",
+        "land",
+        "maintenance",
+        "remote access",
+        "impacket",
+        "hacking",
+        "dumping",
+        "encryption",
+        "rmm",
+        "dual use",
+        "gnu core",
+        "kubernetes",
+        "windows",
+        "linux",
+        "unix",
+        "macos",
+        "signed",
+        "discovery",
+        "archiving",
+        "loader",
+        "recorder",
+        "copy",
+        "debugging",
+        "debug",
+        "cleanup",
+        "installer",
+        "setup",
+        "uninstall",
+        "scripting",
+        "zip",
+        "archive",
+        "password",
+        "recovery",
+        "registry",
+        "scheduling",
+        "tracing",
+        "packet",
+        "file",
+        "editing",
+        "reset",
+        "third party",
+        "open source",
+        "ad"
+      ],
+      "after": [
+        "server",
+        "script",
+        "scripts",
+        "tool",
+        "tools",
+        "function",
+        "functions",
+        "binary",
+        "binaries",
+        "class",
+        "classes",
+        "module",
+        "modules",
+        "library",
+        "vm",
+        "command",
+        "commands",
+        "package",
+        "packages",
+        "method",
+        "methods",
+        "helper",
+        "helpers"
+      ]
+    },
+    "utilities": {
+      "reason": "system, transfer and dumping utilities, the tools: technical compounds; the utility sector everywhere else",
+      "mode": "compound",
+      "before": [
+        "command line",
+        "command",
+        "cli",
+        "certutil",
+        "netsh",
+        "ntdsutil",
+        "psexec",
+        "bcp",
+        "adfind",
+        "rclone",
+        "sysinternals",
+        "disk",
+        "system",
+        "backup",
+        "compression",
+        "transfer",
+        "capture",
+        "diagnostic",
+        "diagnostics",
+        "admin",
+        "administration",
+        "administrative",
+        "built in",
+        "land",
+        "maintenance",
+        "remote access",
+        "impacket",
+        "hacking",
+        "dumping",
+        "encryption",
+        "rmm",
+        "dual use",
+        "gnu core",
+        "kubernetes",
+        "windows",
+        "linux",
+        "unix",
+        "macos",
+        "signed",
+        "discovery",
+        "archiving",
+        "loader",
+        "recorder",
+        "copy",
+        "debugging",
+        "debug",
+        "cleanup",
+        "installer",
+        "setup",
+        "uninstall",
+        "scripting",
+        "zip",
+        "archive",
+        "password",
+        "recovery",
+        "registry",
+        "scheduling",
+        "tracing",
+        "packet",
+        "file",
+        "editing",
+        "reset",
+        "third party",
+        "open source",
+        "ad"
+      ],
+      "after": [
+        "server",
+        "script",
+        "scripts",
+        "tool",
+        "tools",
+        "function",
+        "functions",
+        "binary",
+        "binaries",
+        "class",
+        "classes",
+        "module",
+        "modules",
+        "library",
+        "vm",
+        "command",
+        "commands",
+        "package",
+        "packages",
+        "method",
+        "methods",
+        "helper",
+        "helpers"
+      ]
+    },
+    "generation": {
+      "reason": "next-generation, token generation, key generation, code generation: technical compounds; electricity generation everywhere else",
+      "mode": "compound",
+      "before": [
+        "report",
+        "password",
+        "passwords",
+        "pdf",
+        "static site",
+        "token",
+        "random number",
+        "code",
+        "qr",
+        "key",
+        "keys",
+        "name",
+        "domain",
+        "traffic",
+        "shellcode",
+        "otp",
+        "totp",
+        "jwt",
+        "url",
+        "link",
+        "sbom",
+        "certificate",
+        "log",
+        "event",
+        "payload",
+        "page",
+        "profile",
+        "uuid",
+        "hash",
+        "string",
+        "text",
+        "image",
+        "content",
+        "invoice",
+        "document",
+        "fake",
+        "random",
+        "python",
+        "kit",
+        "c2",
+        "wordlist",
+        "lure",
+        "phishing",
+        "test",
+        "noise",
+        "sequence",
+        "template",
+        "html",
+        "query",
+        "schema",
+        "alert",
+        "ai",
+        "lead",
+        "next",
+        "secret",
+        "secrets",
+        "deepfake",
+        "keygen",
+        "license",
+        "signature"
+      ],
+      "after": [
+        "function",
+        "functions",
+        "expression",
+        "expressions",
+        "object",
+        "objects",
+        "library",
+        "script",
+        "scripts",
+        "tool",
+        "tools",
+        "class",
+        "algorithm",
+        "algorithms",
+        "logic"
+      ]
+    },
+    "generator": {
+      "reason": "a report, password, code or domain generator, a generator function: technical compounds; an electricity generator everywhere else",
+      "mode": "compound",
+      "before": [
+        "report",
+        "password",
+        "passwords",
+        "pdf",
+        "static site",
+        "token",
+        "random number",
+        "code",
+        "qr",
+        "key",
+        "keys",
+        "name",
+        "domain",
+        "traffic",
+        "shellcode",
+        "otp",
+        "totp",
+        "jwt",
+        "url",
+        "link",
+        "sbom",
+        "certificate",
+        "log",
+        "event",
+        "payload",
+        "page",
+        "profile",
+        "uuid",
+        "hash",
+        "string",
+        "text",
+        "image",
+        "content",
+        "invoice",
+        "document",
+        "fake",
+        "random",
+        "python",
+        "kit",
+        "c2",
+        "wordlist",
+        "lure",
+        "phishing",
+        "test",
+        "noise",
+        "sequence",
+        "template",
+        "html",
+        "query",
+        "schema",
+        "alert",
+        "ai",
+        "lead",
+        "next",
+        "secret",
+        "secrets",
+        "deepfake",
+        "keygen",
+        "license",
+        "signature"
+      ],
+      "after": [
+        "function",
+        "functions",
+        "expression",
+        "expressions",
+        "object",
+        "objects",
+        "library",
+        "script",
+        "scripts",
+        "tool",
+        "tools",
+        "class",
+        "algorithm",
+        "algorithms",
+        "logic"
+      ]
+    },
+    "transmission": {
+      "reason": "data or signal transmission, a transmission error: technical compounds; electricity transmission everywhere else",
+      "mode": "compound",
+      "before": [
+        "data",
+        "file",
+        "packet",
+        "signal",
+        "encrypted",
+        "message",
+        "video",
+        "voice",
+        "wireless",
+        "secure",
+        "ssl",
+        "tls",
+        "plaintext",
+        "cleartext",
+        "maximum",
+        "frame",
+        "radio",
+        "serial",
+        "sms",
+        "credential",
+        "credentials"
+      ],
+      "after": [
+        "error",
+        "errors",
+        "protocol",
+        "protocols",
+        "bittorrent",
+        "delay",
+        "delays",
+        "speed",
+        "window",
+        "unit",
+        "control protocol",
+        "medium",
+        "media"
+      ]
+    },
+    "distribution": {
+      "reason": "a Linux or package distribution, a distribution list, a key distribution center: technical compounds; electricity distribution everywhere else",
+      "mode": "compound",
+      "before": [
+        "linux",
+        "content",
+        "key",
+        "package",
+        "statistical",
+        "binary",
+        "malware",
+        "file",
+        "app",
+        "update",
+        "patch",
+        "os",
+        "debian",
+        "probability",
+        "frequency",
+        "normal",
+        "uniform",
+        "sample",
+        "payload",
+        "traffic",
+        "certificate",
+        "token",
+        "workload"
+      ],
+      "after": [
+        "list",
+        "lists",
+        "share",
+        "curve",
+        "function"
+      ]
+    },
+    "pipeline": {
+      "reason": "a log or ingestion pipeline where the CI/CD class gate refuses the word; a bare pipeline resolves the CI/CD class (app.cicd) and names no sector, an open item",
+      "mode": "compound",
+      "before": [
+        "ci",
+        "cd",
+        "ci cd",
+        "build",
+        "ingestion",
+        "log",
+        "logs",
+        "event",
+        "events",
+        "parsing",
+        "xdm",
+        "cribl",
+        "siem",
+        "deployment",
+        "release",
+        "detection",
+        "gitlab",
+        "jenkins",
+        "devops",
+        "etl"
+      ],
+      "after": [
+        "run",
+        "runs",
+        "runner",
+        "runners",
+        "trigger",
+        "triggers",
+        "job",
+        "jobs",
+        "stage",
+        "stages",
+        "variable",
+        "variables",
+        "config",
+        "configuration",
+        "yaml",
+        "definition",
+        "poisoning",
+        "artifact",
+        "artifacts",
+        "template",
+        "templates"
+      ]
+    },
+    "transport": {
+      "reason": "transport layer security, a transport error, an SMTP transport rule: technical compounds; the transport sector everywhere else",
+      "mode": "compound",
+      "before": [
+        "smtp",
+        "mail",
+        "message",
+        "exchange",
+        "tls",
+        "secure",
+        "http",
+        "https",
+        "websocket",
+        "socket",
+        "tcp",
+        "udp",
+        "quic",
+        "grpc",
+        "ssh",
+        "rpc",
+        "log",
+        "logs",
+        "packet",
+        "ipsec",
+        "service bus",
+        "optical"
+      ],
+      "after": [
+        "layer",
+        "layers",
+        "error",
+        "errors",
+        "tuple",
+        "rule",
+        "rules",
+        "mode",
+        "protocol",
+        "protocols",
+        "encryption",
+        "stream",
+        "streams",
+        "connector",
+        "connectors",
+        "header",
+        "headers",
+        "queue"
+      ]
+    },
+    "shipping": {
+      "reason": "log shipping, shipping a release: technical compounds; the shipping sector everywhere else",
+      "mode": "compound",
+      "before": [
+        "log",
+        "logs",
+        "event",
+        "events",
+        "metrics",
+        "code",
+        "release",
+        "continuous"
+      ],
+      "after": [
+        "logs",
+        "log",
+        "code",
+        "update",
+        "updates",
+        "release",
+        "releases",
+        "rule",
+        "rules",
+        "scam",
+        "scams",
+        "lure",
+        "lures"
+      ]
+    },
+    "engineering": {
+      "reason": "social, reverse, detection or prompt engineering: technical compounds; the engineering and construction sector everywhere else",
+      "mode": "compound",
+      "before": [
+        "social",
+        "reverse",
+        "detection",
+        "prompt",
+        "feature",
+        "chaos",
+        "security",
+        "reliability",
+        "devops",
+        "release",
+        "context",
+        "traffic",
+        "query",
+        "packet",
+        "protocol",
+        "malware",
+        "binary",
+        "exploit",
+        "firmware",
+        "red team",
+        "purple team"
+      ],
+      "after": [
+        "workstation",
+        "workstations",
+        "station",
+        "stations",
+        "protocol",
+        "protocols",
+        "attack",
+        "attacks",
+        "lure",
+        "lures",
+        "campaign",
+        "campaigns",
+        "technique",
+        "techniques"
+      ]
+    },
+    "construction": {
+      "reason": "query, payload or packet construction: technical compounds; the construction sector everywhere else",
+      "mode": "compound",
+      "before": [
+        "query",
+        "url",
+        "string",
+        "payload",
+        "object",
+        "packet",
+        "command",
+        "request",
+        "sql",
+        "path",
+        "rule",
+        "model",
+        "type",
+        "message",
+        "regex"
+      ],
+      "after": [
+        "kit",
+        "logic",
+        "function",
+        "functions",
+        "method"
+      ]
+    },
+    "research": {
+      "reason": "security, vulnerability or threat research, a research tool, findings prose (research shows): technical compounds; research institutions everywhere else",
+      "mode": "compound",
+      "before": [
+        "security",
+        "vulnerability",
+        "threat",
+        "exploit",
+        "exploitation",
+        "offensive",
+        "malware",
+        "osint",
+        "open source",
+        "bug bounty",
+        "zero day",
+        "red team",
+        "pentest",
+        "penetration",
+        "patch",
+        "market",
+        "user",
+        "ux",
+        "competitor",
+        "keyword",
+        "intelligence",
+        "cyber",
+        "attack",
+        "adversary",
+        "detection",
+        "hunting",
+        "fraud",
+        "phishing"
+      ],
+      "after": [
+        "tool",
+        "tools",
+        "blog",
+        "blogs",
+        "disclosure",
+        "disclosures",
+        "honeypot",
+        "honeypots",
+        "shows",
+        "showed",
+        "found",
+        "finds",
+        "suggests",
+        "suggested",
+        "indicates",
+        "indicated",
+        "revealed",
+        "reveals",
+        "demonstrated",
+        "demonstrates"
+      ]
+    },
+    "health": {
+      "reason": "a health check, a health probe, service or sensor health: technical compounds; the health sector everywhere else",
+      "mode": "compound",
+      "before": [
+        "agent",
+        "sensor",
+        "service",
+        "system",
+        "endpoint",
+        "process",
+        "cluster",
+        "node",
+        "pod",
+        "disk",
+        "server",
+        "device",
+        "backend",
+        "connector",
+        "queue",
+        "replica",
+        "replication",
+        "storage",
+        "database",
+        "host",
+        "collector",
+        "log",
+        "feed",
+        "integration",
+        "tenant",
+        "credential",
+        "password",
+        "domain",
+        "ad",
+        "certificate",
+        "battery",
+        "index",
+        "ingestion",
+        "mailbox",
+        "link",
+        "route",
+        "bgp",
+        "dns",
+        "load balancer",
+        "balancer",
+        "kubernetes",
+        "probe",
+        "liveness",
+        "readiness",
+        "azure service",
+        "service bus",
+        "posture",
+        "model"
+      ],
+      "after": [
+        "check",
+        "checks",
+        "checker",
+        "checking",
+        "probe",
+        "probes",
+        "endpoint",
+        "endpoints",
+        "beacon"
+      ]
+    },
+    "port": {
+      "reason": "a network port, as in port 5060, an open port, a port scan or port forwarding, and a number port-out; the port sector everywhere else, a port authority and a container port included",
+      "mode": "compound",
+      "after_number": true,
+      "before": [
+        "open",
+        "opened",
+        "tcp",
+        "udp",
+        "sctp",
+        "listening",
+        "destination",
+        "dst",
+        "src",
+        "switch",
+        "switched",
+        "serial",
+        "usb",
+        "com",
+        "ethernet",
+        "sip",
+        "ssh",
+        "rdp",
+        "http",
+        "https",
+        "ephemeral",
+        "management",
+        "admin",
+        "exposed",
+        "console",
+        "mgmt",
+        "lan",
+        "wan",
+        "uplink",
+        "trunk",
+        "access",
+        "mirror",
+        "span",
+        "number",
+        "phone",
+        "service",
+        "default",
+        "random",
+        "high",
+        "remote"
+      ],
+      "after": [
+        "scan",
+        "scans",
+        "scanning",
+        "scanner",
+        "scanners",
+        "out",
+        "forward",
+        "forwarding",
+        "forwarded",
+        "mirror",
+        "mirroring",
+        "knock",
+        "knocking",
+        "security",
+        "number",
+        "numbers",
+        "range",
+        "ranges",
+        "list",
+        "channel",
+        "based",
+        "binding",
+        "bindings",
+        "exhaustion",
+        "sweep",
+        "sweeps",
+        "probe",
+        "probes",
+        "redirect",
+        "redirection",
+        "map",
+        "mapping"
+      ]
     }
   },
   "singular_only": [
@@ -371,6 +2267,12 @@
     ],
     "Hewlett Packard Enterprise (HPE)": [
       "Hewlett Packard (HP)"
+    ],
+    "Ribbon Communications": [
+      "ECI Telecom"
+    ],
+    "Enghouse Networks": [
+      "Dialogic"
     ]
   },
   "vendor_spellings": [
@@ -446,6 +2348,12 @@
       "names": ["SIMATIC S7"],
       "components": ["SIMATIC S7-200", "SIMATIC S7-300", "SIMATIC S7-400", "SIMATIC S7-1200", "SIMATIC S7-1500"],
       "reason": "SIMATIC S7 is the controller series, and the S7-200 to S7-1500 are its lines; AA26-231A defends the series and lists all five. A question naming the series reaches a record naming a line, and a question naming a line reaches only that line. S7comm, the series' own protocol, names the series."
+    },
+    {
+      "vendor": "SonicWall",
+      "names": ["SonicOS", "SonicWall SonicOS"],
+      "components": ["SonicOS SSLVPN", "SonicOS SSL VPN"],
+      "reason": "SonicOS is the operating system SonicWall's firewalls run, and the catalogue and the vulnerability database file its flaws as SonicOS and as SonicWall SonicOS. The SSLVPN is a SonicOS feature on the same appliance; catalogue 2026.11.20 filed CVE-2026-19868 under SonicOS SSLVPN, a record of its own beside SonicOS, as FortiOS and FortiProxy SSL-VPN is beside FortiOS."
     }
   ],
   "platform_of": {
@@ -459,6 +2367,42 @@
     "windows": "windows",
     "apple macos": "macos",
     "macos": "macos"
+  },
+  "implied_sectors": {
+    "_comment": "Vendors and product lines only one sector runs, keyed by the name the alias tables resolve (a vendor_aliases value or a product_aliases product). resolve() adds the sector as if the question had named it, so it orders and lifts records of that sector within a match tier and never qualifies a record on its own; RESOLVED_BY reports it as implied. Added at 0.49.0 for carrier equipment: the owner's carrier product lines answered with enterprise router and ACS analogues ahead of carrier records at the same class. A vendor that also sells to enterprises (Huawei, Nokia, ZTE, H3C, AudioCodes, Oracle) is listed only through its carrier lines.",
+    "Ribbon Communications": "communications",
+    "ECI Telecom": "communications",
+    "UTStarcom": "communications",
+    "Tejas Networks": "communications",
+    "Dialogic": "communications",
+    "Enghouse Networks": "communications",
+    "Friendly Technologies": "communications",
+    "Alepo": "communications",
+    "Comviva": "communications",
+    "Linknat": "communications",
+    "Ericsson": "communications",
+    "Huawei 5G RAN": "communications",
+    "SmartAX MA5800": "communications",
+    "OptiXtrans": "communications",
+    "Huawei access nodes": "communications",
+    "1830 PSS": "communications",
+    "1830 Global Express": "communications",
+    "Lightspan": "communications",
+    "Single RAN": "communications",
+    "BTS": "communications",
+    "SR OS": "communications",
+    "NetAct": "communications",
+    "MantaRay NM": "communications",
+    "WaveLite": "communications",
+    "hit7300": "communications",
+    "TNMS": "communications",
+    "UniSite and QCell 5G RAN": "communications",
+    "ZXA10 OLT": "communications",
+    "ZXR10 M6000": "communications",
+    "ZXONE 9700": "communications",
+    "CR19000": "communications",
+    "CR16000": "communications",
+    "Communications Session Border Controller": "communications"
   },
   "vendor_aliases": {
     "pan": "Palo Alto Networks",
@@ -829,13 +2773,105 @@
     "anyscale": "Ray-Project",
     "mlflow": "MLflow",
     "aws": "Amazon",
-    "amazon web services": "Amazon"
+    "amazon web services": "Amazon",
+    "ribbon communications": "Ribbon Communications",
+    "ribbon": "Ribbon Communications",
+    "sonus": "Ribbon Communications",
+    "sonus networks": "Ribbon Communications",
+    "genband": "Ribbon Communications",
+    "eci telecom": "ECI Telecom",
+    "eci": "ECI Telecom",
+    "audiocodes": "AudioCodes",
+    "dialogic": "Dialogic",
+    "enghouse networks": "Enghouse Networks",
+    "enghouse": "Enghouse Networks",
+    "friendly technologies": "Friendly Technologies",
+    "alepo": "Alepo",
+    "comviva": "Comviva",
+    "mahindra comviva": "Comviva",
+    "h3c": "H3C",
+    "new h3c": "H3C",
+    "new h3c technologies": "H3C",
+    "utstarcom": "UTStarcom",
+    "ut starcom": "UTStarcom",
+    "tejas networks": "Tejas Networks",
+    "tejas": "Tejas Networks",
+    "zte": "ZTE",
+    "zte corporation": "ZTE",
+    "linknat": "Linknat",
+    "edgewater networks": "Ribbon Communications",
+    "ericsson": "Ericsson"
   },
   "product_aliases": {
+    "ahsaycbs": {
+      "vendor": "Ahsay",
+      "product": "AhsayCBS",
+      "product_class": "security.backup"
+    },
+    "apache axis": {
+      "vendor": "Apache",
+      "product": "Axis",
+      "product_class": "server.web"
+    },
+    "apache roller": {
+      "vendor": "Apache",
+      "product": "Roller",
+      "product_class": "server.web"
+    },
     "asa": {
       "vendor": "Cisco",
       "product": "Adaptive Security Appliance",
       "product_class": "network.firewall"
+    },
+    "broadworks": {
+      "vendor": "Cisco",
+      "product": "BroadWorks",
+      "product_class": "app.collaboration"
+    },
+    "brotli": {
+      "vendor": "Google",
+      "product": "Brotli",
+      "product_class": "endpoint.browser"
+    },
+    "cisco expressway": {
+      "vendor": "Cisco",
+      "product": "Expressway Series",
+      "product_class": "app.collaboration"
+    },
+    "docker agent": {
+      "vendor": "Docker",
+      "product": "Agent",
+      "product_class": "cloud.container"
+    },
+    "docker sandboxes": {
+      "vendor": "Docker",
+      "product": "Sandboxes",
+      "product_class": "cloud.container"
+    },
+    "eco dc": {
+      "vendor": "ATEN",
+      "product": "eco DC",
+      "product_class": "app.rmm"
+    },
+    "expressway series": {
+      "vendor": "Cisco",
+      "product": "Expressway Series",
+      "product_class": "app.collaboration"
+    },
+    "foglight": {
+      "vendor": "Quest",
+      "product": "Foglight for Databases",
+      "product_class": "security.siem"
+    },
+    "foglight for databases": {
+      "vendor": "Quest",
+      "product": "Foglight for Databases",
+      "product_class": "security.siem"
+    },
+    "freeswitch": {
+      "vendor": "SignalWire",
+      "product": "FreeSwitch",
+      "product_class": "app.collaboration"
     },
     "ftd": {
       "vendor": "Cisco",
@@ -851,6 +2887,39 @@
       "vendor": "Cisco",
       "product": "Firepower Threat Defense",
       "product_class": "network.firewall"
+    },
+    "gpustack": {
+      "vendor": "GPUStack",
+      "product": "GPUStack",
+      "product_class": "app.ai_platform"
+    },
+    "openssh": {
+      "vendor": "OpenBSD",
+      "product": "OpenSSH",
+      "product_class": [
+        "endpoint.os",
+        "network.remote_access"
+      ]
+    },
+    "openwave webtop": {
+      "vendor": "Openwave Messaging Limited",
+      "product": "Webtop Media Transcoder",
+      "product_class": "server.mail"
+    },
+    "puppet enterprise": {
+      "vendor": "Perforce",
+      "product": "Puppet Enterprise",
+      "product_class": "app.rmm"
+    },
+    "redcap": {
+      "vendor": "Vanderbilt University",
+      "product": "Research Electronic Data Capture (REDCap)",
+      "product_class": "server.web"
+    },
+    "research electronic data capture": {
+      "vendor": "Vanderbilt University",
+      "product": "Research Electronic Data Capture (REDCap)",
+      "product_class": "server.web"
     },
     "secure firewall threat defense": {
       "vendor": "Cisco",
@@ -937,6 +3006,27 @@
       "vendor": "Broadcom",
       "product": "ESXi",
       "product_class": "server.hypervisor"
+    },
+    "sonicos ssl vpn": {
+      "vendor": "SonicWall",
+      "product": "SonicOS SSLVPN",
+      "product_class": [
+        "network.vpn_gateway",
+        "network.firewall"
+      ]
+    },
+    "sonicos sslvpn": {
+      "vendor": "SonicWall",
+      "product": "SonicOS SSLVPN",
+      "product_class": [
+        "network.vpn_gateway",
+        "network.firewall"
+      ]
+    },
+    "unrealircd": {
+      "vendor": "UnrealIRCd",
+      "product": "UnrealIRCd",
+      "product_class": "app.collaboration"
     },
     "vcenter": {
       "vendor": "Broadcom",
@@ -1042,6 +3132,21 @@
       "vendor": "JetBrains",
       "product": "TeamCity",
       "product_class": "app.cicd"
+    },
+    "vmware esx": {
+      "vendor": "Broadcom",
+      "product": "ESXi",
+      "product_class": "server.hypervisor"
+    },
+    "webtop media transcoder": {
+      "vendor": "Openwave Messaging Limited",
+      "product": "Webtop Media Transcoder",
+      "product_class": "server.mail"
+    },
+    "zammad": {
+      "vendor": "Zammad GmbH",
+      "product": "Zammad",
+      "product_class": "app.itsm"
     },
     "zerologon": {
       "vendor": "Microsoft",
@@ -1365,6 +3470,11 @@
     "sma 100": {
       "vendor": "SonicWall",
       "product": "SMA 100 series",
+      "product_class": "network.vpn_gateway"
+    },
+    "sonicwall secure mobile access": {
+      "vendor": "SonicWall",
+      "product": "Secure Mobile Access",
       "product_class": "network.vpn_gateway"
     },
     "sonicwall sma": {
@@ -1750,6 +3860,11 @@
       "vendor": "Apple",
       "product": "Multiple Products",
       "product_class": "endpoint.os"
+    },
+    "siteguard": {
+      "vendor": "EG Secure Solutions",
+      "product": "SiteGuard Server Edition",
+      "product_class": "server.web"
     },
     "skia": {
       "vendor": "Google",
@@ -2184,6 +4299,11 @@
       "product": "RT-AX55 Routers",
       "product_class": "network.router"
     },
+    "bind9": {
+      "vendor": "ISC",
+      "product": "BIND",
+      "product_class": "server.dns"
+    },
     "biotime": {
       "vendor": "ZKTeco",
       "product": "BioTime",
@@ -2213,6 +4333,11 @@
       "vendor": "GeoVision",
       "product": "Multiple Devices",
       "product_class": "facility.surveillance"
+    },
+    "collabora online": {
+      "vendor": "Collabora",
+      "product": "Collabora Online \u2013 Built-in CODE Server",
+      "product_class": "app.office_suite"
     },
     "command center": {
       "vendor": "Commvault",
@@ -2648,6 +4773,11 @@
       "product": "Jenkins Command Line Interface (CLI)",
       "product_class": "app.cicd"
     },
+    "proftpd": {
+      "vendor": "ProFTPD",
+      "product": "ProFTPD",
+      "product_class": "server.file_transfer"
+    },
     "project": {
       "vendor": "Microsoft",
       "product": "Project",
@@ -2782,6 +4912,11 @@
       "vendor": "Sunhillo",
       "product": "SureLine",
       "product_class": "ot.protocol_gateway"
+    },
+    "strapi": {
+      "vendor": "Strapi",
+      "product": "Strapi",
+      "product_class": "server.web"
     },
     "streaming service": {
       "vendor": "Microsoft",
@@ -3399,6 +5534,11 @@
       "product": "Flash Player and AIR",
       "product_class": "endpoint.browser"
     },
+    "siemens software center": {
+      "vendor": "Siemens",
+      "product": "Software Center",
+      "product_class": "ot.engineering_workstation"
+    },
     "silverlight": {
       "vendor": "Microsoft",
       "product": "Silverlight",
@@ -3609,6 +5749,11 @@
       "product": "Secure Remote Access (SRA)",
       "product_class": "network.vpn_gateway"
     },
+    "secure mobile access": {
+      "vendor": "SonicWall",
+      "product": "Secure Mobile Access",
+      "product_class": "network.vpn_gateway"
+    },
     "secure remote access": {
       "vendor": "SonicWall",
       "product": "Secure Remote Access (SRA)",
@@ -3718,6 +5863,11 @@
       "vendor": "Oracle",
       "product": "BI Publisher (Formerly XML Publisher)",
       "product_class": "app.middleware"
+    },
+    "beyondtrust remote support": {
+      "vendor": "BeyondTrust",
+      "product": "Remote Support",
+      "product_class": "security.pam"
     },
     "bi publisher": {
       "vendor": "Oracle",
@@ -4331,6 +6481,11 @@
       "product": "Cameras and Network Video Recorder (NVR)",
       "product_class": "facility.surveillance"
     },
+    "buildx": {
+      "vendor": "Docker",
+      "product": "Buildx",
+      "product_class": "cloud.container"
+    },
     "cameras and network video recorder": {
       "vendor": "Amcrest",
       "product": "Cameras and Network Video Recorder (NVR)",
@@ -4912,6 +7067,16 @@
       "product": "NetAct",
       "product_class": "app.rmm"
     },
+    "onlyoffice": {
+      "vendor": "ONLYOFFICE",
+      "product": "Docs",
+      "product_class": "app.office_suite"
+    },
+    "onlyoffice docs": {
+      "vendor": "ONLYOFFICE",
+      "product": "Docs",
+      "product_class": "app.office_suite"
+    },
     "ont": {
       "vendor": "Nokia",
       "product": "ONT",
@@ -5120,6 +7285,11 @@
       "product": "Ivanti Virtual Traffic Manager",
       "product_class": "network.load_balancer"
     },
+    "isc bind": {
+      "vendor": "ISC",
+      "product": "BIND",
+      "product_class": "server.dns"
+    },
     "ivanti endpoint and mobile management": {
       "vendor": "Ivanti",
       "product": "Ivanti endpoint and mobile management",
@@ -5313,6 +7483,41 @@
       "product": "Huawei network management",
       "product_class": "app.rmm"
     },
+    "u2000": {
+      "vendor": "Huawei",
+      "product": "Huawei network management",
+      "product_class": "app.rmm"
+    },
+    "u2020": {
+      "vendor": "Huawei",
+      "product": "Huawei network management",
+      "product_class": "app.rmm"
+    },
+    "imanager": {
+      "vendor": "Huawei",
+      "product": "Huawei network management",
+      "product_class": "app.rmm"
+    },
+    "imanager u2000": {
+      "vendor": "Huawei",
+      "product": "Huawei network management",
+      "product_class": "app.rmm"
+    },
+    "imanager u2020": {
+      "vendor": "Huawei",
+      "product": "Huawei network management",
+      "product_class": "app.rmm"
+    },
+    "imaster nce": {
+      "vendor": "Huawei",
+      "product": "Huawei network management",
+      "product_class": "app.rmm"
+    },
+    "nce": {
+      "vendor": "Huawei",
+      "product": "Huawei network management",
+      "product_class": "app.rmm"
+    },
     "loadmaster": {
       "vendor": "Progress",
       "product": "Kemp LoadMaster",
@@ -5386,12 +7591,34 @@
     "diskstation": {
       "vendor": "Synology",
       "product": "DiskStation Manager",
-      "product_class": "server.file_transfer"
+      "product_class": [
+        "server.file_transfer",
+        "security.backup"
+      ]
     },
     "dsm": {
       "vendor": "Synology",
       "product": "DiskStation Manager",
-      "product_class": "server.file_transfer"
+      "product_class": [
+        "server.file_transfer",
+        "security.backup"
+      ]
+    },
+    "synology nas": {
+      "vendor": "Synology",
+      "product": "DiskStation Manager",
+      "product_class": [
+        "server.file_transfer",
+        "security.backup"
+      ]
+    },
+    "synology network attached storage": {
+      "vendor": "Synology",
+      "product": "DiskStation Manager",
+      "product_class": [
+        "server.file_transfer",
+        "security.backup"
+      ]
     },
     "ds925+": {
       "vendor": "Synology",
@@ -5547,6 +7774,11 @@
       "vendor": "Ubiquiti",
       "product": "AI Pro",
       "product_class": "facility.surveillance"
+    },
+    "docker buildx": {
+      "vendor": "Docker",
+      "product": "Buildx",
+      "product_class": "cloud.container"
     },
     "docker desktop": {
       "vendor": "Docker",
@@ -6551,6 +8783,1089 @@
       "vendor": "Veeam",
       "product": "Backup & Replication",
       "product_class": "security.backup"
+    },
+    "ribbon sbc": {
+      "vendor": "Ribbon Communications",
+      "product": "SBC Core",
+      "product_class": "telecom.voice"
+    },
+    "ribbon sbc core": {
+      "vendor": "Ribbon Communications",
+      "product": "SBC Core",
+      "product_class": "telecom.voice"
+    },
+    "sbc core": {
+      "vendor": "Ribbon Communications",
+      "product": "SBC Core",
+      "product_class": "telecom.voice"
+    },
+    "sbc 5400": {
+      "vendor": "Ribbon Communications",
+      "product": "SBC Core",
+      "product_class": "telecom.voice"
+    },
+    "sbc 7000": {
+      "vendor": "Ribbon Communications",
+      "product": "SBC Core",
+      "product_class": "telecom.voice"
+    },
+    "sbc swe": {
+      "vendor": "Ribbon Communications",
+      "product": "SBC Core",
+      "product_class": "telecom.voice"
+    },
+    "sonus sbc": {
+      "vendor": "Ribbon Communications",
+      "product": "SBC Core",
+      "product_class": "telecom.voice"
+    },
+    "ribbon session border controller": {
+      "vendor": "Ribbon Communications",
+      "product": "SBC Core",
+      "product_class": "telecom.voice"
+    },
+    "ribbon c20": {
+      "vendor": "Ribbon Communications",
+      "product": "C20 Call Session Controller",
+      "product_class": "telecom.voice"
+    },
+    "genband c20": {
+      "vendor": "Ribbon Communications",
+      "product": "C20 Call Session Controller",
+      "product_class": "telecom.voice"
+    },
+    "virtual c20": {
+      "vendor": "Ribbon Communications",
+      "product": "C20 Call Session Controller",
+      "product_class": "telecom.voice"
+    },
+    "vc20": {
+      "vendor": "Ribbon Communications",
+      "product": "C20 Call Session Controller",
+      "product_class": "telecom.voice"
+    },
+    "c20 call session controller": {
+      "vendor": "Ribbon Communications",
+      "product": "C20 Call Session Controller",
+      "product_class": "telecom.voice"
+    },
+    "ribbon psx": {
+      "vendor": "Ribbon Communications",
+      "product": "PSX Policy and Routing Server",
+      "product_class": [
+        "telecom.voice",
+        "telecom.signalling"
+      ]
+    },
+    "sonus psx": {
+      "vendor": "Ribbon Communications",
+      "product": "PSX Policy and Routing Server",
+      "product_class": [
+        "telecom.voice",
+        "telecom.signalling"
+      ]
+    },
+    "psx policy and routing server": {
+      "vendor": "Ribbon Communications",
+      "product": "PSX Policy and Routing Server",
+      "product_class": [
+        "telecom.voice",
+        "telecom.signalling"
+      ]
+    },
+    "psx centralized policy and routing server": {
+      "vendor": "Ribbon Communications",
+      "product": "PSX Policy and Routing Server",
+      "product_class": [
+        "telecom.voice",
+        "telecom.signalling"
+      ]
+    },
+    "psx swe": {
+      "vendor": "Ribbon Communications",
+      "product": "PSX Policy and Routing Server",
+      "product_class": [
+        "telecom.voice",
+        "telecom.signalling"
+      ]
+    },
+    "edgemarc": {
+      "vendor": "Ribbon Communications",
+      "product": "EdgeMarc",
+      "product_class": [
+        "telecom.voice",
+        "network.router"
+      ]
+    },
+    "ribbon edgemarc": {
+      "vendor": "Ribbon Communications",
+      "product": "EdgeMarc",
+      "product_class": [
+        "telecom.voice",
+        "network.router"
+      ]
+    },
+    "edgemarc sbc": {
+      "vendor": "Ribbon Communications",
+      "product": "EdgeMarc",
+      "product_class": [
+        "telecom.voice",
+        "network.router"
+      ]
+    },
+    "eci apollo": {
+      "vendor": "ECI Telecom",
+      "product": "Apollo",
+      "product_class": "network.wan_edge"
+    },
+    "apollo 9400": {
+      "vendor": "ECI Telecom",
+      "product": "Apollo",
+      "product_class": "network.wan_edge"
+    },
+    "apollo 9600": {
+      "vendor": "ECI Telecom",
+      "product": "Apollo",
+      "product_class": "network.wan_edge"
+    },
+    "apollo 9608": {
+      "vendor": "ECI Telecom",
+      "product": "Apollo",
+      "product_class": "network.wan_edge"
+    },
+    "apollo optical networking": {
+      "vendor": "ECI Telecom",
+      "product": "Apollo",
+      "product_class": "network.wan_edge"
+    },
+    "eci npt": {
+      "vendor": "ECI Telecom",
+      "product": "NPT",
+      "product_class": "network.router"
+    },
+    "npt network packet transport": {
+      "vendor": "ECI Telecom",
+      "product": "NPT",
+      "product_class": "network.router"
+    },
+    "network packet transport": {
+      "vendor": "ECI Telecom",
+      "product": "NPT",
+      "product_class": "network.router"
+    },
+    "eci neptune": {
+      "vendor": "ECI Telecom",
+      "product": "NPT",
+      "product_class": "network.router"
+    },
+    "eci muse": {
+      "vendor": "ECI Telecom",
+      "product": "Muse",
+      "product_class": "app.rmm"
+    },
+    "muse multilayer automation platform": {
+      "vendor": "ECI Telecom",
+      "product": "Muse",
+      "product_class": "app.rmm"
+    },
+    "muse network controller": {
+      "vendor": "ECI Telecom",
+      "product": "Muse",
+      "product_class": "app.rmm"
+    },
+    "mediant sbc": {
+      "vendor": "AudioCodes",
+      "product": "Mediant SBC",
+      "product_class": "telecom.voice"
+    },
+    "audiocodes sbc": {
+      "vendor": "AudioCodes",
+      "product": "Mediant SBC",
+      "product_class": "telecom.voice"
+    },
+    "audiocodes mediant sbc": {
+      "vendor": "AudioCodes",
+      "product": "Mediant SBC",
+      "product_class": "telecom.voice"
+    },
+    "mediant ve": {
+      "vendor": "AudioCodes",
+      "product": "Mediant SBC",
+      "product_class": "telecom.voice"
+    },
+    "mediant ce": {
+      "vendor": "AudioCodes",
+      "product": "Mediant SBC",
+      "product_class": "telecom.voice"
+    },
+    "mediant se": {
+      "vendor": "AudioCodes",
+      "product": "Mediant SBC",
+      "product_class": "telecom.voice"
+    },
+    "audiocodes e sbc": {
+      "vendor": "AudioCodes",
+      "product": "Mediant SBC",
+      "product_class": "telecom.voice"
+    },
+    "audiocodes live": {
+      "vendor": "AudioCodes",
+      "product": "Live Platform",
+      "product_class": [
+        "app.msp",
+        "app.collaboration"
+      ]
+    },
+    "audiocodes live platform": {
+      "vendor": "AudioCodes",
+      "product": "Live Platform",
+      "product_class": [
+        "app.msp",
+        "app.collaboration"
+      ]
+    },
+    "live platform": {
+      "vendor": "AudioCodes",
+      "product": "Live Platform",
+      "product_class": [
+        "app.msp",
+        "app.collaboration"
+      ]
+    },
+    "mediapack": {
+      "vendor": "AudioCodes",
+      "product": "Mediant and MediaPack media gateways",
+      "product_class": [
+        "telecom.voice",
+        "app.collaboration"
+      ]
+    },
+    "audiocodes mediapack": {
+      "vendor": "AudioCodes",
+      "product": "Mediant and MediaPack media gateways",
+      "product_class": [
+        "telecom.voice",
+        "app.collaboration"
+      ]
+    },
+    "mediant media gateway": {
+      "vendor": "AudioCodes",
+      "product": "Mediant and MediaPack media gateways",
+      "product_class": [
+        "telecom.voice",
+        "app.collaboration"
+      ]
+    },
+    "audiocodes media gateway": {
+      "vendor": "AudioCodes",
+      "product": "Mediant and MediaPack media gateways",
+      "product_class": [
+        "telecom.voice",
+        "app.collaboration"
+      ]
+    },
+    "powermedia xms": {
+      "vendor": "Dialogic",
+      "product": "PowerMedia XMS",
+      "product_class": "telecom.voice"
+    },
+    "dialogic xms": {
+      "vendor": "Dialogic",
+      "product": "PowerMedia XMS",
+      "product_class": "telecom.voice"
+    },
+    "powermedia extended media server": {
+      "vendor": "Dialogic",
+      "product": "PowerMedia XMS",
+      "product_class": "telecom.voice"
+    },
+    "dialogic powermedia xms": {
+      "vendor": "Dialogic",
+      "product": "PowerMedia XMS",
+      "product_class": "telecom.voice"
+    },
+    "bordernet": {
+      "vendor": "Dialogic",
+      "product": "BorderNet SBC",
+      "product_class": "telecom.voice"
+    },
+    "bordernet sbc": {
+      "vendor": "Dialogic",
+      "product": "BorderNet SBC",
+      "product_class": "telecom.voice"
+    },
+    "dialogic bordernet": {
+      "vendor": "Dialogic",
+      "product": "BorderNet SBC",
+      "product_class": "telecom.voice"
+    },
+    "dialogic diameter signaling controller": {
+      "vendor": "Dialogic",
+      "product": "Diameter Signaling Controller",
+      "product_class": "telecom.signalling"
+    },
+    "diameter signaling controller": {
+      "vendor": "Dialogic",
+      "product": "Diameter Signaling Controller",
+      "product_class": "telecom.signalling"
+    },
+    "dialogic dsc": {
+      "vendor": "Dialogic",
+      "product": "Diameter Signaling Controller",
+      "product_class": "telecom.signalling"
+    },
+    "controlswitch": {
+      "vendor": "Dialogic",
+      "product": "ControlSwitch",
+      "product_class": "telecom.voice"
+    },
+    "dialogic controlswitch": {
+      "vendor": "Dialogic",
+      "product": "ControlSwitch",
+      "product_class": "telecom.voice"
+    },
+    "controlswitch system": {
+      "vendor": "Dialogic",
+      "product": "ControlSwitch",
+      "product_class": "telecom.voice"
+    },
+    "i gate 4000": {
+      "vendor": "Dialogic",
+      "product": "I-Gate 4000",
+      "product_class": "telecom.voice"
+    },
+    "igate 4000": {
+      "vendor": "Dialogic",
+      "product": "I-Gate 4000",
+      "product_class": "telecom.voice"
+    },
+    "dialogic i gate": {
+      "vendor": "Dialogic",
+      "product": "I-Gate 4000",
+      "product_class": "telecom.voice"
+    },
+    "friendly udm": {
+      "vendor": "Friendly Technologies",
+      "product": "Friendly UDM",
+      "product_class": "app.rmm"
+    },
+    "friendly unified device management": {
+      "vendor": "Friendly Technologies",
+      "product": "Friendly UDM",
+      "product_class": "app.rmm"
+    },
+    "friendly acs": {
+      "vendor": "Friendly Technologies",
+      "product": "Friendly UDM",
+      "product_class": "app.rmm"
+    },
+    "friendly tr 069": {
+      "vendor": "Friendly Technologies",
+      "product": "Friendly UDM",
+      "product_class": "app.rmm"
+    },
+    "friendly usp controller": {
+      "vendor": "Friendly Technologies",
+      "product": "Friendly UDM",
+      "product_class": "app.rmm"
+    },
+    "friendly one iot": {
+      "vendor": "Friendly Technologies",
+      "product": "One-IoT Device Management",
+      "product_class": "app.rmm"
+    },
+    "one iot device management": {
+      "vendor": "Friendly Technologies",
+      "product": "One-IoT Device Management",
+      "product_class": "app.rmm"
+    },
+    "friendly wi fi management": {
+      "vendor": "Friendly Technologies",
+      "product": "Wi-Fi Management+",
+      "product_class": "app.rmm"
+    },
+    "friendly wifi management": {
+      "vendor": "Friendly Technologies",
+      "product": "Wi-Fi Management+",
+      "product_class": "app.rmm"
+    },
+    "wi fi management plus": {
+      "vendor": "Friendly Technologies",
+      "product": "Wi-Fi Management+",
+      "product_class": "app.rmm"
+    },
+    "alepo aaa": {
+      "vendor": "Alepo",
+      "product": "AAA Server",
+      "product_class": [
+        "telecom.subscriber",
+        "identity.directory"
+      ]
+    },
+    "alepo aaa server": {
+      "vendor": "Alepo",
+      "product": "AAA Server",
+      "product_class": [
+        "telecom.subscriber",
+        "identity.directory"
+      ]
+    },
+    "alepo pcrf": {
+      "vendor": "Alepo",
+      "product": "Converged Policy Control",
+      "product_class": "telecom.core"
+    },
+    "alepo pcf": {
+      "vendor": "Alepo",
+      "product": "Converged Policy Control",
+      "product_class": "telecom.core"
+    },
+    "alepo converged policy control": {
+      "vendor": "Alepo",
+      "product": "Converged Policy Control",
+      "product_class": "telecom.core"
+    },
+    "alepo policy and charging control": {
+      "vendor": "Alepo",
+      "product": "Converged Policy Control",
+      "product_class": "telecom.core"
+    },
+    "alepo digital bss": {
+      "vendor": "Alepo",
+      "product": "Digital BSS",
+      "product_class": "telecom.bss"
+    },
+    "alepo bss": {
+      "vendor": "Alepo",
+      "product": "Digital BSS",
+      "product_class": "telecom.bss"
+    },
+    "mobiquity pay": {
+      "vendor": "Comviva",
+      "product": "mobiquity Pay",
+      "product_class": "app.middleware"
+    },
+    "mobiquity": {
+      "vendor": "Comviva",
+      "product": "mobiquity Pay",
+      "product_class": "app.middleware"
+    },
+    "mobiquity money": {
+      "vendor": "Comviva",
+      "product": "mobiquity Pay",
+      "product_class": "app.middleware"
+    },
+    "comviva mobiquity": {
+      "vendor": "Comviva",
+      "product": "mobiquity Pay",
+      "product_class": "app.middleware"
+    },
+    "mobilytix": {
+      "vendor": "Comviva",
+      "product": "MobiLytix",
+      "product_class": "telecom.bss"
+    },
+    "mobilytix marketing studio": {
+      "vendor": "Comviva",
+      "product": "MobiLytix",
+      "product_class": "telecom.bss"
+    },
+    "mobilytix rewards": {
+      "vendor": "Comviva",
+      "product": "MobiLytix",
+      "product_class": "telecom.bss"
+    },
+    "bluemarble": {
+      "vendor": "Comviva",
+      "product": "BlueMarble BSS",
+      "product_class": "telecom.bss"
+    },
+    "bluemarble bss": {
+      "vendor": "Comviva",
+      "product": "BlueMarble BSS",
+      "product_class": "telecom.bss"
+    },
+    "comviva bluemarble": {
+      "vendor": "Comviva",
+      "product": "BlueMarble BSS",
+      "product_class": "telecom.bss"
+    },
+    "uno messaging": {
+      "vendor": "Comviva",
+      "product": "UNO Messaging",
+      "product_class": [
+        "telecom.core",
+        "telecom.signalling"
+      ]
+    },
+    "comviva uno": {
+      "vendor": "Comviva",
+      "product": "UNO Messaging",
+      "product_class": [
+        "telecom.core",
+        "telecom.signalling"
+      ]
+    },
+    "uno messaging firewall": {
+      "vendor": "Comviva",
+      "product": "UNO Messaging",
+      "product_class": [
+        "telecom.core",
+        "telecom.signalling"
+      ]
+    },
+    "comviva messaging firewall": {
+      "vendor": "Comviva",
+      "product": "UNO Messaging",
+      "product_class": [
+        "telecom.core",
+        "telecom.signalling"
+      ]
+    },
+    "cr19000": {
+      "vendor": "H3C",
+      "product": "CR19000",
+      "product_class": "network.router"
+    },
+    "h3c cr19000": {
+      "vendor": "H3C",
+      "product": "CR19000",
+      "product_class": "network.router"
+    },
+    "cr16000": {
+      "vendor": "H3C",
+      "product": "CR16000",
+      "product_class": "network.router"
+    },
+    "h3c cr16000": {
+      "vendor": "H3C",
+      "product": "CR16000",
+      "product_class": "network.router"
+    },
+    "s12500r": {
+      "vendor": "H3C",
+      "product": "S12500R",
+      "product_class": [
+        "network.switch",
+        "network.router"
+      ]
+    },
+    "h3c s12500r": {
+      "vendor": "H3C",
+      "product": "S12500R",
+      "product_class": [
+        "network.switch",
+        "network.router"
+      ]
+    },
+    "s12500": {
+      "vendor": "H3C",
+      "product": "S12500R",
+      "product_class": [
+        "network.switch",
+        "network.router"
+      ]
+    },
+    "ad wan": {
+      "vendor": "H3C",
+      "product": "AD-WAN",
+      "product_class": "network.wan_edge"
+    },
+    "h3c ad wan": {
+      "vendor": "H3C",
+      "product": "AD-WAN",
+      "product_class": "network.wan_edge"
+    },
+    "ad wan controller": {
+      "vendor": "H3C",
+      "product": "AD-WAN",
+      "product_class": "network.wan_edge"
+    },
+    "comware": {
+      "vendor": "H3C",
+      "product": "Comware",
+      "product_class": [
+        "network.router",
+        "network.switch"
+      ]
+    },
+    "skyflux": {
+      "vendor": "UTStarcom",
+      "product": "SkyFlux",
+      "product_class": "network.router"
+    },
+    "utstarcom skyflux": {
+      "vendor": "UTStarcom",
+      "product": "SkyFlux",
+      "product_class": "network.router"
+    },
+    "skyflux spn": {
+      "vendor": "UTStarcom",
+      "product": "SkyFlux",
+      "product_class": "network.router"
+    },
+    "skyflux uar": {
+      "vendor": "UTStarcom",
+      "product": "SkyFlux",
+      "product_class": "network.router"
+    },
+    "netring": {
+      "vendor": "UTStarcom",
+      "product": "NetRing NG-PTN",
+      "product_class": "network.router"
+    },
+    "utstarcom ng ptn": {
+      "vendor": "UTStarcom",
+      "product": "NetRing NG-PTN",
+      "product_class": "network.router"
+    },
+    "netring ng ptn": {
+      "vendor": "UTStarcom",
+      "product": "NetRing NG-PTN",
+      "product_class": "network.router"
+    },
+    "syncring": {
+      "vendor": "UTStarcom",
+      "product": "SyncRing",
+      "product_class": "network.router"
+    },
+    "utstarcom syncring": {
+      "vendor": "UTStarcom",
+      "product": "SyncRing",
+      "product_class": "network.router"
+    },
+    "soo station": {
+      "vendor": "UTStarcom",
+      "product": "SOO Station",
+      "product_class": "app.rmm"
+    },
+    "utstarcom soo station": {
+      "vendor": "UTStarcom",
+      "product": "SOO Station",
+      "product_class": "app.rmm"
+    },
+    "bladeaau": {
+      "vendor": "Huawei",
+      "product": "Huawei 5G RAN",
+      "product_class": "telecom.ran"
+    },
+    "lampsite": {
+      "vendor": "Huawei",
+      "product": "Huawei 5G RAN",
+      "product_class": "telecom.ran"
+    },
+    "5g lampsite": {
+      "vendor": "Huawei",
+      "product": "Huawei 5G RAN",
+      "product_class": "telecom.ran"
+    },
+    "huawei 5g ran": {
+      "vendor": "Huawei",
+      "product": "Huawei 5G RAN",
+      "product_class": "telecom.ran"
+    },
+    "huawei gnodeb": {
+      "vendor": "Huawei",
+      "product": "Huawei 5G RAN",
+      "product_class": "telecom.ran"
+    },
+    "ma5800": {
+      "vendor": "Huawei",
+      "product": "SmartAX MA5800",
+      "product_class": "network.router"
+    },
+    "smartax ma5800": {
+      "vendor": "Huawei",
+      "product": "SmartAX MA5800",
+      "product_class": "network.router"
+    },
+    "smartax": {
+      "vendor": "Huawei",
+      "product": "SmartAX MA5800",
+      "product_class": "network.router"
+    },
+    "ma5600t": {
+      "vendor": "Huawei",
+      "product": "SmartAX MA5800",
+      "product_class": "network.router"
+    },
+    "ea5800": {
+      "vendor": "Huawei",
+      "product": "SmartAX MA5800",
+      "product_class": "network.router"
+    },
+    "netengine 8000": {
+      "vendor": "Huawei",
+      "product": "Huawei NetEngine routers",
+      "product_class": "network.router"
+    },
+    "ne8000": {
+      "vendor": "Huawei",
+      "product": "Huawei NetEngine routers",
+      "product_class": "network.router"
+    },
+    "optixtrans": {
+      "vendor": "Huawei",
+      "product": "OptiXtrans",
+      "product_class": "network.wan_edge"
+    },
+    "huawei optixtrans": {
+      "vendor": "Huawei",
+      "product": "OptiXtrans",
+      "product_class": "network.wan_edge"
+    },
+    "optix osn": {
+      "vendor": "Huawei",
+      "product": "OptiXtrans",
+      "product_class": "network.wan_edge"
+    },
+    "zxa10 c600": {
+      "vendor": "ZTE",
+      "product": "ZXA10 OLT",
+      "product_class": "network.router"
+    },
+    "zxa10": {
+      "vendor": "ZTE",
+      "product": "ZXA10 OLT",
+      "product_class": "network.router"
+    },
+    "zxa10 c300": {
+      "vendor": "ZTE",
+      "product": "ZXA10 OLT",
+      "product_class": "network.router"
+    },
+    "zxa10 c620": {
+      "vendor": "ZTE",
+      "product": "ZXA10 OLT",
+      "product_class": "network.router"
+    },
+    "zxa10 c650": {
+      "vendor": "ZTE",
+      "product": "ZXA10 OLT",
+      "product_class": "network.router"
+    },
+    "unisite": {
+      "vendor": "ZTE",
+      "product": "UniSite and QCell 5G RAN",
+      "product_class": "telecom.ran"
+    },
+    "zte unisite": {
+      "vendor": "ZTE",
+      "product": "UniSite and QCell 5G RAN",
+      "product_class": "telecom.ran"
+    },
+    "qcell": {
+      "vendor": "ZTE",
+      "product": "UniSite and QCell 5G RAN",
+      "product_class": "telecom.ran"
+    },
+    "zte qcell": {
+      "vendor": "ZTE",
+      "product": "UniSite and QCell 5G RAN",
+      "product_class": "telecom.ran"
+    },
+    "zte gnodeb": {
+      "vendor": "ZTE",
+      "product": "UniSite and QCell 5G RAN",
+      "product_class": "telecom.ran"
+    },
+    "zxr10 m6000 s": {
+      "vendor": "ZTE",
+      "product": "ZXR10 M6000",
+      "product_class": "network.router"
+    },
+    "zxr10 m6000": {
+      "vendor": "ZTE",
+      "product": "ZXR10 M6000",
+      "product_class": "network.router"
+    },
+    "m6000 s": {
+      "vendor": "ZTE",
+      "product": "ZXR10 M6000",
+      "product_class": "network.router"
+    },
+    "zxr10": {
+      "vendor": "ZTE",
+      "product": "ZXR10 M6000",
+      "product_class": "network.router"
+    },
+    "zxone 9700": {
+      "vendor": "ZTE",
+      "product": "ZXONE 9700",
+      "product_class": "network.wan_edge"
+    },
+    "zxone": {
+      "vendor": "ZTE",
+      "product": "ZXONE 9700",
+      "product_class": "network.wan_edge"
+    },
+    "7750 sr": {
+      "vendor": "Nokia",
+      "product": "SR OS",
+      "product_class": "network.router"
+    },
+    "7750 service router": {
+      "vendor": "Nokia",
+      "product": "SR OS",
+      "product_class": "network.router"
+    },
+    "nokia 7750": {
+      "vendor": "Nokia",
+      "product": "SR OS",
+      "product_class": "network.router"
+    },
+    "airscale": {
+      "vendor": "Nokia",
+      "product": "Single RAN",
+      "product_class": "telecom.ran"
+    },
+    "nokia airscale": {
+      "vendor": "Nokia",
+      "product": "Single RAN",
+      "product_class": "telecom.ran"
+    },
+    "airscale radio access": {
+      "vendor": "Nokia",
+      "product": "Single RAN",
+      "product_class": "telecom.ran"
+    },
+    "1830 pss": {
+      "vendor": "Nokia",
+      "product": "1830 PSS",
+      "product_class": "network.wan_edge"
+    },
+    "1830 photonic service switch": {
+      "vendor": "Nokia",
+      "product": "1830 PSS",
+      "product_class": "network.wan_edge"
+    },
+    "photonic service switch": {
+      "vendor": "Nokia",
+      "product": "1830 PSS",
+      "product_class": "network.wan_edge"
+    },
+    "lightspan": {
+      "vendor": "Nokia",
+      "product": "Lightspan",
+      "product_class": "network.router"
+    },
+    "nokia lightspan": {
+      "vendor": "Nokia",
+      "product": "Lightspan",
+      "product_class": "network.router"
+    },
+    "tj1400": {
+      "vendor": "Tejas Networks",
+      "product": "TJ1400",
+      "product_class": "network.router"
+    },
+    "tj1400 ucb": {
+      "vendor": "Tejas Networks",
+      "product": "TJ1400",
+      "product_class": "network.router"
+    },
+    "tejas tj1400": {
+      "vendor": "Tejas Networks",
+      "product": "TJ1400",
+      "product_class": "network.router"
+    },
+    "tj1600": {
+      "vendor": "Tejas Networks",
+      "product": "TJ1600",
+      "product_class": "network.wan_edge"
+    },
+    "tejas tj1600": {
+      "vendor": "Tejas Networks",
+      "product": "TJ1600",
+      "product_class": "network.wan_edge"
+    },
+    "waveplexus": {
+      "vendor": "Tejas Networks",
+      "product": "WavePlexus RAN",
+      "product_class": "telecom.ran"
+    },
+    "tejas waveplexus": {
+      "vendor": "Tejas Networks",
+      "product": "WavePlexus RAN",
+      "product_class": "telecom.ran"
+    },
+    "mediant": {
+      "vendor": "AudioCodes",
+      "product": "Mediant SBC",
+      "product_class": "telecom.voice"
+    },
+    "psx": {
+      "vendor": "Ribbon Communications",
+      "product": "PSX Policy and Routing Server",
+      "product_class": [
+        "telecom.voice",
+        "telecom.signalling"
+      ]
+    },
+    "psx centralized policy routing server": {
+      "vendor": "Ribbon Communications",
+      "product": "PSX Policy and Routing Server",
+      "product_class": [
+        "telecom.voice",
+        "telecom.signalling"
+      ]
+    },
+    "psx policy routing server": {
+      "vendor": "Ribbon Communications",
+      "product": "PSX Policy and Routing Server",
+      "product_class": [
+        "telecom.voice",
+        "telecom.signalling"
+      ]
+    },
+    "vos3000": {
+      "vendor": "Linknat",
+      "product": "VOS3000",
+      "product_class": [
+        "telecom.voice",
+        "telecom.bss"
+      ]
+    },
+    "linknat vos3000": {
+      "vendor": "Linknat",
+      "product": "VOS3000",
+      "product_class": [
+        "telecom.voice",
+        "telecom.bss"
+      ]
+    },
+    "vos2009": {
+      "vendor": "Linknat",
+      "product": "VOS2009",
+      "product_class": [
+        "telecom.voice",
+        "telecom.bss"
+      ]
+    },
+    "linknat vos2009": {
+      "vendor": "Linknat",
+      "product": "VOS2009",
+      "product_class": [
+        "telecom.voice",
+        "telecom.bss"
+      ]
+    },
+    "edgewater edgemarc": {
+      "vendor": "Ribbon Communications",
+      "product": "EdgeMarc",
+      "product_class": [
+        "telecom.voice",
+        "network.router"
+      ]
+    },
+    "route 53": {
+      "vendor": "Amazon",
+      "product": "Route 53",
+      "product_class": "server.dns"
+    },
+    "route53": {
+      "vendor": "Amazon",
+      "product": "Route 53",
+      "product_class": "server.dns"
+    },
+    "virtualizor": {
+      "vendor": "Softaculous",
+      "product": "Virtualizor",
+      "product_class": "server.hypervisor"
+    },
+    "apollo": {
+      "vendor": "ECI Telecom",
+      "product": "Apollo",
+      "product_class": "network.wan_edge"
+    },
+    "npt": {
+      "vendor": "ECI Telecom",
+      "product": "NPT",
+      "product_class": "network.router"
+    },
+    "muse": {
+      "vendor": "ECI Telecom",
+      "product": "Muse",
+      "product_class": "app.rmm"
+    },
+    "sbc swe lite": {
+      "vendor": "Ribbon Communications",
+      "product": "SBC SWe Lite",
+      "product_class": "telecom.voice"
+    },
+    "ribbon sbc swe lite": {
+      "vendor": "Ribbon Communications",
+      "product": "SBC SWe Lite",
+      "product_class": "telecom.voice"
+    },
+    "swe lite": {
+      "vendor": "Ribbon Communications",
+      "product": "SBC SWe Lite",
+      "product_class": "telecom.voice"
+    },
+    "tj1400 7": {
+      "vendor": "Tejas Networks",
+      "product": "WavePlexus RAN",
+      "product_class": "telecom.ran"
+    },
+    "tj1400 7 enodeb": {
+      "vendor": "Tejas Networks",
+      "product": "WavePlexus RAN",
+      "product_class": "telecom.ran"
+    },
+    "ericsson axe": {
+      "vendor": "Ericsson",
+      "product": "AXE",
+      "product_class": [
+        "telecom.core",
+        "telecom.voice"
+      ]
+    },
+    "acme packet": {
+      "vendor": "Oracle",
+      "product": "Communications Session Border Controller",
+      "product_class": "telecom.voice"
+    },
+    "oracle sbc": {
+      "vendor": "Oracle",
+      "product": "Communications Session Border Controller",
+      "product_class": "telecom.voice"
+    },
+    "oracle session border controller": {
+      "vendor": "Oracle",
+      "product": "Communications Session Border Controller",
+      "product_class": "telecom.voice"
+    },
+    "s12500r switch router": {
+      "vendor": "H3C",
+      "product": "S12500R",
+      "product_class": [
+        "network.switch",
+        "network.router"
+      ]
+    },
+    "ripe ncc access": {
+      "vendor": "any",
+      "product": "RIPE NCC Access",
+      "product_class": [
+        "cloud.saas",
+        "network.router"
+      ]
+    },
+    "route origin authorisation": {
+      "vendor": "any",
+      "product": "RPKI route origin authorisations",
+      "product_class": "network.router"
+    },
+    "route origin authorization": {
+      "vendor": "any",
+      "product": "RPKI route origin authorisations",
+      "product_class": "network.router"
+    },
+    "carpet bombing": {
+      "vendor": "any",
+      "product": "operator peering and transit edge routers",
+      "product_class": "network.router"
     }
   },
   "class_aliases": {
@@ -6626,6 +9941,7 @@
     "firewall": "network.firewall",
     "ngfw": "network.firewall",
     "next gen firewall": "network.firewall",
+    "next generation firewall": "network.firewall",
     "perimeter firewall": "network.firewall",
     "vpn": "network.vpn_gateway",
     "ssl vpn": "network.vpn_gateway",
@@ -6829,6 +10145,10 @@
     "multifactor": "security.mfa",
     "second factor": "security.mfa",
     "two factor": "security.mfa",
+    "sms": "security.mfa",
+    "sms one time passcode": "security.mfa",
+    "sms one time password": "security.mfa",
+    "remembered device": "security.mfa",
     "password vault": "security.pam",
     "privileged access management": "security.pam",
     "secrets manager": "security.pam",
@@ -6836,6 +10156,11 @@
     "email security": "security.email_gateway",
     "vulnerability management": "security.vuln_mgmt",
     "vulnerability scanner": "security.vuln_mgmt",
+    "web application firewall": [
+      "network.proxy",
+      "network.firewall",
+      "server.web"
+    ],
     "web application": "server.web",
     "web app": "server.web",
     "website": "server.web",
@@ -6927,6 +10252,17 @@
     "offensive tool": "security.offensive_tool",
     "red team tool": "security.offensive_tool",
     "pentest tool": "security.offensive_tool",
+    "c2 framework": "security.offensive_tool",
+    "command and control framework": "security.offensive_tool",
+    "post exploitation framework": "security.offensive_tool",
+    "metasploit": "security.offensive_tool",
+    "brute ratel": "security.offensive_tool",
+    "powershell empire": "security.offensive_tool",
+    "sliver": "security.offensive_tool",
+    "havoc": "security.offensive_tool",
+    "mythic": "security.offensive_tool",
+    "covenant": "security.offensive_tool",
+    "empire": "security.offensive_tool",
     "llm": "app.ai_platform",
     "large language model": "app.ai_platform",
     "genai": "app.ai_platform",
@@ -6961,6 +10297,9 @@
     "gnodeb": "telecom.ran",
     "base station": "telecom.ran",
     "radio access network": "telecom.ran",
+    "baseband unit": "telecom.ran",
+    "bbu": "telecom.ran",
+    "base transceiver station": "telecom.ran",
     "ss7": "telecom.signalling",
     "siemens s7": "ot.plc",
     "simatic s7": "ot.plc",
@@ -6980,6 +10319,10 @@
     "mailbox": "server.mail",
     "mailboxes": "server.mail",
     "email server": "server.mail",
+    "dns server": "server.dns",
+    "dns resolver": "server.dns",
+    "domain name server": "server.dns",
+    "nameserver": "server.dns",
     "domain controller": "identity.directory",
     "kubernetes cluster": "cloud.container",
     "ids": "network.firewall",
@@ -7053,7 +10396,254 @@
       "app.mdm",
       "app.rmm"
     ],
-    "ldap": "identity.directory"
+    "ldap": "identity.directory",
+    "ad wan": "network.wan_edge",
+    "policy routing server": "telecom.voice",
+    "centralized policy routing server": "telecom.voice",
+    "hlr": "telecom.subscriber",
+    "home location register": "telecom.subscriber",
+    "global title": "telecom.signalling",
+    "sccp": "telecom.signalling",
+    "tcap": "telecom.signalling",
+    "sgsn": "telecom.core",
+    "ggsn": "telecom.core",
+    "p-gw": "telecom.core",
+    "pgw": "telecom.core",
+    "grx": "telecom.signalling",
+    "gtp-c": "telecom.signalling",
+    "diameter edge agent": "telecom.signalling",
+    "sms firewall": "telecom.signalling",
+    "smsc": "telecom.core",
+    "short message service center": "telecom.core",
+    "short message service centre": "telecom.core",
+    "s@t browser": "telecom.subscriber",
+    "ipx": "telecom.signalling",
+    "femtocell": "telecom.ran",
+    "small cell": "telecom.ran",
+    "edns": "server.dns",
+    "p-cscf": "telecom.voice",
+    "tr-069": "app.rmm",
+    "tr069": "app.rmm",
+    "auto configuration server": "app.rmm",
+    "customer premises equipment": "network.router",
+    "cellular router": "network.router",
+    "bgp": "network.router",
+    "call detail record": "telecom.bss",
+    "cdr": "telecom.bss",
+    "lawful interception": "telecom.core",
+    "lawful intercept": "telecom.core",
+    "softswitch": "telecom.voice",
+    "session border controller": "telecom.voice",
+    "sbc": "telecom.voice",
+    "call session controller": "telecom.voice",
+    "ims": "telecom.voice",
+    "ip multimedia subsystem": "telecom.voice",
+    "cscf": "telecom.voice",
+    "s-cscf": "telecom.voice",
+    "i-cscf": "telecom.voice",
+    "media gateway": [
+      "telecom.voice",
+      "app.collaboration"
+    ],
+    "voice gateway": [
+      "telecom.voice",
+      "app.collaboration"
+    ],
+    "sip trunk": "telecom.voice",
+    "sip trunking": "telecom.voice",
+    "sip proxy": "telecom.voice",
+    "sip": [
+      "telecom.voice",
+      "app.collaboration"
+    ],
+    "voip": [
+      "telecom.voice",
+      "app.collaboration"
+    ],
+    "volte": "telecom.voice",
+    "vonr": "telecom.voice",
+    "bss": "telecom.bss",
+    "oss bss": "telecom.bss",
+    "business support system": "telecom.bss",
+    "convergent billing": "telecom.bss",
+    "carrier billing": "telecom.bss",
+    "telecom billing": "telecom.bss",
+    "billing mediation": "telecom.bss",
+    "online charging system": "telecom.bss",
+    "charging function": "telecom.bss",
+    "mme": "telecom.core",
+    "msc": "telecom.core",
+    "mobile switching centre": "telecom.core",
+    "mobile switching center": "telecom.core",
+    "pcrf": "telecom.core",
+    "pcf": "telecom.core",
+    "policy and charging rules function": "telecom.core",
+    "policy control function": "telecom.core",
+    "sgw": "telecom.core",
+    "s-gw": "telecom.core",
+    "evolved packet core": "telecom.core",
+    "ussd": "telecom.core",
+    "smpp": "telecom.core",
+    "vlr": "telecom.subscriber",
+    "visitor location register": "telecom.subscriber",
+    "ausf": "telecom.subscriber",
+    "sepp": "telecom.signalling",
+    "stp": "telecom.signalling",
+    "signal transfer point": "telecom.signalling",
+    "signalling transfer point": "telecom.signalling",
+    "signaling transfer point": "telecom.signalling",
+    "m3ua": "telecom.signalling",
+    "diameter routing agent": "telecom.signalling",
+    "olt": "network.router",
+    "optical line terminal": "network.router",
+    "gpon": "network.router",
+    "xgs-pon": "network.router",
+    "ptn": "network.router",
+    "packet transport network": "network.router",
+    "bng": "network.router",
+    "broadband network gateway": "network.router",
+    "dwdm": "network.wan_edge",
+    "roadm": "network.wan_edge",
+    "otn": "network.wan_edge",
+    "optical transport network": "network.wan_edge",
+    "cwmp": "app.rmm",
+    "mobile money": "app.middleware",
+    "pbx": "app.collaboration",
+    "photonic service switch": "network.wan_edge",
+    "core session border controller": "telecom.voice",
+    "cloud service router": "network.router",
+    "otn platform": "network.wan_edge",
+    "ss7 firewall": "telecom.signalling",
+    "diameter firewall": "telecom.signalling",
+    "gtp firewall": "telecom.signalling",
+    "carrier aaa": [
+      "telecom.subscriber",
+      "identity.directory"
+    ],
+    "carrier radius": [
+      "telecom.subscriber",
+      "identity.directory"
+    ],
+    "subscriber aaa": [
+      "telecom.subscriber",
+      "identity.directory"
+    ],
+    "mobile aaa": [
+      "telecom.subscriber",
+      "identity.directory"
+    ],
+    "broadband aaa": [
+      "telecom.subscriber",
+      "identity.directory"
+    ],
+    "mobile switch": "telecom.core",
+    "class 4 switch": "telecom.voice",
+    "class 5 switch": "telecom.voice",
+    "voice switch": "telecom.voice",
+    "tandem switch": "telecom.voice",
+    "telephone exchange": "telecom.voice",
+    "authentication server function": "telecom.subscriber",
+    "security edge protection proxy": "telecom.signalling",
+    "optical transport": "network.wan_edge",
+    "home subscriber server": "telecom.subscriber",
+    "unified data management": "telecom.subscriber",
+    "mobility management entity": "telecom.core",
+    "serving gateway": "telecom.core",
+    "pdn gateway": "telecom.core",
+    "packet data network gateway": "telecom.core",
+    "session management function": "telecom.core",
+    "access and mobility management function": "telecom.core",
+    "telecom core": "telecom.core",
+    "gprs core": "telecom.core",
+    "epc": "telecom.core",
+    "voice core": "telecom.voice",
+    "sms centre": "telecom.core",
+    "sms center": "telecom.core",
+    "home nodeb": "telecom.ran",
+    "henb": "telecom.ran",
+    "billing platform": "telecom.bss",
+    "billing system": "telecom.bss",
+    "charging system": "telecom.bss",
+    "mediation platform": "telecom.bss",
+    "mediation system": "telecom.bss",
+    "cdr mediation": "telecom.bss",
+    "acs": "app.rmm",
+    "cpe": "network.router",
+    "home gateway": "network.router",
+    "cable modem": "network.router",
+    "dslam": "network.router",
+    "cmts": "network.router",
+    "sim swap": "telecom.subscriber",
+    "sim swapping": "telecom.subscriber",
+    "number porting": "telecom.subscriber",
+    "port out": "telecom.subscriber",
+    "simjacker": [
+      "telecom.subscriber",
+      "telecom.signalling"
+    ],
+    "toll fraud": [
+      "telecom.voice",
+      "app.collaboration"
+    ],
+    "irsf": [
+      "telecom.voice",
+      "app.collaboration"
+    ],
+    "international revenue share fraud": [
+      "telecom.voice",
+      "app.collaboration"
+    ],
+    "wangiri": [
+      "telecom.voice",
+      "app.collaboration"
+    ],
+    "route hijack": "network.router",
+    "prefix hijack": "network.router",
+    "route leak": "network.router",
+    "rpki": "network.router",
+    "calea": "telecom.core",
+    "sorm": "telecom.core",
+    "interception management system": "telecom.core",
+    "kamailio": "telecom.voice",
+    "opensips": "telecom.voice",
+    "asterisk": "app.collaboration",
+    "spn": "network.router",
+    "tr-369": "app.rmm",
+    "tr369": "app.rmm",
+    "usp controller": "app.rmm",
+    "mobile network operator": [
+      "telecom.core",
+      "telecom.signalling",
+      "telecom.subscriber"
+    ],
+    "mobile operator": [
+      "telecom.core",
+      "telecom.signalling",
+      "telecom.subscriber"
+    ],
+    "mno": [
+      "telecom.core",
+      "telecom.signalling",
+      "telecom.subscriber"
+    ],
+    "telecom operator": [
+      "telecom.core",
+      "telecom.signalling",
+      "telecom.subscriber"
+    ],
+    "voip carrier": "telecom.voice",
+    "regional internet registry": [
+      "network.router",
+      "cloud.saas"
+    ],
+    "dvr": "facility.surveillance",
+    "digital video recorder": "facility.surveillance",
+    "network video recorder": "facility.surveillance",
+    "sms blaster": "telecom.ran"
+  },
+  "_class_neutral_comment": "Phrases that name a managed thing of no particular class. resolve() reads them after every alias table and consumes each one, so its words are never searched as free text; it resolves no class and RESOLVED_BY reports it with its reason. They are the multi-word kin of the single words query.py treats as noise -- device, appliance, kit, network -- which name a thing without saying what kind. A network element is the telecom management model's name for any managed node, a base station, a core function, a router or an optical shelf, so the class comes from the equipment named beside the phrase and never from the phrase. Until 0.45.0 it resolved nothing and its second word reached unrelated prose -- the opening XML element of a Sangoma Switchvox injection -- as eight LOOSE findings. validate.py refuses a key that is also an alias, which would claim the words first and leave the entry doing nothing.",
+  "class_neutral_terms": {
+    "network element": "the telecom management model's word for any managed node, whatever its class"
   },
   "sector_aliases": {
     "electric": "energy.electric",

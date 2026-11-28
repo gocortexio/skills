@@ -1537,7 +1537,7 @@ def match_text(tier, reasons, resolved=None, derived=(), scope=None):
     if tier == "class":
         hit = {c.strip() for r in reasons or () if r.startswith("class ")
                for c in r[len("class "):].split(",")}
-        where = ("which the vendor's own records carry (CLASSES_FROM_VENDOR)"
+        where = (DERIVED_WHERE[DERIVED_FROM["source"]]
                  if hit and hit <= set(derived) else "with the question")
         return ("CLASS-LEVEL - shares class {} {}, and is about another product than "
                 "yours; analogy, not intelligence about yours".format(named("class "), where))
@@ -2173,6 +2173,45 @@ def classes_from_vendor(records, resolved, patterns, nonproduct=()):
     return [c for c, n in ranked if n >= 2] or [c for c, _ in ranked[:3]]
 
 
+#: Where CLASSES_FROM_VENDOR's classes came from, which every line citing them repeats. main()
+#: sets it to "lines" when the classes are the alias table's (classes_from_vendor_lines()).
+DERIVED_FROM = {"source": "records"}
+DERIVED_WHERE = {
+    "records": "which the vendor's own records carry (CLASSES_FROM_VENDOR)",
+    "lines": "which the alias table gives the vendor's product lines (CLASSES_FROM_VENDOR)",
+}
+
+
+def classes_from_vendor_lines(aliases, resolved, nonproduct=()):
+    """The classes of the product lines the alias table gives a vendor no record names.
+
+    0.49.0 registered carrier vendors no record of either type is filed under -- UTStarcom,
+    Tejas Networks, Alepo, Comviva and others -- and asked about bare, each exited with no class
+    to answer at, although the alias table already says what each of their lines is. A vendor
+    with exposures keeps its EXPOSURES_ONLY answer, so the caller decides this. The same
+    floor as classes_from_vendor(): the first-listed class of each distinct product line,
+    those first-listed by two or more lines, or the three most frequent.
+    """
+    spellings, members, _ = Q.vendor_relations(aliases)
+    vendors = set(resolved.get("vendors", ()))
+    for vendor in list(vendors):
+        vendors |= spellings.get(vendor, set()) | members.get(vendor, set())
+    lines = {}
+    for entry in (aliases.get("product_aliases") or {}).values():
+        if entry.get("vendor") in vendors:
+            value = entry.get("product_class")
+            first = [c for c in (value if isinstance(value, list) else [value]) if c and c not in nonproduct]
+            if first:
+                lines.setdefault((entry["vendor"], entry.get("product")), first[0])
+    # One line is a guess at a vendor, not a portfolio: General Electric's only line is a
+    # historian, and "GE Mark VIe" was answered at ot.historian.
+    if len(lines) < 2:
+        return []
+    counted = collections.Counter(lines.values())
+    ranked = sorted(counted.items(), key=lambda kv: (-kv[1], kv[0]))
+    return [c for c, n in ranked if n >= 2] or [c for c, _ in ranked[:3]]
+
+
 def reached_terms(reasons):
     """The question words a record's reasons show it was reached or refined by.
 
@@ -2267,26 +2306,46 @@ def handset_text(handset=(), refused=0, where="there"):
     return ", and ".join(parts)
 
 
-def bare_unresolved(handset=(), refused=0, prose=0, unknown=()):
+def bare_unresolved(handset=(), refused=0, prose=0, unknown=(), neutral=(), searched=True,
+                    held=0):
     """UNRESOLVED when nothing resolved. `handset` is the handset names among its words,
     `refused` the handset records they name, `prose` the other exposures they reached, and
     `unknown` its words that reached nothing and are written as a name (unknown_names()):
-    beside one, the refusal says which word decides whether the question is a handset's."""
+    beside one, the refusal says which word decides whether the question is a handset's.
+    `neutral` is the class-neutral phrases resolve() consumed (aliases.json
+    class_neutral_terms), and `searched` whether any other word was left to search: bare
+    "network element" said no record's prose carried its words, which were never searched."""
     line = "UNRESOLVED - nothing in this question matched a vendor, product or class"
     why = handset_text(handset, refused)
     if why:
         line += "; out of scope as a handset (corpus/schema/scope.json){}: {}".format(
             " unless {} names the product that manages these devices".format(
                 " or ".join(unknown)) if unknown else "", why)
+    words, consumed = "its words", ""
+    if neutral:
+        one = len(neutral) == 1
+        words = "its other words"
+        consumed = "; {} {} no class and {} consumed rather than searched (RESOLVED_BY)".format(
+            ", ".join(neutral), "names" if one else "name", "was" if one else "were")
+        if not (searched or prose or why):
+            return line + consumed + ", and no other word was left to search"
+    if why and held:
+        # The words did reach observations, in loose prose only, and they are held back with
+        # the handset question rather than said not to exist.
+        return line + ("; {} observation(s) {} reached only in loose prose are held back with "
+                       "the question{}{}".format(
+                           held, words, "; {} other exposure record(s) are counted in "
+                           "EXPOSURES_NOT_LISTED".format(prose) if prose else "", consumed))
     if prose:
         # An exposure the words reached is not an observation, and "no record's prose" was
         # false under an EXPOSURES_NOT_LISTED line counting it.
-        return line + ("{} no observation's tags or prose carried its words; {} {}exposure "
-                       "record(s) did, counted in EXPOSURES_NOT_LISTED".format(
-                           ";" if why else ", and", prose, "other " if why else ""))
+        return line + ("{} no observation's tags or prose carried {}; {} {}exposure "
+                       "record(s) did, counted in EXPOSURES_NOT_LISTED{}".format(
+                           ";" if why else ", and", words, prose, "other " if why else "",
+                           consumed))
     if why:
-        return line + "; no observation's tags or prose carried its words"
-    return line + ", and no record's tags or prose carried its words either"
+        return line + "; no observation's tags or prose carried {}{}".format(words, consumed)
+    return line + ", and no record's tags or prose carried {} either{}".format(words, consumed)
 
 
 def never_add_text(handset):
@@ -2326,7 +2385,7 @@ def handset_aside(beside):
 
 
 def resolution_text(mode, resolved, declared=(), named_exposures=(), below="below", refused=0,
-                    campaign=0, dropped=0, handset=(), prose=0, beside=(), unknown=()):
+                    campaign=0, dropped=0, handset=(), prose=0, beside=(), unknown=(), held=0):
     """The RESOLUTION line for a mode, and its CLASS_LEVEL_WARNING or None.
 
     `below` says where the findings the lines describe are. When --role kept none of them,
@@ -2425,7 +2484,9 @@ def resolution_text(mode, resolved, declared=(), named_exposures=(), below="belo
                 "UNRESOLVED - {} resolved against the alias table, but no observation or "
                 "exposure in the corpus names it, no class resolved, and no record's tags or "
                 "prose carried the question's other words".format(subject) if subject else
-                bare_unresolved(handset, refused, prose, unknown),
+                bare_unresolved(handset, refused, prose, unknown,
+                                sorted(resolved.get("class_neutral") or ()),
+                                bool(resolved.get("terms")), held),
         }[mode]
     if mode in UNWARNED_MODES:
         return line, None
@@ -3852,7 +3913,7 @@ def select_countermeasures(how, pattern, d3fend, limit=6):
 def countermeasures(how, pattern, d3fend, limit=6, indent="  "):
     """What to do about this finding, joined on the ATT&CK ids it already prints.
 
-    D3FEND covers 222 of the 407 technique ids this corpus cites, 12 of them only
+    D3FEND covers 220 of the 406 technique ids this corpus cites, 12 of them only
     through a predecessor ATT&CK has revoked, so a little under half of all
     findings have nothing to join to. That is reported as a gap in D3FEND rather
     than passed off as nothing to do, on the same rule as an empty resolve:
@@ -4235,7 +4296,9 @@ def library_header(entries, shown, classes, derived, locus_of, locus_order):
     if classes:
         matched = "matched on class {}{}".format(
             ", ".join(sorted(classes)),
-            " (with the classes derived from the vendor's own records, CLASSES_FROM_VENDOR)"
+            " (with the classes derived from {}, CLASSES_FROM_VENDOR)".format(
+                "the product lines the alias table gives the vendor"
+                if DERIVED_FROM["source"] == "lines" else "the vendor's own records")
             if derived else "")
     else:
         matched = "matched on class - the question resolved no class, and a library pattern " \
@@ -4458,7 +4521,7 @@ def emit_library(index, total, entry, question_classes, derived, locus, span, lo
     origins = library_origins(pattern)
     A("LIBRARY_MATCH: class - applies to {} {}; no record in the corpus cites it; derived "
       "from {}".format(", ".join(entry.hit),
-                       "which the vendor's own records carry (CLASSES_FROM_VENDOR)"
+                       DERIVED_WHERE[DERIVED_FROM["source"]]
                        if from_vendor else "with the question",
                        "; ".join(origins) if origins != [NO_DERIVED_FROM] else
                        "nothing stated - the pattern records no derived_from, so where it came "
@@ -4673,11 +4736,28 @@ def main():
     # are derived from the vendor's own records and used for scoring only. RESOLVED_TO, the
     # match tiers, the exposure tiers and the span still read what the question named, so the
     # vendor's own findings stay `vendor` and lead, and the analogues arrive as `class`.
-    derived_classes = []
+    derived_classes, derived_from_lines = [], False
     if resolved.get("vendors") and not resolved.get("products") \
             and not resolved.get("classes"):
         derived_classes = classes_from_vendor(records, resolved, patterns,
                                               locus_map.get("nonproduct_class") or ())
+        # Only where the corpus holds nothing at all under the vendor: a vendor held as
+        # exposures answers from them (EXPOSURES_ONLY), and a handset maker is refused, and
+        # neither contract may change because a class could be guessed from its lines.
+        # Nothing may name it, whether as a record's vendor, inside a generic record's products
+        # or as a member of a family: ZTE, named in a CPE record's products, went from 5
+        # findings to 101 router analogues when only who.vendor was read.
+        if not derived_classes and not any(Q.vendor_reason(r, resolved) for r in records):
+            derived_classes = classes_from_vendor_lines(aliases, resolved,
+                                                        locus_map.get("nonproduct_class") or ())
+            # Only classes that reach something: Thales and Flexera turned from UNRESOLVED to
+            # CLASS-LEVEL with no finding at all.
+            if derived_classes and not any(
+                    set((r.get("who") or {}).get("product_class") or []) & set(derived_classes)
+                    for r in records if r.get("how")):
+                derived_classes = []
+            derived_from_lines = bool(derived_classes)
+    DERIVED_FROM["source"] = "lines" if derived_from_lines else "records"
     scoring = resolved
     if derived_classes:
         scoring = dict(resolved, classes=set(derived_classes))
@@ -4702,6 +4782,13 @@ def main():
     # every other, for block_scope(): a campaign record's block concerns the product it
     # names only where the block itself says so.
     owners = identifier_owners(records, resolved)
+    # A question whose only name is on the handset list is refused (handset_names()), and its
+    # other words must not answer it instead. Until 0.49.0 that held only because no record's
+    # prose happened to carry them: a FreePBX record naming its "Rest Phone Apps" module then
+    # answered "iOS banking apps" with toll fraud, LOOSE, in place of the refusal. Exposures
+    # are still counted, since the refusal reports the handset records it holds back.
+    handset_only = bool(handset_names(resolved, load_scope(args.corpus)))
+    handset_held = 0
     for record in records:
         hit, why_matched = Q.score(record, scoring, patterns)
         if not hit:
@@ -4711,6 +4798,12 @@ def main():
         # Every word a record reached counts, whatever its role: UNMATCHED_TERMS says a word
         # reached nothing in the corpus, and a filter does not make that true.
         reached |= reached_terms(why_matched)
+        # Held back only where nothing but loose prose reached it: a tag is a curated word, and
+        # "iPhone phishing" or "iOS ransomware" keep the mechanism answer their tags give.
+        if handset_only and record.get("how") and not any(
+                r.startswith("term ") and r.endswith(" (tag)") for r in why_matched):
+            handset_held += 1
+            continue
         if roles and record.get("how"):
             role_matched[(record.get("what") or {}).get("role") or "-"] += 1
             if (record.get("what") or {}).get("role") not in roles:
@@ -4789,7 +4882,7 @@ def main():
     # beside_handset is that name wherever it stands, which "Apple iOS" reads to point at the
     # management plane; handset_terms is it in a question nothing else resolved, the question
     # the refusal is for. A name beside it that reached nothing ("Kandji for iOS") may be the
-    # product managing the devices, which is in scope, or something on the handset ("Pegasus",
+    # product managing the devices, which is in scope, or something on the handset ("Predator",
     # "iMessage"), which is not; the word cannot say which, so the refusal still stands and
     # names it as the one word that would move the question. Once it stopped the refusal, and
     # any word that reached nothing did: "iOS spyware" was told to add spyware as an alias.
@@ -4879,13 +4972,16 @@ def main():
         # reads as though the word was never seen, and "Ivanti EPMM and Sentry" lost Sentry
         # silently. Printed only when there is one, and only for words nothing else claimed.
         print("GATED: {} - matched an alias but not admitted, because the word is ordinary as "
-              "well as a name. Name the technology if one of these is what you meant.".format(
-                  "; ".join(sorted(resolved["gated"]))))
+              "well as a name. {}".format("; ".join(sorted(resolved["gated"])),
+                                          Q.gated_remedy(resolved["gated"])))
     if resolved.get("vendors") and not resolved.get("products") \
             and not resolved.get("classes"):
         # Printed for every vendor-only question, so a consumer can see the fallback was tried
         # when it derived nothing.
         print("CLASSES_FROM_VENDOR: {}".format(
+            "{} - derived from the product lines the alias table gives the vendor, because no "
+            "observation is filed under it; class matches below are analogues"
+            .format(", ".join(derived_classes)) if derived_from_lines else
             "{} - derived from the vendor's own records; class matches below are analogues"
             .format(", ".join(derived_classes)) if derived_classes else
             "none - no observation filed under the vendor carries a product class to answer "
@@ -4941,7 +5037,8 @@ def main():
                                     campaign=counts.get("campaign_taken", 0),
                                     dropped=role_dropped, handset=handset_terms,
                                     prose=listing.unlisted["prose-only"],
-                                    beside=beside_handset, unknown=unknown)
+                                    beside=beside_handset, unknown=unknown,
+                                    held=handset_held)
     exposure_lines = exposure_header(listing, len(shown_exposures),
                                      {rid: placed[0] for rid, placed in exposure_placed.items()},
                                      locus_order, records, kev_ids, have, unassessed,
@@ -5052,10 +5149,10 @@ def main():
                                            for c in classes[row:row + 3]).rstrip())
             print("")
             print("NAME EVERY CLASS IT BEHAVES AS, not just the obvious one. Measured on an "
-                  "AI gateway: --as app.ai_platform alone matched 29 findings and left "
-                  "MANAGEMENT, DATA and ORGANISATION empty; adding network.proxy, security.pam "
-                  "and cloud.saas -- what it also is, a proxy holding credentials for everyone "
-                  "-- matched 129 and filled all six loci. A single class is usually an "
+                  "AI gateway: --as app.ai_platform alone matched 32 findings and left "
+                  "ORGANISATION empty; adding network.proxy, security.pam and cloud.saas -- "
+                  "what it also is, a proxy holding credentials for everyone -- matched 126 "
+                  "and filled all six loci. A single class is usually an "
                   "under-description.")
             print("")
             print("OR: describe the technology rather than naming it, e.g. "
@@ -5077,11 +5174,25 @@ def main():
                       "names it either. Report the name so a source can be found.".format(
                           named_only))
             else:
-                print("IF THIS IS A TECHNOLOGY THE CORPUS SHOULD KNOW BY NAME, that is a corpus "
-                      "gap and it is fixable: add the vendor, product and product class to "
-                      "corpus/schema/aliases.json and re-run. An unresolved name is far more "
-                      "often a missing alias than a technology nobody has written about.{}"
-                      .format(never_add(beside_handset, unknown)))
+                # A class-neutral phrase (aliases.json class_neutral_terms) resolved nothing on
+                # purpose, so advice to add it as an alias sends the caller to an entry
+                # validate.py refuses; bare "network element" printed exactly that when the table
+                # was first prototyped. The advice to add a name still prints for any other word
+                # that reached nothing.
+                neutral = sorted(resolved.get("class_neutral") or ())
+                if neutral:
+                    print("A PHRASE HERE NAMES NO CLASS ON PURPOSE: {} (RESOLVED_BY says why). It "
+                          "is not an alias to add, and validate.py refuses one: name the "
+                          "equipment it means, or pass --as with the classes it behaves as."
+                          .format(", ".join(neutral)))
+                if neutral and unmatched:
+                    print("")
+                if not neutral or unmatched:
+                    print("IF THIS IS A TECHNOLOGY THE CORPUS SHOULD KNOW BY NAME, that is a "
+                          "corpus gap and it is fixable: add the vendor, product and product "
+                          "class to corpus/schema/aliases.json and re-run. An unresolved name is "
+                          "far more often a missing alias than a technology nobody has written "
+                          "about.{}".format(never_add(beside_handset, unknown)))
         print("")
         print("DO NOT report this as 'no known threats'. It is a statement about what this "
               "corpus has been fed, not about the safety of the technology.")
@@ -5103,8 +5214,9 @@ def main():
     print("ORDERING: computed. Grouped first by MATCH_TIER{}: records naming the product or "
           "vendor asked about (group 0), then class analogues and the vendor's other product "
           "lines (group 1), then free-text matches (group 2).{} Within a group, records seen in "
-          "a sector the question named come first, then records carrying more of the "
-          "question's leftover words, then blocks whose markers are written for the platform "
+          "a sector the question named, or its equipment implies, come first, then records "
+          "carrying more of the question's leftover words and the phrases that set its "
+          "classes, then blocks whose markers are written for the platform "
           "the question names (platform_fit +1, then 0 where either side names none, then -1 "
           "for another platform), then descending criticality (fidelity, records citing "
           "the pattern, whether identifiers are carried, victim role) combined with recency "

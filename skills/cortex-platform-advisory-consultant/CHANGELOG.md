@@ -5,6 +5,1081 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Changelog
 
+## 0.50.0
+
+A SECOND TELECOMMUNICATIONS ROUND, BY OWNER DIRECTION. After 0.49.0 the owner asked for the
+telecommunications work to continue. Three readers, each checked by an adversarial verifier,
+built a backlog of 59 candidates from three places: the Nokia Threat Intelligence Report 2025,
+read in full; the owner's lines that the first round never searched; and carrier research
+published from 2026-06-01 to 2026-11-28. Five themes drafted 16 records from it, and 15 ship. The
+corpus goes from 1,208 records to 1,223 and from 526 patterns to 544. Every new record is an
+observation, written by mechanism rather than by article from pages read in full. Each literal
+sits beside a verbatim quote of 25 words or fewer, kept on the maintainer side. No exposure is
+added, and two are regenerated (below).
+
+FIFTEEN RECORDS, BY MECHANISM. Each sits on classes the vocabulary already had, and the carrier
+placements follow the 0.49.0 ruling. No class or vocabulary value is added.
+- Routing and DDoS (3), `network.router` first:
+  - a regional internet registry account, taken through an infostealer, used to publish route
+    origin authorisations that made the operator's own routes RPKI-invalid (Orange Espana, January
+    2024);
+  - carpet-bombing DDoS spread across an operator's prefixes below per-host thresholds, its
+    vectors changing as mitigation engages;
+  - subscriber IoT and gateways recruited into multi-terabit botnets and recruited again within
+    days of a takedown.
+- Radio access (2):
+  - co-located SIM server farms able to flood cells and place anonymous calls (the US Secret
+    Service's New York case, 2025), `telecom.core` first;
+  - a false base station, an SMS blaster in a car, whose smishing never crosses the operator's
+    SMS path, seen in the operator's own measurement and mobility records (Hungary, July 2026),
+    `telecom.ran` first.
+- Subscriber and business systems (4):
+  - customer lists pulled from an order management system with one staff login (iiNet, 2025);
+  - an internet-facing customer API read for customer records at volume (T-Mobile's 2023
+    filing, with Optus beside it), `telecom.bss` first;
+  - mobile-money operator credentials used to pay mule accounts (OPERA1ER, Group-IB);
+  - a bank-to-wallet aggregator manipulated by its own administrator (Uganda, 2020),
+    `app.middleware` first.
+- Operator tooling (3):
+  - signalling injected through a node's own SCTP associations (Enea's SCTPE), on
+    `telecom.signalling`;
+  - router state the configuration cannot explain, a covert GRE interface and suppressed syslog
+    on Cisco IOS XR (Fire Ant);
+  - a cloud spreadsheet API used as a Linux backdoor's command channel at telecom providers
+    (GRIDTIDE).
+- Edge, destructive and social (3):
+  - a memory-only implant in a FortiGate's logging and VPN daemons, after a telecom managed
+    service provider's central manager was abused (Unit 42's PEERSTITCH);
+  - a mobile operator's virtual servers wiped after a directory takeover (Kyivstar, December
+    2023);
+  - a fake-recruiter portal delivering a side-loaded backdoor to operator staff (Nimbus
+    Manticore, Check Point Research).
+- The Kyivstar record cites The Record as its primary source and VEON's release as a
+  corroboration for the date and the outage. Every block on that record rests on the
+  conference remarks that The Record reports, and VEON's release says nothing about the
+  mechanism.
+- Ten of the 59 new blocks declare their locus, each with its reason in the record's notes:
+  - three are DATA on the aggregator record, because transaction records and the aggregator's
+    own instruction record are what they read;
+  - two are ENDPOINT, on host evidence: the SCTPE node's module comparison and the BridgeAgent
+    service on the Fire Ant record;
+  - three FortiGate blocks and the registry record's sign-in block are MANAGEMENT;
+  - the mobile-money record's VPN session block is CONTROL.
+
+EIGHTEEN PATTERNS, each for a mechanism no held pattern covers. They were compared with each
+other and with all 526 held patterns, by a similarity screen and then by reading every
+candidate in full. A merge needed the same test on the same evidence, and none qualified, so
+none merged. The records also cite 27 held patterns. 12 of the 18 carry an
+`external_corroboration` block, generated against the same Sigma and Splunk index that 0.48.0
+and 0.49.0 used, which moved no held pattern's block. The other six cite techniques that no
+rule in either library tags, deprecated rules aside.
+
+TWELVE HELD RECORDS GAIN WHAT THE ROUND FOUND ABOUT THEM, each edit labelled for what its
+source is.
+- A row or a page of the Nokia report becomes a corroboration, or a notes sentence, on seven
+  records:
+  - the KT rogue femtocell, paired by date and description because the row names no operator,
+    and with neither its count nor its wording taken;
+  - the subscriber database reached through the management network, for its outcome only;
+  - GTPDoor, Salt Typhoon's IOS XE pivot, lawful intercept abuse and call record theft, each
+    said to relay public reporting rather than to stand as an independent account;
+  - the nested web-shell record, as a notes sentence only, because the row relays that
+    record's own primary source.
+- The SS7 leased Global Titles record gains Bloomberg's report that small US mobile operators
+  leased network infrastructure to foreign entities that abused SS7. Its notes now say that
+  Bloomberg speaks of leased infrastructure, not Global Titles.
+- The BPFDoor record gains Rapid7's whitepaper post, labelled the same publisher's follow-up
+  and not independent support.
+- The FortiManager configuration-theft record gains its first corroboration, Unit 42's
+  PEERSTITCH report, together with the `communications` sector and the actor name CL-STA-0954.
+- Mandiant's APT44 report adds a notes sentence on the ISP destruction record.
+- The MITRE FiGHT record's GTPDoor caveat, and the caveat of
+  `pat-tunnel-protocol-carrying-payload-it-should-not`, no longer call the framework and the
+  Nokia row two independent sources. The framework cites the original analysis, and the report
+  relays it from public reporting.
+- `corpus/schema/xdm-fields.json` gains three typed fields from the published schema it
+  snapshots: `xdm.target.process.executable.sha256`, `xdm.target.process.executable.md5` and
+  `xdm.source.process.executable.path`. The GRIDTIDE and SCTPE blocks bind to them, and
+  `validate.py` refuses a binding to an untyped field.
+
+ALIASES, NINE ADDED AND SIX NOT.
+- Added:
+  - `ripe ncc access`, `route origin authorisation` and its US spelling, and `carpet bombing`,
+    as products the records name;
+  - `regional internet registry`, as a class alias;
+  - `dvr`, `digital video recorder` and `network video recorder`, on `facility.surveillance`;
+  - `sms blaster`, on `telecom.ran`.
+- Three of them are gated. `dvr` and `digital video recorder` resolve only beside a camera or
+  surveillance word, because a cable or IPTV operator's DVR is a subscriber set-top or a network
+  recording service. `sms blaster` is refused beside marketing, promotional, software, SaaS or
+  CRM, because bulk SMS marketing software is sold under the same name.
+- `microsoft edge` was not needed: `edge` beside `microsoft` already resolves it.
+- Deliberately not added, `sim farm`, `sim server` and `sim bank`, for their measured cost. A
+  class alias takes the very words that rank the SIM farm record first on free text, and then
+  breaks the tie with every other RAN and subscriber record against it. Measured:
+  - "a SIM farm in our cells" falls from 1st to 3rd;
+  - "SIM servers in an apartment" falls from 3rd to 8th;
+  - "SIM bank in a flat" stays 8th.
+  A product alias would have put the record first, but one with no vendor cannot be gated, and
+  in the trial "our EDA sim farm for RTL regression" resolved to it.
+- Also not added: `radio network controller`, `bsc` and `rnc`, whose only target is the record
+  held below.
+
+ONE RECORD IS HELD: Regin's control of a GSM base station controller with collected
+administrative credentials. It rests on a single 2014 vendor account, and it is held pending a
+review of that source. It passed both reviews, and it is held unchanged, with the one pattern
+only it cites and the three aliases above, so it can land later as it stands.
+
+GENERATED FILES, REGENERATED RATHER THAN EDITED.
+- The PEERSTITCH record carries CVE-2024-47575 and CVE-2025-61624, so the KEV generator was
+  re-run. It rewrote the Fortinet FortiManager and Fortinet Multiple Products exposures, each of
+  which now names that record as a carrier, and it reproduced the other 725 exactly.
+- `SOURCES.md` is rebuilt from the corpus: 137 publishers, ten more than 0.49.1 counted.
+
+THE RELEASE'S VALIDATION.
+- Theme reviews. Before integration, a fresh reader reviewed each theme with two lenses:
+  every literal against its page, and whether every block's logic can fire. No record was
+  refused, and each one's defects were repaired.
+- Integration. The bundle's suite found two blocks whose evidence types shared nothing with the
+  pattern each cites. Each now declares the type its own logic already reads: the registry
+  record's sign-in arm reads `auth_log`, and the SCTP record's module comparison reads
+  `integrity_check`.
+- A fresh fidelity reader then read the integrated set. It found no fabrication by adjacency
+  in any record. It did find four defects:
+  - the fake-recruiter record labelled five command servers as the backdoor's when the
+    publisher files them under a separate cluster of activity, and they are now labelled;
+  - three held-record edits were incomplete, stale or overstated, and are now worded as the
+    held-record list above gives them.
+- A fresh detection reader found 15 defects and 5 nits. Every one was applied, except that one
+  nit's proposed content-type marker became a caveat, because it is visible only on decrypted
+  traffic and would have excluded the encrypted sessions that the destination test is there to
+  keep:
+  - the ROA pattern's first arm joined its two tests with OR, so every intended ROA filed
+    without a change ticket fired, and the arm now requires both;
+  - the SMS blaster block reads the frequency and physical cell id pair a measurement report
+    actually carries, with an unknown-pair arm and a borrowed-pair arm under `combine any`;
+  - the aggregator block's negated marker excludes reversals, refunds, settlement and float
+    movements, and corporate bulk disbursements, and the administrator's instruction block
+    carries markers of its own;
+  - the SCTPE hash is tested on file events and on process executables;
+  - the IOS XR capture arm requires that no ticket or change record covers it;
+  - the FortiGate crash-entry and logging-gap blocks were split from the clearing test and from
+    the inherited daily-volume requirement;
+  - the router-originated session pattern is held to file-transfer and remote-shell protocols,
+    which keeps routing, time and name sessions out;
+  - the recruiter backdoor's user-agent event requires a destination no other host has reached,
+    or a sending process the host's software inventory does not account for;
+  - the GRIDTIDE parent path is a live regex rather than a computed requirement.
+- Recorded and not changed, as design changes for their own release:
+  - three held patterns whose computed markers are all ANDed, though their logic offers
+    alternatives (logging suppressed for a window, an unauthorised transmitter, a tunnel
+    protocol carrying the wrong payload);
+  - adding `network.firewall` to `pat-scheduled-script-added-to-network-device`;
+  - an attack surface for radio proximity, where the SMS blaster record keeps the precedent
+    that the FiGHT and KT records set;
+  - an impact value for theft of funds, and an evidence type for business transaction records.
+
+AN OFFLINE RUN NO LONGER FILES LIVE SOURCES AS DEAD. `advise.py`'s URL re-check never read
+curl's exit status. With no network, curl exits non-zero (6 when it cannot resolve the host, 7
+when it cannot connect, 28 when it times out) with nothing raised, and the empty body was filed
+as a page with no title: `DEPRECATED-OR-EMPTY`, cached for 14 days, under a `URL_LIVENESS`
+header saying 0 unreachable. A non-zero exit is now the transport failure it is. It counts in
+`unreachable`, leaves the URL's cached verdict and its `checked` date as they were, and caches
+nothing for a URL that had no verdict. A refusal and a document that is not a web page are
+handled below; any other HTTP answer is read by its title as before, so a page with no title, a
+404 among them, is still filed `DEPRECATED-OR-EMPTY`, at once and with no second attempt. A 404
+or 410 page that carries a title is still filed `live` under the error page's title, a limit
+left for its own release. `tests/test_liveness_cache.py` holds it in the function, for exits 6,
+7 and 28 (the last after a title had arrived), each with the status curl writes for it and the
+reason the run reports, and end to end, running `advise.py` against a copy of the corpus with a
+stub curl first on `PATH`. A stub exiting 6 files nothing, marks no reference line and counts
+every re-check unreachable. A stub that succeeds still files a titled page live and an empty one
+`DEPRECATED-OR-EMPTY`.
+
+THE LIVENESS CHECK NAMES ITSELF. It sent a desktop Chrome User-Agent, which presents a script as
+a person's browser. It now sends `cortex-platform-advisory-consultant liveness check` and no
+contact address, because the check runs on the caller's machine and any address there would be
+the caller's. `-q` comes first, so the caller's `~/.curlrc` adds nothing to the request. A site
+that refuses the name is counted as refusing it and not worked around (below). Measured on
+2026-11-28 with one cited URL for each of the 22 hosts the shipped cache holds, every host
+answered 200 with a title. That probe reached only hosts already in the cache, and 13 of this
+release's 15 new primaries sit on hosts it holds none for. One is the T-Mobile filing on
+sec.gov, where a 0.49.0 record cites Ribbon's, and sec.gov answered a plain curl the same day
+with a 403 titled "Your Request Originates from an Undeclared Automated Tool"; this request
+declares no contact. The end-to-end test records what each request carries, and refuses a
+browser token, a second User-Agent, a `From:` header, any address or URL beside the one being
+fetched, and a first argument other than `-q`.
+
+A REFUSAL IS NOT A VERDICT, AND A PDF IS NOT AN EMPTY PAGE. curl exits 0 on an HTTP error and
+the status was never read, so a refusal was read as the page: a titled 403 was filed `live`
+under the refusal's own title, and an untitled one `DEPRECATED-OR-EMPTY`. A PDF answering 200
+has no `<title>`, and was filed `DEPRECATED-OR-EMPTY`; this release cites the corpus's first PDF
+primaries, the iiNet media statement and the Nokia report. curl now reports the final status
+and content type after the body.
+- A 401, 403, 407, 429, 451 or 503 is a refusal. It writes nothing, leaves the URL's verdict and
+  its `checked` date as they were, and is counted in `URL_LIVENESS` as refused this run. Since
+  the date does not move, a refused URL is asked again on every run that prints it, as an
+  unreachable one is; nothing throttles that yet.
+- An answer whose status cannot be read is counted unreachable and writes nothing.
+- A 2xx answer served with a content type other than HTML, with a body, is filed live with no
+  title and its content type. One served with no content type is still read by its title, so a
+  PDF served that way is filed `DEPRECATED-OR-EMPTY`.
+- The cache file is written only when the run filed a verdict, and never over a cache that
+  exists and cannot be read. It was rewritten whenever anything was re-checked: a run that
+  filed nothing still rewrote it, and a cache the run could not parse was replaced with the
+  run's own entries, or with `{}` when nothing was filed. A cache that parses and is not an
+  object holding one object per URL cannot be read either: `[]` or `null` crashed the run,
+  even under `--no-verify`, with the exit status that means no match, as it did in 0.49.1.
+  Since a cache that cannot be read keeps no verdict between runs, and every printed URL is
+  fetched again on every run, `URL_LIVENESS` says so after its path; a write that fails says
+  so the same way. The file is written beside the cache and moved over it: written in place,
+  a write cut short (a full disk) leaves a prefix that does not parse, and under the rule above
+  no later run would repair it.
+- The title is read in either case. A page titled in `<TITLE>` was read as having no title and
+  filed `DEPRECATED-OR-EMPTY`.
+- `URL_NOT_VERIFIED`, a new header line printed unless `--no-verify` is passed, names each host
+  the run could not verify with what it answered, and says whether other fetches in the same
+  run were answered: a lapsed domain that fails to resolve keeps its old verdict, and a count
+  alone could not tell it from a caller with no network. What to file for such a host is left
+  for its own release. Where curl itself could not be started, the line says so (not
+  installed, not on PATH, or not runnable), rather than blaming the network.
+- Under `--no-verify`, `URL_LIVENESS` said the URLs with no fresh verdict were printed with no
+  marker. One the cache lacks is, and a stale verdict prints with the marker it carries; the
+  line now says both.
+- The shipped cache held one refusal filed as a page: Forescout's Lantronix and OpenWrt post,
+  `live` under the title "403 Forbidden" since 2026-11-22. It now carries the article's own
+  title, from a fetch on 2026-11-28 with this release's request name, which drew a 200; the
+  entry was set by hand from that fetch, and dated by it.
+`tests/test_liveness_cache.py` holds each case in the function, with a curl stand-in that
+expands the `-w` format it is given, and end to end with a stub curl that does the same: a PDF
+is filed live, and a titled 403 from every host writes nothing, marks no reference line and is
+named host by host. The test that read the script for the string `DEPRECATED-OR-EMPTY`, which
+its own docstring also carried, so it held nothing, now runs the function.
+
+THE GEOSERVER RECORD NO LONGER SAYS DIRTY COW GAVE ROOT.
+`obs-osgeo-geoserver-remote-code-execution` said the actors paired the GeoServer flaw with
+CVE-2016-5195 "to gain root". CISA AA25-266A, re-read on 2026-11-28, says they "attempted to
+escalate privileges with the publicly available dirtycow tool", and that how they escalated out
+of the web service accounts is unknown. The summary now quotes it, and the patch-currency block
+says the actors tried the flaw, where it said the escalation used it. `references/exposures.md`
+and a `query.py` comment said the intrusion escalated through the flaw, and now say the same.
+
+SHIPPED TEXT NO LONGER POINTS WHERE A READER CANNOT GO. `corpus/schema/locus-map.json`'s
+`_why_untrusted_surface_tags` named the generators' maintainer-side paths and a table inside one
+of them. It now says the generators are maintainer-side and do not ship. Four records' notes said
+a sidecar carries the original Korean or Ukrainian wording of a source they translate, and the
+sidecar does not ship: the PAM backdoor, subscriber database, rogue femtocell and ISP destruction
+records. They now say the maintainer keeps that wording.
+
+COMMIT HASHES THAT NO PUBLIC REPOSITORY HOLDS ARE OUT OF THE HISTORY. Two in the 0.43.0 entry and
+three in test comments are gone. Four now say what the hash stood for: "before the change
+above", "earlier in this release", "by the fix above" and "after the second review's fix".
+The fifth is dropped, because its sentence reads without it. Every entry, heading and sentence
+is kept. Three hashes stay, because each resolves on the public repository
+it names: the demisto/content pack library commit, and the two SigmaHQ master commits the rule
+index read.
+
+THE README SAYS WHAT SHIPS. The ATT&CK reference is 686 KB, not 545 KB. "What is in this bundle"
+now lists `references/` and `tests/`, with the command the suite runs under, and the README says
+what the liveness request sends. `tests/test_sources_manifest.py` now holds the stated size to
+the file and the listing to the bundle's top-level directories.
+
+`DATA_GAP`'S LIMIT IS STATED WHERE `--have` IS. `SKILL.md` now says that `DATA_GAP` compares
+evidence-type tokens, not feeds, so it can report a false zero: an `auth_log` of administrator
+logins meets a pattern needing VPN user logins. To keep the card within its 5,000-word ceiling,
+the history of the `SHAPES` key moved to `references/answering-another-session.md`, and the body
+is 4,994 words.
+
+TESTS. Every pin that the new records moved was checked and re-set on purpose, with the reason
+in the test:
+- the locus distribution and the per-rule placements that `references/locus-and-coverage.md`
+  states: 980 blocks, four more placed as a posture question and two more by an endpoint
+  class listed after the first;
+- the host-listed block set, which gains the mobile-money tooling block and the SCTPE hash
+  block;
+- the same-vendor identifier pairs, from 20 to 25, all five of them CVE-2025-61624 against
+  the PEERSTITCH record, with the disagreeing set unchanged;
+- the FortiGate and SonicOS SSLVPN totals (178 to 189) and FortiGate's product tier (11 to
+  18);
+- the FortiGate and Cisco ASA orders, where the earlier blocks keep their order and
+  FortiGate's seed blocks stay last;
+- the README's corroboration counts.
+Three premises that a new record broke were replaced, and what each test holds is kept:
+- `test_locus_axis.py` needed a product that nothing names, and the Fire Ant record now names
+  IOS XR, so the test asks about NX-OS.
+- The handset test's spyware name, Pegasus, now reaches the Ugandan aggregator Pegasus
+  Technologies in loose prose, so the test uses Predator, which reaches nothing, and so do the
+  examples in `references/exposures.md` and `corpus/schema/scope.json`. A handset question
+  naming Pegasus is still refused, with no finding and no record listed: the
+  bank-to-wallet record naming the aggregator is held back with the question. Because the word
+  reaches that record, it is no longer a name that reached nothing, so "Pegasus iOS" and
+  "Pegasus spyware on iPhone" are answered with the general refusal heading, for a question
+  whose only name is the handset's, where 0.49.1 named pegasus as the word the plane turns on.
+  A new test holds that answer. `consult.py`'s handset code is 0.49.1's, so every word beside a
+  handset name that a new record reaches only in held-back prose moves the same way, UNC2814
+  and Mandiant among them; each is still refused with no finding.
+- The "Linux kernel" listing test reads the whole listing, since three new Linux-host records
+  moved one of the records it checks below the default 20.
+Claims that no test held, now pinned:
+- the nine new aliases and their three gates, in `tests/test_telco_resolution.py`: each admitted
+  question resolves its classes or products, each gated sense resolves nothing and names the
+  gate, `sms blaster` is refused beside each of the five words above, and `dvr` resolves only
+  beside a surveillance word;
+- SKILL.md's four-class Portkey figure, which the registry and GRIDTIDE records took from 116
+  findings to 126 while SKILL.md and the `UNRESOLVED` answer quoting it both said 116. Both
+  now say 126, and a test runs the two commands it quotes;
+- `corpus/README.md`'s count of KEV-generated exposures, 699 since 0.43.0 against 727 held.
+
+## 0.49.1
+
+INDICATOR ADDRESSES ARE OUT OF THE RECORDS, BY THE OWNER'S RULING. On 2026-11-27 the owner ruled
+that indicator addresses stay out of the records, and 0.49.0 shipped no new one. Eight
+observations written before it still carried them: 13 command, staging, source and resolver
+addresses (12 distinct, one in two records) at 22 places in markers, `iocs`, `fields` and logic.
+On 2026-11-28 the owner said to strip those too, and this release does. Every block is kept;
+each says that the source publishes its address and the record does not carry it, and keeps the
+domains, hashes, paths and behaviour it reads. Version numbers shaped like addresses, in six
+records' `who.versions_affected` and in the root-CA record's notes, are versions and are
+unchanged. No block's locus moved, and no other record or pattern changed.
+
+A BLOCK LEFT WITH A PORT OR A GENERIC VALUE WAS RE-KEYED, so that nothing it keeps fires alone on
+ordinary traffic.
+- SloppyRAT's C2 block tested the address and port 443. It now tests the two C2 domains the
+  publisher names, where the host resolves them, and reads `dns`; port 443 alone is no marker.
+  Read that way it shares no evidence with the static-key pattern it cited, which describes the
+  header the implant sends, so it cites none, and the record's notes say why.
+- The Langflow cron block's beacon alternative keeps its port and path and is held to the
+  half-hourly cadence the cron entry sets, a requirement of that event alone, which its caveat
+  says is measured across the host's repeated sessions rather than inside one event's filter.
+  The block now declares proxy records, where the beacon's path is read, and the cron line as
+  host process execution (`edr_process`) rather than the control-system process type; neither
+  moves its locus.
+- The JSCeal root-CA record's resolver block tested the two public resolvers its Node.js code
+  passes to `dns.setServers`. It now tests the behaviour, the bundled `node.exe` sending
+  name-resolution traffic to a server other than the resolver the host is configured with,
+  bound as the query's actor, at `enrich` as before, with no list of resolvers to compare
+  against; its legacy `fields` test of the two addresses is gone. Its caveat says the process
+  is read from an endpoint sensor's network events, since a flow record taken on the network,
+  or a resolver's log, carries the host alone.
+- The Switchvox record's two sweep blocks tested only the source address the publisher asks
+  readers to check, inbound and as the netcat callback's destination. Both are kept, each with
+  one computed marker stating its direction of that instruction, to be run with the address
+  taken from the article, and the record's notes say so; the callback's port sits inside the
+  computation and is no marker of its own, because alone it matches ordinary traffic. Marker
+  coverage stays at 853 of 921 blocks and 503 of 504 at alert fidelity, and consultation keeps
+  printing these blocks' test rather than the advice for a block with no marker, which is to
+  measure a normal rate first and is the wrong method for an indicator sweep.
+- Elsewhere the address sat beside what already carries the block: the DPRK messenger block
+  keeps its domains and hashes, the model-artefact fetch its high port and dotted path together,
+  and ClearFake's TLS-name block its comparison against the host's own resolution history. That
+  block's markers are now its pattern's, port 443 and the two comparisons, at `alert` as the
+  pattern rates them; the port only scopes the sessions, and its caveat says so and names the
+  blind spot the address had hidden: a host resolving over encrypted DNS leaves no lookup to
+  compare against. The ClearFake and Chrome records lose four address `iocs`; each block says
+  the source publishes the address, in the note of the domain it resolved from where there is
+  one, and ClearFake's notes no longer imply the record carries the three addresses Talos ties
+  to a stage.
+
+A RULE, SO DRAFTING CANNOT PUT ONE BACK. `validate.py` refuses a global IPv4 or IPv6 literal
+anywhere in an observation or a pattern, naming where it sits and saying why: the owner's
+ruling, and that the gate this bundle passes before publication reads every address literal
+alike and cannot tell a published indicator from an estate address. A pattern is read because
+every block citing it inherits its markers. The literal is read plainly, escaped, defanged
+(`[.]`, `(.)`, `{.}`, `[dot]`, a spaced `dot`, `[:]`) and zero-padded, and in a regex marker a
+global three-number prefix followed by a group, a class, an escape or a dot is refused as the
+network it names. It passes the documentation, private, loopback and link-local ranges,
+`who.versions_affected`, a version written as four numbers straight after a version cue
+(version, build, release, firmware, fixed in or V8, each of which may be followed by `:` or `=`,
+or a `v` joined to the digits), an object identifier after OID or sysObjectID, and a build
+string straight before a suffix of `-`, letters, a dot and a number. Measured on this corpus,
+only V8 exempts anything outside `who.versions_affected`; the other cues and the suffix were
+chosen in advance for versions and object identifiers written in prose, and none is a word an
+author would put before an indicator, which is why `node` is not one. Each version in a list
+takes its own cue. Exposure records are not read: they are generated from catalogues whose
+descriptions carry version strings no cue precedes. Run over the 0.49.0 corpus it reports
+exactly the 22 places above and nothing else; over this one, nothing, and over the 526 patterns,
+nothing. It is not the gate's own rule: it is stricter on escaped, defanged, zero-padded and
+IPv6 literals and on regex prefixes, and looser on a version-cued literal and on the special
+ranges that are not global, which the gate blocks. `corpus/README.md` states the rule under
+writing the `how` block.
+
+TESTS. `tests/test_indicator_addresses.py` is new: the shipped observations and patterns carry
+no indicator address; a global literal is refused in a marker, a marker list, an escaped regex,
+an ioc, a field, the logic, caveat, notes and summary, as IPv6, defanged by each token,
+zero-padded, as a prefix in a regex marker, and in a pattern; `validate.py` itself is run on a
+copied corpus and refuses one in a record and one in a pattern, so unwiring either call fails
+the suite; every version cue, an object identifier, a punctuated cue and the build suffix pass,
+as do the four kinds of range, a version branch in prose and an exposure, while a cue three
+words back, a second version in a list, a hyphen before a digit, a Tor or ORB node, and a
+hosted or C2 suffix exempt nothing; and the eight records keep every block. The global addresses
+and version strings the tests use are assembled at run time, so the file carries none.
+
+## 0.49.0
+
+A TELECOMMUNICATIONS EXPANSION, BY OWNER DIRECTION. On 2026-11-27 the owner handed over 39
+carrier product lines under 13 vendor names and asked for far more telecommunications coverage.
+Before this release one of the 39 resolved a product by name, 21 resolved no class at all and
+three resolved the wrong one; the corpus held seven `telecom.*` records, and one carried the
+signalling class. The corpus goes from 1,179 records to 1,208 and from 476 patterns to 526. All
+29 new records are observations, written by mechanism rather than by article from pages read in
+full on 2026-11-27, each literal beside a verbatim quote of 25 words or fewer that stays on the
+maintainer side. The exposures do not move, apart from the two noted below.
+
+TWO NEW PRODUCT CLASSES, RULED BY THE OWNER THE SAME DAY. `telecom.voice` is carrier voice: IMS,
+session border controllers, call session controllers and softswitches, media servers and
+gateways, and SIP interconnect; an enterprise PBX or UC platform stays `app.collaboration`.
+`telecom.bss` is billing, charging and mediation, call detail record stores, subscriber CRM and
+order management. `corpus/schema/locus-map.json` places `telecom.voice` on `CONTROL`, beside
+signalling, and `telecom.bss` on `DATA`. Every other placement keeps a class the vocabulary
+already had: a carrier AAA is `telecom.subscriber` with `identity.directory`; PCRF, PCF and an
+SMSC are `telecom.core`; an SMS firewall is `telecom.signalling`; optical transport is
+`network.wan_edge`; packet transport, OLTs and core routers are `network.router`; an ACS is
+`app.rmm`; mobile money is `app.middleware`.
+
+TWENTY-NINE RECORDS, BY MECHANISM.
+- Signalling (6): location tracking through leased SS7 Global Titles; Global Title spoofing and
+  filter evasion; InsertSubscriberData session redirection; Diameter probing and geolocation; a
+  GTP-tunnelled backdoor on roaming-adjacent hosts; SIM toolkit command SMS sent from the network.
+- Operator intrusion (5): core intrusion through GPRS DNS and signalling hosts; a BPF
+  magic-packet backdoor in a telecom backbone; PAM module backdoors on operator Linux; a
+  subscriber database reached through the management network; a rogue femtocell carrying a
+  shared vendor certificate.
+- Carrier voice (5): the EdgeMarc session border controller botnet; SIP credential spraying and
+  international revenue share fraud; FreePBX compromise for SIP trunk theft; CDR-stealing
+  malware on Linknat VOS softswitches; SIP flood extortion against VoIP carriers.
+- ISP and access (5): a CPE fleet bricked by destructive firmware; mass exploitation of the CPE
+  management protocol; a BGP hijack used to impersonate a service; ISP infrastructure destroyed
+  after VPN access; cellular router SMS APIs abused for smishing.
+- Interception, call records and SIM swap (4): lawful intercept capability abused; call detail
+  record theft from operator systems; an SMS capture implant on an operator SMSC; carrier
+  internal tools abused for SIM swap.
+- Operator espionage (4): nested web-shell tunnelling in operator networks; Linux implants after
+  edge exploitation; ICMP, HTTPS and raw TCP C2 variants in telecom intrusions; a breach at a
+  telecom vendor with customer files accessed.
+A new pattern was written only for a mechanism no held pattern covers. The 50 drafted were
+compared with each other and with all 476 held, one was retired as a duplicate and its citers
+re-pointed, the last repair added one, and 42 of the 50 that shipped carry an `external_corroboration` block, generated
+against the same Sigma and Splunk index 0.48.0 used, which moved no held pattern's block. Four
+held records gained a second publisher on the same mechanism: CrowdStrike, Singapore's CSA,
+Cisco Talos (with a notes sentence on where Talos and AA25-239A differ on initial access) and
+haxrob on the MITRE FiGHT record.
+
+HELD PATTERNS A NEW RECORD SHOWED SHORT, each changed in the field it was short in.
+`pat-network-device-cli-output-manipulation` and `pat-network-device-logging-suppressed-for-a-window`
+apply to `telecom.core`, the switching centre of the lawful intercept record.
+`pat-dns-record-hijack-and-certificate-issuance` applies to `server.dns`.
+`pat-passive-implant-awaiting-magic-packet` now says what a dormant raw- or packet-socket implant
+leaves to see, and that a woken one may open a port. `pat-device-admin-from-unexpected-source`
+reads `web_server` and applies to `app.collaboration`, since an administrative request to a PBX
+or SBC from outside its management range is logged by the device's own web server.
+`pat-unauthenticated-api-path-access` reads `vuln_scan`, a scan of one's own devices being the
+posture form of the same test. `pat-webserver-spawns-shell` names the worker processes and
+shells its markers already list, and `pat-local-credential-store-extraction` names the NTLM
+hashes a pass-the-hash replays: growth in the corpus had diluted the only words "IIS spawning
+cmd.exe" and "pass the hash" met them on, and a defender's words now meet the patterns
+themselves.
+
+THE 39 LINES RESOLVE, AND SO DO A CARRIER'S OWN WORDS. Every owner line now resolves its vendor,
+its product and a class the owner ruled; `tests/test_telco_resolution.py` asks each verbatim.
+The alias tables gain 27 vendor, 191 product and 177 class aliases, two vendor families (Ribbon
+over ECI Telecom, Enghouse over Dialogic) and 43 gates. The class aliases are a carrier SOC's
+vocabulary: SS7, Diameter, GTP and their nodes and interconnects, IMS and its functions, SBCs,
+softswitches, media gateways, SIP trunks, toll fraud and IRSF, billing, charging and mediation
+systems, CDRs, OLTs and other access equipment, optical transport, TR-069 and its successors,
+SIM swap and number porting, lawful interception, route hijacks and RPKI. Where a word has an IT
+sense it is gated, and the release's review found each of these misread before it was gated:
+SBC (a single-board computer), SIP (macOS System Integrity Protection), MSC (Management Console
+files), IMS (IBM's IMS, and instant messages), BSS (an ELF section, a Wi-Fi basic service set),
+PCF (Pivotal Cloud Foundry, Power Apps), SGW and PGW (Check Point, AWS Storage Gateway, payment
+gateways), STP (spanning tree), SCCP (Cisco Skinny), CDR (content disarm and reconstruction),
+IPX (Novell), ACS (Cisco ACS, Azure Communication Services), CPE (Common Platform Enumeration),
+EPC (RFID product codes), SPN (Kerberos service principal names), asterisk (the wildcard), small
+cell, charging function and online charging system (EV charging), the TR-069 auto configuration
+server (proxy auto-configuration), a policy routing server, H3C's AD-WAN (Active Directory
+replication), and the vendor names Ribbon (the Office ribbon) and ECI (3-D Secure, Alibaba
+Cloud). Product aliases that are plain English or a bare number are gated or gone: "live
+platform", "SBC core", "QCell" (Hanwha Qcells), "UniSite", "messaging gateway" and "7750".
+"Mediant" is a dictionary word and is reviewed and kept, with its reason.
+
+FOUR CHANGES TO HOW AN ANSWER IS ORDERED OR REACHED, each found by the release's own review.
+- The phrase a class alias consumed refines the order within its match group, as a leftover word
+  does, and prints in `refined_by=`. "SMSC" set `telecom.core` and ranked the SMSC implant record
+  26th; "softswitch", "lawful intercept", "TR-069 ACS" and "session border controller" each left
+  the record about that element out of the answer. Each now leads its class. A phrase made only
+  of its class's own words ("router", "firewalls", "web server") is skipped, and so is a gated
+  alias, whose word may carry the other sense ("pipeline" in a historian question).
+- `implied_sectors` (aliases.json, checked by `validate.py`): a vendor or product line only one
+  sector runs implies that sector, reported in `RESOLVED_BY`, and orders and lifts as a named
+  sector does without qualifying anything. Carrier vendors and the carrier lines of Huawei,
+  Nokia, ZTE and H3C imply `communications`.
+- A vendor nothing in the corpus names, as a record's vendor, inside a generic record's products
+  or through a family, answers at the classes of the product lines the alias table gives it and
+  its family's members, where it has two or more lines and their classes reach a record. Every
+  line citing those classes says where they came from. Asked bare, UTStarcom, Tejas Networks,
+  Alepo, Comviva and Enghouse exited with nothing to answer at. A vendor held only as exposures
+  keeps `EXPOSURES_ONLY`, and ZTE and Ericsson, which generic records name, Thales, with no line
+  that reaches anything, and Nutanix, Honeywell and General Electric, with fewer than two lines,
+  answer as before.
+- "port" is gated again, as a compound: before a number or beside a network word it is a port,
+  not the transportation sector ("port 7547", "port scan", "port forwarding"), while "port of
+  Rotterdam" and "port authority" keep their sector. 0.47.0 had returned it to ungated as an open
+  item; the three phrasings recorded then as still failing pass now and are tested that way.
+And one guard: a question whose only name is on the handset list is refused even where a word
+of it reaches an observation in loose prose, and the refusal counts what it held back. "iOS
+banking apps" was answered with FreePBX toll fraud because the FreePBX record names a "Rest Phone
+Apps" module. A word that reaches a tag still answers: "iPhone phishing" and "iOS ransomware"
+keep the mechanism answer they had.
+
+THE RELEASE'S VALIDATION. The 29 records were reviewed twice before they entered the corpus, by
+readers checking each literal against its page and readers checking whether each block's logic
+can fire, and once more after integration by fresh readers of each kind. Six independent
+reviewers then read the release as built: the eight blocks added in the last repair, the alias
+tables for collisions, 116 carrier questions, 1,175 non-telecom questions run on both 0.48.1 and
+this release, and the 39 owner lines. A final independent read of the engine changes and a re-run
+of the 1,175 questions found twelve defects in those changes and three regressions, each fixed
+and tested as the four changes above now read. Every finding is applied or recorded. The ones applied
+beyond the aliases and the ordering above:
+- A kernel-thread test, a bracketed process name whose parent is not kthreadd, fired on kthreadd
+  itself and, before Linux 2.6.22, on every kernel thread; seven markers now ask whether the
+  process has a user-space executable, which no kernel thread has.
+- Three records carried classes their content did not support, and drew them into unrelated
+  answers: the Ribbon breach record, about Ribbon's own IT network, is `app.msp` alone; the rogue
+  femtocell record drops `telecom.voice` and `telecom.bss`; the web-shell tunnelling record drops
+  `identity.directory`.
+- SS7 MAP operation names in `event_type` markers are flagged `normalised`, since no Cortex
+  dataset carries them, so they print as a requirement and never as a live filter.
+- A FreePBX block reading credential files at a shell is declared `ENDPOINT`, with the reason in
+  the record's notes, and blocks citing a pattern now share an evidence type with it.
+- One record's 2024 CVE comes from its 2025 corroborator, not its 2016 primary source; the test
+  holding identifiers to their source's year exempts it with that reason.
+- Two KEV exposure records, Sangoma FreePBX and Zyxel DSL CPE, were regenerated by the KEV
+  generator, which reproduced the other 725 exactly: each now says an observation carries its
+  identifiers.
+- Publisher spellings are one per publisher ("Unit 42", "Enea", "Ribbon Communications (SEC
+  EDGAR)"), so `SOURCES.md` counts each once: 127 publishers.
+- No new record carries a literal network address. The command, staging and downloader
+  addresses the sources publish for EdgeMarc's botnet, CDRThief, the CPE wiper, the cellular-router
+  smishing and Showboat, and the fixed Contact host of the SIP spraying tool, are left out, each
+  block saying so and keeping the hashes, domains, paths and behaviour it reads. The routing
+  prefixes of the two BGP hijacks and two firmware versions shaped like addresses are written
+  without the literal. CDRThief's markers read the call service's path below the Linknat install
+  root rather than the full path, which holds wherever the platform is installed.
+Recorded and not changed, as design changes for their own release: the per-record cap crossing a
+match group, the order of free-text findings, actor names as search terms, recency in loose
+matches, and a sector-only question answering from that sector's records.
+
+THE 17 NOKIA PSIRT EXPOSURES cite Nokia's moved advisory pages, the lower-case slug under
+`/we-are-nokia/`, so all 16 reference URLs answer again; the records were regenerated by the
+PSIRT generator from corrected rows, and the corpus is a fixed point of it.
+
+TESTS. `tests/test_telco_resolution.py` is new: the 39 lines, every collision found both ways,
+the carrier vocabulary, the element leading its class, the vendor fallback and the implied
+sector. Pins the new records moved were each checked and re-set on purpose, with the reason in
+the test: FortiGate's analogue count (154 to 178), the FortiGate and Cisco ASA orders among
+verified blocks, the host-evidence locus sets, the uncited-pattern and rule-corpus counts, the
+locus distribution in `references/locus-and-coverage.md`, the filler-locus fixture, and the
+library contract's pattern, which a new record now cites.
+
+## 0.48.1
+
+THIS BUNDLE SHIPS AND WORKS WITHOUT THE PACK-BUILDING HARNESS, AND NOW SAYS NOTHING THAT NEEDS
+IT. The owner ruled on 2026-11-22 that every instrument ships and works without the harness that
+dispatches to the instruments: a skill may name another skill, and may not name the harness or
+lean on its laws, phases, gate or pages. This bundle never named it, and the standard suite's new
+test, `test_no_instrument_names_the_harness`, passed here on 0.48.0 unchanged. The release is
+needed all the same, because the suite changed: `tests/test_bundle_standard.py`, the copy every
+bundle in this project carries byte for byte, now refuses a page, script, test or asset that
+names the harness, with this file's history exempt and its newest entry not.
+
+TWENTY-FOUR TEST MODULES GAVE A LAW NUMBER FROM OUTSIDE THIS BUNDLE AS A REASON, and the new test
+matches a name, never a number. Each said to run with `PYTHONDONTWRITEBYTECODE=1` and cited the
+harness's law for why, which a reader holding this bundle alone could not look up. Each now states
+the reason itself: git ignores the `__pycache__` a run writes into this tree, but a copy of the
+directory made with cp, tar or rsync carries it. No assertion changed, and no corpus record,
+pattern, script or answer moved.
+
+THREE DOCSTRINGS CLAIMED ANOTHER BUNDLE'S INCIDENT AS THIS ONE'S. `scripts/build_manifest.py`
+said "this bundle has been bitten" by hand-typed counts in a comment in "the release gate", and
+pointed at "the fix recorded there"; `tests/test_sources_manifest.py` said the same twice. The
+incident is real, but it happened elsewhere in this project, in a gate this bundle has never had,
+so the definite article sent a reader holding this bundle alone to a file they cannot open. Each
+now says the counts went stale in a code comment elsewhere in this project, and states the lesson,
+derive a count rather than re-type it, in place. With them reworded the bundle says nothing that
+needs the harness, which a review found the earlier wording of this entry claimed too soon. Only
+docstrings changed; the manifest, its `--check` and every assertion are as they were.
+
+THE TWO SHARED FILES, REWORDED ONCE FOR ALL FIVE. `references/console-output.md` set this skill's
+STAGE beside another bundle's PHASE; it now says STAGE is what this skill announces, and that a
+workflow calling it may announce its own steps in the same art. `tests/test_console_output.py` no
+longer cites another bundle's test file or law codes, and states each fact in place. Both files are
+byte-identical across the five instruments, so the one edit was copied to every copy together, and
+the drift test that holds the page's copies equal still passes. Neither changes what this bundle
+does or needs.
+
+THE STANDARD SUITE'S NEW TEST NOW READS EVERY FILE. A review of this round found that
+`test_no_instrument_names_the_harness` read seven extensions while its docstring said it read
+every format an author writes, and that it skipped a CHANGELOG's preamble, the lines above the
+newest entry. The copy this release carries walks every file whatever its extension, LICENSE and
+generated output excluded, and reads the preamble with the newest entry. It was copied byte for
+byte into every bundle, and passes here, with the corpus's two JSONL files now among what it
+reads; neither names what it refuses.
+
+## 0.48.0
+
+A SOURCE PASS, WITH TWO STRUCTURED INGESTS, THREE FRAMEWORK MOVES AND THREE OWNER RULINGS. Every
+registered source was re-checked on 2026-11-22, 26 days after the last pass. Records come only
+from the structured feeds, regenerated by their generators and merged; nothing was drafted by
+hand, and the candidates the other sources offered were recorded and not taken. The corpus goes
+from 1,160 records to 1,179, all nineteen new ones exposures, and patterns stay at 476.
+
+- The known-exploited catalogue moves to 2026.11.20, 1,758 identifiers to 1,790: 15 new records
+  and 16 grown, carrying the 32 new identifiers between them, with no orphan. Its generator was
+  first run on the catalogue the corpus was built on and reproduced all 712 held records exactly,
+  so every change below is the new catalogue's. The catalogue also trimmed whitespace in place in
+  some of its vendor, product and description strings, which moved nothing.
+- The coordinated-disclosure listing is read to ZDI-26-1039, 809 advisories to 1,039: 4 new
+  records and 9 grown. Run on its held rows first, its generator reproduced all 69 records
+  exactly, and its records now carry 2026-11-22, the day the listing was read. The new records are
+  Quest Foglight for Databases (16 advisories), ATEN eco DC (2), and Docker Sandboxes and Docker
+  Agent (1 each); the Linux kernel record grows by 12. The identifier-loss guard refused nothing.
+- The vendor-advisory, database and Huawei generators were run on both catalogues and reproduced
+  all 48, 27 and 17 of their records exactly each time. None of those records, and no hand-written
+  one, carries an identifier the catalogue added, so no family needed regenerating. After the
+  merge, both ingest generators reproduce the corpus exactly from the corpus itself.
+
+The new catalogue records are Apache Roller, Apache Axis, Cisco Expressway Series, Cisco
+BroadWorks, Synology DiskStation Manager, REDCap, Perforce Puppet Enterprise, UnrealIRCd, Openwave
+Webtop Media Transcoder, Barracuda Networks Multiple Products, GPUStack, OpenSSH, SignalWire
+FreeSWITCH, SonicWall SonicOS SSLVPN and Google Brotli. SonicOS SSLVPN is its own record beside
+SonicOS, as FortiOS and FortiProxy SSL-VPN is beside FortiOS. Four products the catalogue renamed
+are mapped onto the records already holding them, so no record id moves: Cisco's restyled Secure
+Firewall ASA and FTD name, Barracuda's Email Security Gateway, "WordPress Core", and Broadcom's
+"VMware ESX", which joins the VMware ESXi record. Unmapped, three of the four would have made a
+new record holding one identifier.
+
+EVERY CLASS THIS INGEST NEEDED WAS AN EXISTING ONE. Six catalogue pairs had no class and take
+their nearest sibling's: REDCap the web servers' (as the survey platforms have it), UnrealIRCd and
+FreeSWITCH the collaboration servers' (Openfire and FreePBX; the classifier's telephony rule also
+names Asterisk), the Openwave transcoder the mail servers', GPUStack the AI platforms' (Ray), and
+OpenSSH `endpoint.os` (GNU InetUtils telnetd). Three classes a vendor default or a keyword would
+have set are corrected in the
+classifier, not the corpus: Cisco Expressway Series and Cisco BroadWorks take `app.collaboration`,
+not the Cisco default `network.router`, and Synology DiskStation Manager takes
+`server.file_transfer`, as the alias table and its coordinated-disclosure records have it, not
+`security.backup`. Google Brotli keeps the Google default, `endpoint.browser`, as Skia does. The
+four new coordinated-disclosure products take their siblings' classes: Foglight `security.siem`
+with the monitoring platforms, eco DC `app.rmm` with the data-centre managers, and Docker's two
+`cloud.container` with Docker's other records.
+
+EVERY PRODUCT THIS INGEST ADDED IS REACHABLE BY ITS NAME. Twenty-three product aliases name the
+new products, each carrying its record's class: apache roller, apache axis, cisco expressway,
+expressway series, broadworks, redcap, research electronic data capture, puppet enterprise,
+unrealircd, webtop media transcoder, openwave webtop, gpustack, openssh, freeswitch, sonicos
+sslvpn, sonicos ssl vpn, brotli, eco dc, docker agent, docker sandboxes, foglight, foglight for
+databases and vmware esx. Nineteen cases join the test that asks each new product by name, and
+each answers at the product tier. "redcap" is a dictionary word, so it was reviewed and kept, with
+its reason in `_ambiguous_reviewed_keep`. Synology DiskStation Manager's own names, "dsm" and
+"diskstation", already reached it at the product tier, and Barracuda's catch-all record was
+reached through its vendor; the release's validation found what neither reached, below.
+
+THE RELEASE'S VALIDATION FOUND THREE QUESTIONS THE NEW RECORDS DID NOT ANSWER, and each is fixed
+and tested both ways: the test asking each question fails on the release as first built and
+passes now, and the guards beside them pass on both.
+- "Synology NAS" resolved the vendor and the `nas` class, `security.backup`, and listed none of
+  the three DiskStation records, the newly catalogued CVE-2024-10441 among them: they are
+  `server.file_transfer`, the class "dsm" and "diskstation" carry, and nothing joined it to the
+  name a defender uses. Two product aliases, "synology nas" and "synology network attached
+  storage", now resolve DiskStation Manager, and every alias of it carries `server.file_transfer`
+  and `security.backup`, since the alias table holds one class set per product. A Synology NAS
+  question lists all three records, two at the product tier, and a DSM question keeps its three
+  exposures and also matches the backup class's findings, 14 to 43.
+- Barracuda's catch-all record names seven lines in its one description, the Email Security
+  Gateway, Load Balancer, Application Delivery Controller, Message Archiver, WAF Control Center,
+  Web Application Firewall and Web Security Gateway, and the Barracuda vendor default gave it the
+  gateway's class alone, so "Barracuda Load Balancer" and "Barracuda Web Application Firewall"
+  each listed no exposure. The KEV classifier now classes it `security.email_gateway`,
+  `network.load_balancer` and `network.proxy`: the gateway first, as it was, then the class
+  BIG-IP and Kemp LoadMaster carry, then the class FortiWeb and the Cloudflare WAF records carry,
+  which the web security gateway, a forward proxy, and the WAF Control Center share. The archiver
+  keeps the gateway's class, the nearest the vocabulary has. `app.rmm` and `security.backup` are
+  not added, since Barracuda sells a remote-management and a backup product the flaw does not
+  name. Regenerated, the field diff moves this record's class list and nothing else, its tag,
+  surface and identifier reading unchanged; the merge replaces that one line; and the corpus is
+  again a fixed point of the generator, 727 of 727. A class alias, "web application firewall",
+  now resolves `network.proxy` beside the `network.firewall` and `server.web` its words already
+  gave, so a WAF question reaches the class WAFs are filed under, and "Fortinet web application
+  firewall" lists FortiWeb's three records and FortiProxy's PSIRT record, 7 exposures to 11, which
+  it had counted among the vendor's other lines.
+  A known limit, unchanged: the record's first class is still the gateway's, so it sits on `DATA`
+  although the flaw needs an authenticated administrator, and the identifier-reading rule finds
+  no administrative interface named in its description.
+- A SonicOS question listed four exposures and never the SSLVPN record, the failure the Fortinet
+  family entry was written for at 0.43.0, and "SonicOS SSLVPN", which at 0.47.0 resolved SonicOS
+  with both classes and matched 154 findings, resolved the SSLVPN alone with the VPN class,
+  matched 117 and lost two SonicOS records. `product_families` gains a SonicWall entry, SonicOS
+  and SonicWall SonicOS with SonicOS SSLVPN and SonicOS SSL VPN as components, as Fortinet's has
+  its SSL-VPN, and the two SSLVPN aliases carry `network.firewall` as "fortios" does, after
+  `network.vpn_gateway`, the record's own class, which an alias lists first. A SonicOS question
+  now lists the SSLVPN record at the product tier, as a component of SonicOS, and "SonicOS
+  SSLVPN" matches the same 154 findings as at 0.47.0 and lists its 13 exposures and the SSLVPN
+  record. The two naming SonicOS are listed at the vendor-class
+  tier where 0.47.0 had the product tier, because a question naming a component brings only that
+  component at the product tier, as a KSMBD question does.
+
+THREE OWNER RULINGS, EACH OF 2026-11-22.
+- SigmaHQ is tracked at a pinned master commit ("yes, swap sigma to master"); what that moved is
+  below.
+- The coordinated-disclosure collector's unexpected drops MLflow, SmarterMail, MailEnable,
+  pfSense, PostgreSQL, Valkey and Hinemos stay out of scope: none has a pack in the demisto/content
+  pack library at `0e5f21b0b6`, the library this corpus's scope is chosen against. NoMachine
+  stays the open scope decision it was.
+- OpenSSH keeps `endpoint.os` and Google Brotli keeps `endpoint.browser`, for consistency with
+  their held siblings, telnetd and Skia. Both sit on ENDPOINT, which has no plane decomposition,
+  so neither record's identifiers are read for a plane of their own.
+- The `openssh` alias also carries `network.remote_access` (owner decision 2026-11-22, after the
+  validation found the OpenSSH answer led by operating-system analogues). The record keeps
+  `endpoint.os`, as above, and stays at the product tier. An OpenSSH question now matches 309
+  findings, not 263: the 46 added share the remote-access class, one of them third in the full
+  ranking, and the uncited library patterns matched rise from 26 to 28. The default answer,
+  three findings to a plane, barely changes. `pat-ssh-brute-force` is still not reached: only a
+  router record cites it. A test holds the two classes, the product tier and the remote-access
+  findings, and fails on the alias as it was.
+
+THE ATT&CK REFERENCE IS v20.1. Nothing the corpus cites moved: between v20.0 and v20.1 no
+technique was added, removed, renamed, revoked, deprecated or moved between tactics in any of the
+three domains, and MITRE's own changelog agrees on every count. All 406 cited ids are live, and
+1,184 techniques ship as before. v20.1 adds detection content, analytics 2,283 to 2,288 and
+detection strategies 935 to 939, so T1476, T1685.007, T1698 and T1699 gain analytics, and T1010's
+log source is corrected from `linus:syslog` to `linux:syslog`; none of those five is cited. The
+move changes no corroboration. D3FEND is re-keyed against v20.1 with no mapping change, and
+coverage still reads 220 of 406.
+
+D3FEND IS STILL 1.6.0. There was nothing new to take, and only the re-key above changed its
+reference: its ATT&CK version and the note naming it.
+
+THE SPLUNK CORROBORATION IS RE-RUN AGAINST security_content v6.11.0. Detections go from 2,201 to
+2,221 and stories from 367 to 371, with 37 net-new production detections. The run moves the
+Splunk detection count on 199 patterns, 169 up and 30 down, and nothing else; every decrease
+traces to the Ngrok and JBoss rules Splunk deprecated. No pattern gains or loses corroboration,
+which stays at 445 of 476.
+
+SIGMAHQ IS TRACKED AT A PINNED MASTER COMMIT, BY THE OWNER'S DECISION. SigmaHQ has cut no release
+since `r2026-07-01`, and the rules this corpus indexed were at master `1aacbed` (2026-07-28),
+which was never a tag, so a release check reading "nothing new" missed master moving. The index
+now reads master `698f091` (2026-11-18), recorded with its date and never as the moving `master`:
+3,137 rules become 3,164, with 28 new, 3 moved and 1 removed to the deprecated folder. One rule
+gained a technique tag (T1071.004) and none lost one, and the techniques any Sigma rule covers
+stay at 390. The re-run moves the Sigma rule count on 101 patterns, every one upward, by 1 to 7,
+and nothing else; corroboration stays at 445 of 476. The version check now reads the head of
+master and the tree at a commit, and the release list is kept only to notice if releases resume.
+The corpus README names the pin.
+
+EVERY INPUT WAS REPRODUCED BEFORE IT WAS SWAPPED. Besides the generators above, the ATT&CK harvest,
+the shipped ATT&CK and D3FEND references and both halves of the rule index were each rebuilt byte
+for byte from their held inputs, and each corroboration run on the held index left the patterns
+unchanged. The merge was proven by round trip three ways before use. A field-by-field diff of
+each regeneration shows only growth and the restamp of each record's source and read date: no
+class, vendor or hand fix reverted. Each corroboration was measured on a copy, and the applied
+result equals it.
+
+The URL-liveness cache was re-checked with the bundle's own checker: 297 URLs, all live, with no
+transport failure. One, a Sysdig post, came back as an empty page on the first run and live,
+with its title, on a second run of the same checker, and the second verdict is the one kept. One
+title changed: a cyber.gov.au page now ends its title with the site's domain.
+
+Tests that pinned figures the ingest moved now pin the new ones, each traced to its records: the
+manifest and the shipped corpus count; the exposure plane distribution, `CONTROL` 274,
+`MANAGEMENT` 137, `DATA` 282, `ENDPOINT` 150; the catalogue re-read, 727 records of which 541 are
+read for 953 descriptions, OpenSSH and Brotli not read; the VPN class's class-only exposures, 32
+to 33 with SonicOS SSLVPN; and the Check Point catch-all, whose new CVE-2026-123039 description
+names the Security Gateway, so a gateway question finds two of its three identifiers. The figures
+`references/locus-and-coverage.md` and `corpus/schema/locus-map.json` state follow. SKILL.md's
+worked query now reads 91 exposures, Cisco Expressway Series and BroadWorks among them, and its
+Portkey measurements, 32 and 116 findings, hold.
+
+The validation's three fixes carry their own tests: a Synology NAS question for the DiskStation
+records; the Barracuda load balancer and WAF questions for the catch-all, beside the backup,
+remote-management and firewall questions it must not reach, and its `DATA` placement held as
+the known limit it is; and SonicOS both ways, with "SonicOS SSLVPN" held to its 0.47.0 findings.
+`tests/test_generated_classes.py` pins the catch-all's three classes, and the three classes this
+ingest corrected in the classifier, which no test held.
+
+## 0.47.0
+
+THREE RECORDS AND ONE PATTERN FROM PUBLIC SOURCES READ IN FULL. The 2026-11-08 routing note asked
+for the device-registration phish and the scripted sign-in client to be in the corpus (K77, K78).
+Each record was written from one public source read whole on 2026-11-08, and each is `verified`:
+every literal in it is printed by that source, and the inferences of the records' own that two
+reviews named are labelled REASONED, a test holding each to its label. The corpus goes from 1,157
+records to 1,160, and patterns from 475 to 476.
+
+- Volexity's April 2025 UTA0355 account: a genuine sign-in link asking for an authorization code
+  for the Device Registration Service, the code copied from the victim's address bar and used to
+  register the operator's device, then mail read in a session tied to that device. It carries the
+  client and resource identifiers as the publisher prints them in the link, and cites
+  `pat-attacker-device-registration` (K77).
+- Microsoft's 2025-02-13 Storm-2372 account, read with its 2025-02-14 and 2026-07-31 updates:
+  device code phishing, the publisher's 50199-then-success query, and the move to Microsoft
+  Authentication Broker's client to reach the device registration service and a Primary Refresh
+  Token, citing the same pattern (K77).
+- Microsoft's 2026-04-09 Storm-2755 account: an adversary-in-the-middle relay whose successful
+  sign-in, after an Entra error 50199, changed the session's user agent to axios (the publisher's
+  indicator is `axios/1.7.9`, "typically" that version) with an unchanged session identifier. Its
+  sign-in block cites the new `pat-interactive-sign-in-completed-by-a-scripted-client`, written by
+  mechanism with the transparent-proxy caveat (a familiar agent clears nothing, labelled
+  REASONED) and the publisher's own reading of that success as a replayed token; a test holds
+  every marker of the pattern to the record's block. Its session block cites the existing
+  `pat-session-token-replay`, which already carried the in-session change of agent, so that
+  change has no second pattern (K78).
+- Not taken, because no source read for this release states them: the Office 365 request type
+  for the device-code grant, the broker's Office 365 browser shape, and how Entra classes the
+  broker's client. Volexity prints the client identifier without naming the client, and
+  Microsoft names Microsoft Authentication Broker without printing an identifier, so no record
+  joins the two.
+- A review of the first build tightened the records. No computed marker now requires what its
+  publisher says only may hold (Volexity's ClientAppID "may differ" is weighting in the logic). The
+  relay block carries all three conditions Microsoft says "should be evaluated together": the 50199
+  interrupt, the change of agent and the unchanged session identifier. The agent marker takes the
+  axios family rather than one version. The records' own inferences that the reviews named say
+  REASONED, the publishers' hedges are quoted ("does not appear to be documented", "many of the
+  mitigations"), the Defender risk codes 10, 50 and 100 carry their reading, and each citing block
+  says where its pattern's prompt-flood or bulk-mailbox threshold does not hold and that the
+  source does not settle its first-authentication marker. A marker the first review added to the
+  new pattern, requiring a credential-presenting sign-in, excluded the pattern's only case and is
+  gone.
+- Each generator was first run on the held files and reproduced them: `build_manifest.py
+  --check` passed, and the corroboration run reproduced all 444 held blocks exactly (31 of the 475
+  patterns hold none). Then SOURCES.md was regenerated (two new publishers), the new pattern took
+  its corroboration block (46 Sigma rules, 22 Splunk detections, on T1557 and T1078.004), and the
+  three source URLs were checked by the bundle's own `liveness()` and entered the cache, all live.
+  Re-run after the review's changes, each generator produced the same output again. No cited
+  technique is new, so D3FEND coverage still reads 220 of 406. The README's corroboration counts
+  move to 444 patterns naming SigmaHQ and 433 naming Splunk, and a test now holds them.
+
+A SECTOR WORD IN A TECHNICAL COMPOUND NAMES NO SECTOR, FOR 14 WORDS (K90, 2026-11-08 note).
+Sector aliases had no gate. "Linux distribution", "key distribution center", "Power BI", "token
+generation", "report generator", "data transmission" and "utility server" resolved
+`energy.electric`, and "log ingestion pipeline" `energy.oil_gas`; a named sector orders the
+findings within each group. `ambiguous_sector_aliases` gates 14 sector words by a new `compound`
+mode of `class_gate()`: each word names its sector by default and is refused only as one half of a
+listed technical compound, a word directly before or after it joined by whitespace, an unspaced
+hyphen or an underscore. A refuse word is a technical noun or adjective, never a function word and
+never a noun a caller writes about their own estate; `validate.py` refuses a function word, a
+string where a list belongs and a refuse word that is also an admit word. One shared admit list of
+qualifiers ("public", "regional", "electric") overrides an after-compound only from directly
+before the sector word, so "public utility server" names the sector and "public key generation"
+does not. Three designs came first and each lost sector questions that blind reviewers found: 23
+noun phrases, then lists, "we're in X" and estate sentences, then questions refused by function
+words and estate nouns in the lists ("utilities accounts in Okta", "our research network").
+Measured against 0.46.0, the gate now loses no sector on the sets measured, and only those: the
+builder's 316 noun phrases, the first blind review's 221 caller questions and its list, "in X",
+estate and lost-phrase sets, and the final reviews' blind caller sets of 200, 173 and 95
+questions, their post-hoc and adversarial sets of 43, 40 and 64, and 68 more of their probes. The one exception is
+a K90 refusal: "Hospital health system with Power BI dashboards" loses `energy.electric`, which
+came only from "Power BI". The tests pin 599 of those questions. Grid, upstream, downstream, port,
+mine, miner, factory and plant stay ungated, as on 0.46.0, and carry most of the technical residual
+on two of the reviewers' three technical sets; 0.46.0's sectors that vocab.json calls wrong (a
+power plant also naming manufacturing) are kept on purpose and pinned. A bare "pipeline" still
+resolves the CI/CD class and names no sector, an open item. A refused word is searched as free
+text, which a sector never was, so it adds findings reached by words: "social engineering of the
+helpdesk" matches 105 with the gate and 53 without. The `GATED:` line tells a caller whose refused
+word was a sector to write the sector out. `references/resolution.md` has the rule, the
+measurement and the cost.
+
+NEXT-GENERATION FIREWALL IS THE FIREWALL CLASS AND NO SECTOR (K90). "next-generation firewall"
+resolved `energy.electric` through "generation", matched 122 findings of which 48 came through the
+leftover word "next", and showed six energy-sector findings first. `next generation firewall` is
+now a class alias, and the question matches the same 74 findings as "next-gen firewall".
+
+C2 FRAMEWORKS REACH THE OFFENSIVE-TOOL CLASS (K90). Only Cobalt Strike was named, so "Sliver",
+"Havoc C2" and "C2 framework" resolved nothing. Class aliases to `security.offensive_tool` take c2
+framework, command and control framework, post exploitation framework, metasploit, brute ratel
+and powershell empire, and sliver, havoc, mythic, covenant and empire are gated on C2 words
+because they are English words. None is in the corpus, so each answers at class level under
+`CLASS_LEVEL_WARNING`. AsyncRAT has no alias: its class is undecided, and is an open decision.
+
+SMS AND REMEMBERED DEVICES REACH THE SECOND-FACTOR CLASS (K25, 2026-11-08 note). "online banking
+authentication sms remembered devices" left both words unmatched on 0.46.0. `sms`, gated on words
+that name a factor, `sms one time passcode`, `sms one time password` and `remembered device` are
+class aliases to `security.mfa`, and `pat-sim-swap-indicators` moves from rank 195 to 12 on that
+question. The first build also admitted `sms` beside code, authentication, login and token, which
+set the class on "SMS gateway authentication bypass" and "leaked SMS API token", and `fallback` on
+"Twilio SMS fallback URL"; those are refused now, at the cost of "authentication by SMS", "SMS
+login codes" and "SMS fallback for the authenticator", which no longer reach the class through
+`sms`. Bare `remembered` is no alias, and two constructed sentences where the verb meets the
+noun are pinned as still resolving. The `--have` half of K25 was already covered.
+
+A FIREWALL IS TRANSLATED INTO `--have` AGAINST THE VOCABULARY (K52, 2026-11-08 note).
+`references/answering-another-session.md`, beside `DECLARED_TELEMETRY`, maps a firewall's logs to
+`netflow`, `network_ids`, `dns` only with query names, `http_proxy` at path level for plain HTTP
+and for HTTPS only with decryption, never `file_artefact`, and `syslog`, `auth_log` or
+`config_diff` for its own logs, quoting `vocab.json`. It also says that a `dns` gap on a name-based
+pattern is about the method, since per-query tunnelling still shows in session records. The case
+behind it is OBSERVED on one lab firewall configured without decryption and with no DNS query
+names in its records. SKILL.md's index now points a person's firewall consult at the page too. A
+test holds the quoted definitions to the vocabulary. No corpus change.
+
+## 0.46.0
+
+A SOURCE PASS, WITH TWO STRUCTURED INGESTS AND TWO FRAMEWORK UPGRADES. Every registered source
+was re-checked on 2026-10-27, a month after the last pass. Records come only from the structured
+feeds, regenerated by their generators and merged; nothing was drafted by hand. The corpus goes
+from 1,142 records to 1,157, all fifteen new ones exposures, and patterns stay at 475.
+
+- The known-exploited catalogue moves to 2026.10.26, 1,723 identifiers to 1,758: 13 new records
+  and 14 grown, with no orphan. Its generator was first run on the catalogue the corpus was built
+  on and reproduced all 699 held records exactly, so every change below is the new catalogue's.
+- The coordinated-disclosure listing is read to ZDI-26-788: 2 new records, Docker Buildx and
+  SonicWall Secure Mobile Access, and 6 grown. Run on its held rows first, its generator
+  reproduced all 67 records exactly. ZDI-26-623 has since been given a CVE, so the Linux kernel
+  record carries CVE-2026-90111 in its place; the generator had refused that as a lost identifier
+  and now accepts an identifier replaced by its own CVE.
+- Four Fortinet vendor-advisory records were tagged `not-in-kev` for CVE-2025-61624, which the
+  catalogue added in this window. `validate.py` refused them, and the family was regenerated
+  against the current catalogue; nothing else in it moved.
+
+`server.dns` IS A NEW PRODUCT CLASS, ON CONTROL. The catalogue added ISC BIND, and no class named
+a DNS server. The owner chose a new class over filing it under a neighbour: a name server's
+decisioning is the network's, so it sits on CONTROL beside the network classes. Its class
+aliases are "dns server", "dns resolver", "domain name server" and "nameserver". "bind" is not
+one: it is an ordinary English word. Nor is "name server": as first built it was, and it set the
+class from "user name, server" in a question about failed logins, because the comma is dropped
+before aliases are read.
+
+EVERY PRODUCT THIS INGEST ADDED IS REACHABLE BY ITS NAME. `consult.py` lists an exposure only
+through an alias, so a record ingested without one sits in the corpus and in no answer. Probing
+this release as first built, "ISC BIND", "Zammad", "Strapi", "ProFTPD" and "AhsayCBS" answered
+UNRESOLVED with their own record counted as prose, "Siemens Software Center" was answered on the
+vendor's PLC class, and "Collabora Online" answered twelve findings reached through the word
+"online". Sixteen product aliases now name twelve new products, each carrying its record's
+class: ISC BIND, Zammad, Strapi, ProFTPD, AhsayCBS, Collabora Online, ONLYOFFICE Docs, Docker
+Buildx, SiteGuard, Siemens Software Center, SonicWall Secure Mobile Access and BeyondTrust Remote
+Support, and a test asks each by name. The ZDI generator still stamped the previous read date on
+every record; its records now carry 2026-10-27, the day the listing was read.
+
+The block every UNRESOLVED answer closes with printed an AI-gateway measurement of 29 and 129
+findings while SKILL.md's commands read 32 and 116, which is what they return. It prints 32 and
+116 now, and a test holds the two to each other.
+
+Eight new catalogue pairs needed a class, and each takes its nearest sibling's: AhsayCBS with the
+backup products, Zammad with the service desks, Collabora Online and ONLYOFFICE Docs with the
+office suites, Strapi and SiteGuard Server Edition with the web servers, ProFTPD with the file
+transfer servers, and BIND as above. Two classes the vendor default would have set are corrected
+in the classifier, not the corpus: FortiMail takes `server.mail`, as the alias table and its
+vendor-advisory record have it, not the vendor's firewall default; Siemens Software Center, a
+desktop installer, takes `ot.engineering_workstation` with TIA Portal and Femap, not the PLC
+default. The catalogue's new bare "Ivanti Connect Secure" pair is its own record: the alias table
+already names that product and joins it to Pulse Connect Secure, so a question finds both.
+
+THE ATT&CK REFERENCE IS v20.0. 1,166 techniques become 1,184; nothing the corpus cites is revoked,
+removed, renamed or moved between tactics. Two cited ICS techniques are deprecated with no
+replacement named: T0807, Command-Line Interface, and T0853, Scripting. Every procedure example
+that used them now uses the new T1701, ICS Command and Scripting Interpreter, and by the owner's
+decision the two patterns and two records citing them now cite T1701. All 406 cited ids are live.
+D3FEND maps nothing to T1701 yet, so those four report a D3FEND gap where they listed
+countermeasures; coverage reads 220 of 406. T1476, made live again under a new name, joins the
+initial-access list the locus derivation reads. v20 replaced the placeholder ICS analytics with
+real ones, so three patterns' statements about what ATT&CK says are now scoped to v19 where v20
+changed them. One said ATT&CK shipped no analytics for blocked command and reporting messages;
+v20 ships three and four, and its reporting-message analytic is that pattern's own test.
+
+THE SPLUNK CORROBORATION IS RE-RUN AGAINST security_content v6.9.1. It moves the Splunk detection
+count on 147 patterns and nothing else: no pattern gains or loses corroboration, which stays at
+444 of 475.
+
+The URL-liveness cache was re-checked: 294 URLs, all live.
+
+Tests that pinned figures the ingest moved now pin the new ones, each traced to its records:
+KEV 699 records to 712, the exposure plane distribution, the identifier-signal carriers (Strapi's
+admin panel, and the FortiGate catch-all's new CLI identifier), and the VPN class gaining Ivanti
+Connect Secure and SonicWall Secure Mobile Access. The FortiGate catch-all now carries seven
+identifiers and describes the six most recent, so CVE-2022-40684 is reported as not described in
+the record rather than as naming the product.
+
+## 0.45.0
+
+A consuming content-pack session asked about "Huawei network element", the vendor's own word for
+the equipment its pack models, and got the vendor alone and eight LOOSE findings, all one Sangoma
+Switchvox injection record reached by the word "element", an XML element in one of its patterns.
+No header line named the phrase. The session asked for "network element" as a class alias to
+`telecom.ran`, perhaps with `telecom.core`. That is not taken. A network element is the telecom
+management model's word for any managed node, a base station, a core function, a router or an
+optical shelf; `vocab.json` defines neither telecom class by it; none of the corpus's 17 Huawei
+records is a RAN record; and the session's own estate uses the phrase for a router line too. On
+15 sentences constructed to probe the phrase's senses the alias set a false class on 11, and the
+list form put `telecom.core` on all 15 and was right on one.
+
+What is taken. `class_neutral_terms`, a new table in `corpus/schema/aliases.json`, holds
+phrases that name no class. `resolve()` reads it after every alias table, consumes each phrase
+so its words are never searched as free text, resolves no class, and reports it in
+`RESOLVED_BY` as `network element -> no class of its own: <reason>`, asking for the equipment
+only where nothing in the question set a class, and carries the phrases as `class_neutral`. A
+refusal inside such a phrase is still reported under `GATED:`. "Huawei network element" now
+answers `EXPOSURES_ONLY` over the vendor's 17 exposure records, as "Huawei network device" does,
+and the `--as` classes it suggests are those records' classes, not a reading of the caller's
+equipment. Bare "network element" now answers `UNRESOLVED` and exits 1, where 0.44.0 exited 0
+with the eight Switchvox findings. Its `RESOLUTION:` line says the phrase was consumed rather
+than searched, and its closing block says the phrase names no class on purpose instead of
+inviting an alias for it, while still inviting one for any other word that reached nothing.
+`validate.py` refuses a class-neutral phrase that is also an alias of any table, sector aliases
+included, one with no reason, and one whose reason holds `;`, which `RESOLVED_BY` would print as
+a second item.
+
+`bbu` and `baseband unit` are `telecom.ran` class aliases, each gated `require_near` on RAN
+context: a RAN vendor, eNodeB, gNodeB, base station, cell site, RRU, CPRI, network element,
+the Huawei management systems and similar words. A `refuse_near` gate on battery and
+storage words was drafted first and refused on review: its list had been built from its own
+test sentences, and with a two-word window it let 27 of 37 constructed battery-backup sentences
+through ("Dell iDRAC BBU" became a CLASS-LEVEL radio access answer). The `require_near` gate
+refuses 35 of the 37 and admits 22 of 28 constructed base-station sentences; five of the other
+six are reported under `GATED:` and the sixth is a model number written as one word. RAN is not
+a context word: `near()` compares lower-cased words, and the gate as first built for this release
+listed "ran" and admitted the verb, so "Dell PERC BBU ran a learn cycle" and "my phone's
+baseband unit ran hot" became radio access answers. RAN in capitals still sets the class
+through its own `upper` alias, and a test refuses any `require_near` context word that is an
+`upper` acronym. `oss` was dropped and `mobile` narrowed to "mobile network" for the same
+reason ("the oss BBU", "mobile BBU cart"). Five false hits are pinned as still failing: "Huawei
+RAID BBU", "Huawei OceanStor BBU", "ZTE server BBU", "telecom closet BBU" and "the hotel BBU
+failed". A model number needs a context word like any other BBU: write "Huawei BBU 5900", since
+"BBU5900" resolves nothing and "BBU 5900" is refused and reported. `baseband unit` is
+gated as well, because ungated it sent every one of the constructed handset sentences to the
+radio access plane, the S7 defect's shape again ("Snapdragon baseband unit"); Samsung and the
+network generations are not context words for it, since phones carry both. Bare "BBU", or a BBU
+whose RAN word sits three words off, resolves no class and is reported. Bare `baseband` stays
+unaliased. `base transceiver station` is a new class alias.
+
+U2000, U2020, iManager, "iManager U2000", "iManager U2020", "iMaster NCE" and NCE are product
+aliases of Huawei network management (`app.rmm`), the product eSight already resolves to, on the
+management plane as NetAct, NSP and TNMS already are. For U2000, iManager and NCE it is also the
+family the database generator files them under, by a family rule that takes a product name
+beginning u2000, imanager or nce; a bare U2020 and iMaster NCE are not in that rule and are
+aliased to the same product by choice, as the Huawei network management product the corpus
+carries. `imanager` and `nce` are gated beside Huawei, since NetIQ ships an iManager and
+Juniper's documentation an NCE; `u2000` and `u2020` are left ungated by choice, not by
+measurement, so "Keysight U2000 power sensor" resolves Huawei and a test pins it as still
+failing. The element-manager case, `app.rmm` alone for a product that administers several
+kinds of device, is now written beside the management-product rule in
+`references/exposures.md`. A question naming one of them now lists the family record at
+product tier, with its seven database identifiers, two of which (a Linux vhost flaw and the
+Bluetooth KNOB flaw) are generator strays, and answers at class level from the `app.rmm`
+findings, 62 of them, none about Huawei. A question naming the network
+elements an NMS manages, "Huawei network elements managed by U2020", answers on `app.rmm` alone;
+name the RAN equipment as well to reach it.
+
+`bts`, Nokia's BTS, is gated beside Nokia: BTS is every vendor's base transceiver station, and
+ungated "Huawei BTS" named Nokia as well as Huawei and "Ericsson BTS" named Nokia alone. The gate
+removes the class with the wrong vendor, because those questions reached `telecom.ran` only
+through Nokia's product: "Huawei BTS" now answers `EXPOSURES_ONLY` with no class, "Ericsson BTS"
+answers `UNRESOLVED` and exits 1, and "Nokia Flexi Multiradio BTS", with Nokia three words off,
+names Nokia but not its BTS. Write "base transceiver station", the class alias, instead.
+
+Measured over some ten thousand sentences of corpus, upstream content and pack prose, the
+release moves no vendor, product or class; a handful of sentences lose "element" as a free-text
+term. None of that prose contains BBU, baseband unit, U2000, U2020, iManager or NCE, so every
+figure above for those aliases is from constructed sentences. The rules are in
+`references/resolution.md` and `corpus/README.md`, and the tests in
+`tests/test_class_aliases.py` and `tests/test_header_counts.py`.
+
 ## 0.44.0
 
 Round four took the ten major defects the fourth validation of 0.43.0 left. Nine are fixed,
@@ -1020,8 +2095,8 @@ NOT DONE IN THIS RELEASE, AND WHY:
 - A class word the near-word gate refuses in a block's prose stays unread: the PLC record's
   keyswitch block says "affected controllers" with no PLC word within two words, and the
   "plc" in its sibling's computed expression `device_class = plc` is not prose, as "ldap" in
-  the Log4j block's expression is not. Its reading at e7cd54a came from the next string
-  joined onto "programmable position". The tier does not turn on it now: on "Siemens" the
+  the Log4j block's expression is not. Its reading earlier in this release came from the next
+  string joined onto "programmable position". The tier does not turn on it now: on "Siemens" the
   keyswitch and module-tampering blocks keep the vendor tier by kind, and the display and
   exposure blocks fall because their patterns are also written for SCADA servers, which the
   record lists as "SCADA displays".
@@ -3872,9 +4947,10 @@ now say they name none of the record's products, where they read `plc`, `control
 `pipeline` or `ldap` out of a marker expression, and the npm worm and GitHub Actions blocks
 cite fewer words for the same class; 11 `other-entry` lines now say the block "reads in its own
 sentences for none of its classes". "Ivanti Connect Secure" prints the findings and tiers it
-printed at 668299e (`MATCH_TIERS` product=18). "Fortinet FortiGate", "PAN-OS", "Ivanti EPMM",
-"Check Point firewall", "Okta", "Cisco ASA" (and with `--per-locus 3 --limit 18`), "Microsoft
-Exchange", "VMware ESXi", "F5 BIG-IP", "Linux" and "Alibaba Nacos" print exactly what they
+printed before the change above (`MATCH_TIERS` product=18). "Fortinet FortiGate", "PAN-OS",
+"Ivanti EPMM", "Check Point firewall", "Okta", "Cisco ASA" (and with
+`--per-locus 3 --limit 18`), "Microsoft Exchange", "VMware ESXi", "F5 BIG-IP", "Linux" and
+"Alibaba Nacos" print exactly what they
 printed before, and so does `advise.py --attack T1190 --no-verify`. Read directly, as both the
 product and the vendor, `block_scope()` would also have kept the Log4j lookup block on four
 Microsoft directory questions for "ldap" in its lookup expression; `consult.py` reaches none of

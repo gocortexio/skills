@@ -133,16 +133,24 @@ Guardsquare question are answered for what they name. Beside a sector only a wor
 "iOS in government" refused. Beside a name that reached no record and is no refused alias's (a
 word written with a capital or a digit, as `MECHANISM_WARNING` reads one) the refusal stands
 and names it as the word the plane turns on: "Kandji for iOS" names a management product, in
-scope, and "Pegasus iOS" spyware on the handset, out of scope, and nothing in the word tells
+scope, and "Predator iOS" spyware on the handset, out of scope, and nothing in the word tells
 them apart. `RESOLUTION` reads "out of scope as a handset ... unless kandji names the product
 that manages these devices", and the answer offers the name as an `app.mdm` alias to add only
-on that condition. An ordinary word that reached nothing ("iOS spyware", "iPad jailbroken") is
-no name, and changes nothing: once any such word stopped the refusal, and was named as the
-alias to add. Where a handset name stands beside a sector and is not refused, the add-an-alias
-paragraph says never to add it and offers `--as app.mdm` if the word names a handset. Beside a
-resolved vendor, an `EXPOSURES_ONLY` answer ("Apple iOS") keeps its listing and is pointed at
-`--as app.mdm`, not at the classes its exposures carry, which for Apple is the endpoint plane. `validate.py` refuses a `handset_names` word an
-unambiguous alias would consume first.
+on that condition. A name that reached a record only in loose prose, held back with the
+question, did reach a record, so the question is answered as one whose only name is the
+handset's: still refused, with no finding, under the general refusal heading, and no word
+offered as an alias to add. "Pegasus iOS" is answered so, because a record names the payment
+aggregator Pegasus Technologies and "pegasus" reaches it. An ordinary word that reached nothing
+("iOS spyware", "iPad jailbroken") is no name, and changes nothing: once any such word stopped
+the refusal, and was named as the alias to add. Where a handset name stands beside a sector and
+is not refused, the add-an-alias paragraph says never to add it and offers `--as app.mdm` if
+the word names a handset. Beside a resolved vendor, an `EXPOSURES_ONLY` answer ("Apple iOS")
+keeps its listing and is pointed at `--as app.mdm`, not at the classes its exposures carry,
+which for Apple is the endpoint plane. The refusal is `consult.py`'s. `advise.py`'s free-text
+shapes carry none, so a spyware family's name can overlap an unrelated record's patterns:
+`advise.py "Pegasus spyware on iPhone"` returns three payment-fraud patterns on the word
+pegasus, each with a `MATCH_BASIS` saying it is a free-text guess to verify before citing.
+`validate.py` refuses a `handset_names` word an unambiguous alias would consume first.
 
 ### Kind, order and locus
 
@@ -182,7 +190,11 @@ whole: the rule that a surface stops at the way in is per block and does not app
 whose job is administering other devices -- FortiManager, Cisco FMC, SmartConsole, an SD-WAN
 manager -- lists `app.rmm` first and the class of what it manages second: it sits on
 `MANAGEMENT`, and a question asking the managed class adds that class's plane as the span, so
-a firewall question reads `MANAGEMENT, CONTROL`.
+a firewall question reads `MANAGEMENT, CONTROL`. An element manager that administers several
+kinds of device carries `app.rmm` alone. Huawei network management (U2000, U2020, iManager,
+NCE) runs base stations, routers and switches alike, and a product carries one class set
+whichever of its names is typed (`tests/test_product_identity.py`), so no one managed class
+can stand second; a caller who means the managed equipment names it as well.
 
 A class an identifier reads widens only the `vendor-class` tier, and only for the vendor the
 question named: "Check Point VPN" lists the three Check Point identifiers the catalogue
@@ -256,9 +268,9 @@ the catalogue generator names them in the summary it writes. It also reaches the
 observation carrying an identifier of a `product`-tier exposure is listed with the reason
 `identifier <id> (in <exposure>)`, scoring what naming the product scores, even when it is
 filed under another product. Until 0.43.0 the one observation about an exploited Linux kernel
-flaw, a GeoServer intrusion that escalated through it, could not be reached from a "Linux
-kernel" lookup, and the kernel's catalogue record said only that "an observation record"
-carried the identifier. `consult.py` names such a record on `EXPOSURE_DETECTION_HELD` and does
+flaw, a GeoServer intrusion whose actors tried it for escalation, could not be reached from a
+"Linux kernel" lookup, and the kernel's catalogue record said only that "an observation
+record" carried the identifier. `consult.py` names such a record on `EXPOSURE_DETECTION_HELD` and does
 not make findings of it: a finding is one detection block, and the carrier's blocks are
 written for the product it is filed under.
 

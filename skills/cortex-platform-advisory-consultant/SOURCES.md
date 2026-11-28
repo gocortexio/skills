@@ -27,25 +27,26 @@ and on this bundle's prose. Cite a restricted source as its title states it and 
 
 | | count |
 |---|---|
-| records | 1142 |
-| distinct publishers | 106 |
-| -- source_type `database` | 743 |
-| -- source_type `government_advisory` | 181 |
-| -- source_type `vendor_research` | 148 |
+| records | 1223 |
+| distinct publishers | 137 |
+| -- source_type `database` | 771 |
+| -- source_type `government_advisory` | 186 |
+| -- source_type `vendor_research` | 182 |
 | -- source_type `vendor_advisory` | 48 |
-| -- source_type `independent_research` | 15 |
+| -- source_type `independent_research` | 19 |
+| -- source_type `news` | 6 |
+| -- source_type `incident_report` | 5 |
 | -- source_type `academic_research` | 3 |
 | -- source_type `licensed_intel` | 3 |
-| -- source_type `incident_report` | 1 |
-| -- disclosure `public` | 1139 |
+| -- disclosure `public` | 1220 |
 | -- disclosure `restricted` | 3 |
 
 ## Publishers
 
 | publisher | source type | citation | records |
 |---|---|---|---|
-| CISA | database, government_advisory | public | 720 |
-| Zero Day Initiative | vendor_research | public | 67 |
+| CISA | database, government_advisory | public | 748 |
+| Zero Day Initiative | vendor_research | public | 73 |
 | NIST National Vulnerability Database | database | public | 44 |
 | CISA and FBI | government_advisory | public | 22 |
 | Fortinet PSIRT | vendor_advisory | public | 21 |
@@ -53,23 +54,24 @@ and on this bundle's prose. Cite a restricted source as its title states it and 
 | FBI and CISA | government_advisory | public | 12 |
 | Sysdig | vendor_research | public | 12 |
 | NSA, CISA and FBI | government_advisory | public | 11 |
+| Unit 42 | vendor_research | public | 11 |
 | CISA, NSA, FBI and international partners | government_advisory | public | 10 |
 | Palo Alto Networks PSIRT | vendor_advisory | public | 10 |
+| Cisco Talos | vendor_research | public | 9 |
 | CISA, FBI and NSA | government_advisory | public | 8 |
-| Cisco Talos | vendor_research | public | 8 |
 | Datadog Security Labs | vendor_research | public | 8 |
 | watchTowr Labs | independent_research | public | 8 |
 | Horizon3.ai | independent_research, vendor_research | public | 7 |
-| Unit 42 | vendor_research | public | 6 |
+| Mandiant (Google Cloud) | vendor_research | public | 7 |
 | CISA, FBI, Europol EC3 and NCSC-NL | government_advisory | public | 5 |
-| Mandiant (Google Cloud) | vendor_research | public | 5 |
 | Sysdig Threat Research Team | vendor_research | public | 5 |
+| Volexity | vendor_research | public | 5 |
 | Zscaler ThreatLabz | vendor_research | public | 5 |
 | ASD's ACSC, CISA, NSA, FBI and international partners | government_advisory | public | 4 |
+| Check Point Research | vendor_research | public | 4 |
 | CISA, ACSC, NCSC-UK and FBI | government_advisory | public | 4 |
 | CISA, NSA and FBI with international partners | government_advisory | public | 4 |
-| Volexity | vendor_research | public | 4 |
-| Check Point Research | vendor_research | public | 3 |
+| Enea | vendor_research | public | 4 |
 | CISA and Multi-State Information Sharing and Analysis Center | government_advisory | public | 3 |
 | Elastic Security Labs | vendor_research | public | 3 |
 | FBI, CISA and MS-ISAC | government_advisory | public | 3 |
@@ -88,11 +90,17 @@ and on this bundle's prose. Cite a restricted source as its title states it and 
 | FBI, CISA and HHS | government_advisory | public | 2 |
 | FBI, CISA and Multi-State Information Sharing and Analysis Center | government_advisory | public | 2 |
 | FBI, CISA, NSA and international partners | government_advisory | public | 2 |
+| Ministry of Science and ICT, Republic of Korea | government_advisory | public | 2 |
 | MITRE | independent_research | public | 2 |
+| Nokia | vendor_research | public | 2 |
 | NSA, FBI, CISA, HHS and Republic of Korea agencies | government_advisory | public | 2 |
 | Proofpoint | vendor_research | public | 2 |
-| Unit 42 (Palo Alto Networks) | vendor_research | public | 2 |
+| The Citizen Lab (University of Toronto) | independent_research | public | 2 |
+| The Record (Recorded Future News) | news | public | 2 |
+| 360 Netlab | vendor_research | public | 1 |
 | Australian Cyber Security Centre, CISA and NSA | government_advisory | public | 1 |
+| BleepingComputer | news | public | 1 |
+| CERT-UA | government_advisory | public | 1 |
 | CISA and Australian Cyber Security Centre | government_advisory | public | 1 |
 | CISA and Department of the Treasury Financial Crimes Enforcement Network | government_advisory | public | 1 |
 | CISA and international partners | government_advisory | public | 1 |
@@ -117,7 +125,13 @@ and on this bundle's prose. Cite a restricted source as its title states it and 
 | CISA, NSA, FBI, ACSC, CCCS, NZ NCSC and NCSC-UK | government_advisory | public | 1 |
 | CISA, NSA, FBI, Canadian Centre for Cyber Security, NCSC-NZ, Netherlands NCSC and NCSC-UK | government_advisory | public | 1 |
 | CISA, US Department of the Treasury, FBI and US Cyber Command | government_advisory | public | 1 |
+| CloudSEK | vendor_research | public | 1 |
+| CrowdStrike | vendor_research | public | 1 |
+| Cyber Safety Review Board (CISA) | government_advisory | public | 1 |
+| Cyble Research & Intelligence Labs (CRIL) | vendor_research | public | 1 |
 | Department of Energy, CISA, NSA and FBI | government_advisory | public | 1 |
+| Economx | news | public | 1 |
+| ESET Research | vendor_research | public | 1 |
 | Fares, Gamage and Baudry | academic_research | public | 1 |
 | FBI, CISA and ASD's ACSC | government_advisory | public | 1 |
 | FBI, CISA and Australian Cyber Security Centre | government_advisory | public | 1 |
@@ -137,16 +151,34 @@ and on this bundle's prose. Cite a restricted source as its title states it and 
 | FBI, NSA and CISA | government_advisory | public | 1 |
 | Ginesin | academic_research | public | 1 |
 | Google Threat Intelligence Group | vendor_research | public | 1 |
+| Google Threat Intelligence Group and Mandiant | vendor_research | public | 1 |
+| Group-IB | vendor_research | public | 1 |
 | GuidePoint Security | vendor_research | public | 1 |
+| haxrob | independent_research | public | 1 |
+| IEEE Spectrum | news | public | 1 |
+| iiNet (TPG Telecom) | incident_report | public | 1 |
+| Kentik | vendor_research | public | 1 |
+| Lumen Black Lotus Labs | vendor_research | public | 1 |
+| Microsoft Incident Response | vendor_research | public | 1 |
+| Microsoft Threat Intelligence | vendor_research | public | 1 |
 | NCSC-UK with fourteen international partner agencies | government_advisory | public | 1 |
 | NCSC-UK, ACSC, CCCS, NCSC-NZ, CISA, NSA and FBI | government_advisory | public | 1 |
 | NCSC-UK, CISA, FBI and NSA | government_advisory | public | 1 |
 | NCSC-UK, CISA, FBI, NSA, CNMF, Australian Cyber Security Centre, Canadian Centre for Cyber Security and NCSC-NZ | government_advisory | public | 1 |
 | NCSC-UK, CISA, NSA and FBI | government_advisory | public | 1 |
 | NCSC-UK, NSA, CISA, CNMF, FBI, ACSC, Canadian Centre for Cyber Security and GCSB | government_advisory | public | 1 |
+| NETSCOUT ASERT | vendor_research | public | 1 |
+| Nile Post (relaying a Uganda Police CID statement) | news | public | 1 |
 | NSA, CISA, FBI, Australian Cyber Security Centre, Canadian Centre for Cyber Security and NCSC-NZ | government_advisory | public | 1 |
 | NSA, CISA, FBI, DC3 and fourteen international partner agencies | government_advisory | public | 1 |
 | NSA, FBI, CISA, HHS, Republic of Korea National Intelligence Service and Defense Security Agency | government_advisory | public | 1 |
 | NSA, FBI, CISA, Japan National Police Agency and Japan NISC | government_advisory | public | 1 |
+| Rapid7 Labs | vendor_research | public | 1 |
+| Ribbon Communications (SEC EDGAR) | incident_report | public | 1 |
+| SANS Internet Storm Center | independent_research | public | 1 |
+| Sekoia TDR | vendor_research | public | 1 |
 | StepSecurity | vendor_research | public | 1 |
+| Sygnia | incident_report | public | 1 |
+| T-Mobile US, Inc. (Form 8-K filed with the US Securities and Exchange Commission) | incident_report | public | 1 |
+| United States Secret Service | government_advisory | public | 1 |
 | Wang, Hou, Liu, Zhao, Cheng, Zou, Zhang and Wang | academic_research | public | 1 |

@@ -87,7 +87,8 @@ def test_a_resolved_name_with_no_record_does_not_blame_the_alias_table(question)
     the caller to add an alias that exists. The exit code and the UNRESOLVED prefix are
     unchanged. Hewlett Packard Enterprise, Red Hat and Trend Micro reached this path too until
     the resolution modes counted exposures; they are EXPOSURES_ONLY now, which
-    tests/test_resolution_modes.py holds. These two have no record of any kind."""
+    tests/test_resolution_modes.py holds. These two have no record of any kind, and fewer than
+    the two product lines in the alias table that 0.49.0's fallback needs (Honeywell has one)."""
     result = run(question)
     out = result.stdout
     assert result.returncode == 1, result.returncode
@@ -162,3 +163,14 @@ def test_the_vendor_class_fallback_needs_two_records_or_takes_the_top_three():
     assert derive("Siemens") == ["ot.plc"]
     # A vendor named only inside generic records' products derives nothing from them.
     assert derive("GitHub") == []
+
+
+def test_a_vendor_with_no_record_answers_at_its_lines_classes():
+    """0.49.0: a vendor nothing in the corpus is filed under, observation or exposure, answers at
+    the classes the alias table gives its product lines, labelled as derived from them, rather
+    than exiting UNRESOLVED. A vendor held as exposures keeps EXPOSURES_ONLY, and one with a
+    single line (Honeywell, above) still exits UNRESOLVED."""
+    result = run("UTStarcom")
+    line = [l for l in result.stdout.splitlines() if l.startswith("CLASSES_FROM_VENDOR:")]
+    assert result.returncode == 0, result.returncode
+    assert line and "derived from the product lines the alias table gives the vendor" in line[0], line

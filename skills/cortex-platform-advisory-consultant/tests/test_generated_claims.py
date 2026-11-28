@@ -14,7 +14,8 @@ X-Forwarded-For logic for an OS command injection.
 The test recomputes the overlap from the corpus the bundle ships, so it fails whenever an
 observation changes without the KEV generator being re-run, which is the point.
 
-Run with PYTHONDONTWRITEBYTECODE=1 (LAW A26).
+Run with PYTHONDONTWRITEBYTECODE=1, so the run leaves no `__pycache__` in this tree: git ignores
+it, but a copy of the directory made with cp, tar or rsync carries it.
 """
 import json
 import os
