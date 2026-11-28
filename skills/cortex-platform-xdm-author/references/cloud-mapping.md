@@ -99,6 +99,15 @@ GCP `protoPayload.methodName` = `service.resource.<Verb>` (last dotted segment):
 - Azure: `resultType` = `Success` -> SUCCESS, `Failure` -> FAILED, `Start` /
   `Accepted` -> no outcome (in-progress). Entra sign-in: `status.errorCode == 0`
   -> SUCCESS, else FAILED (the failure reason is `status.failureReason`).
+  A non-zero code fails THAT record, not necessarily the user's attempt.
+  Microsoft documents 50074 as `UserStrongAuthClientAuthNRequiredInterrupt`,
+  the MFA interrupt, and it was reported written on the way to a sign-in that
+  then succeeded in the same flow (2026-11-08); 53003 is
+  `BlockedByConditionalAccess`, a block Entra applies after the first factor
+  (REASONED). Keep the code in `xdm.event.outcome_reason`, unnormalised, so a
+  failed-logon count can tell an MFA prompt from a bad password -- a bare
+  FAILED with the code dropped counts every MFA prompt (REASONED). See
+  [walkthrough 14](worked-examples/14-azure-activity-signin.md).
 - GCP: `protoPayload.status.code` absent or `0` -> SUCCESS, non-zero -> FAILED
   (the message is `protoPayload.status.message`).
 
@@ -110,7 +119,14 @@ The identity is buried at different depths per provider -- extract with a deep
 - AWS: `userIdentity.arn` / `userIdentity.userName` /
   `userIdentity.sessionContext.sessionIssuer.userName` -> `xdm.source.user.*`;
   `sourceIPAddress` -> `xdm.source.ipv4` (guard the AWS-service hostname form,
-  e.g. `cloudtrail.amazonaws.com`, which is not an IP); `userAgent`.
+  e.g. `cloudtrail.amazonaws.com`, which is not an IP); `userAgent`. The
+  service DNS name that the guard keeps out has no party home: it goes to
+  `xdm.event.description` or NOT MAPPED, never to `xdm.source.host.fqdn` or
+  any `*.host.fqdn`, which Extended Threat Intelligence matches. It is
+  provider infrastructure, and on the logging service's own calls it is the
+  observer acting (the observer law in [hard-rules.md](hard-rules.md)).
+  Upstream AWSCloudTrail.xif sends it to `xdm.source.host.fqdn`; do not copy
+  that.
 - Azure: `identity.claims` / `caller` -> `xdm.source.user.*`; `callerIpAddress`
   -> `xdm.source.ipv4`. Entra sign-in: `userPrincipalName` -> `xdm.source.user.upn`.
 - GCP: `protoPayload.authenticationInfo.principalEmail` -> `xdm.source.user.upn`
@@ -126,9 +142,12 @@ Map `xdm.event.description` from the action plus the acted-on resource
   When the dataset delivers one event per row, extract directly
   (`$.eventName`); when it delivers the envelope, the platform normally splits
   `Records[]` on ingest -- confirm the per-row shape before writing the paths.
-- `resources` is an array -- reach an element with
-  `arrayindex(..., 0)` over a `json_extract_array` / `json_extract_scalar` path,
-  and remember `to_string()` before any downstream string function.
+- `resources` is an array -- reach a scalar inside element N with an
+  indexed path, `json_extract_scalar(_raw_log, "$.resources[0].ARN")`, which
+  returns the decoded string. `arrayindex(json_extract_array(...), N)`
+  returns the element's JSON TEXT, so a string element keeps its quotes
+  (OBSERVED, reported 2026-10-31); use that form only to hand a whole object
+  element to `json_extract_scalar`. See [xql-language.md](xql-language.md).
 - Deep paths are ordinary `json_extract_scalar(_raw_log, "$.a.b.c")`; there is no
   special syntax for depth.
 

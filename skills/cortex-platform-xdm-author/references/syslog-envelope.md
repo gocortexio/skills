@@ -32,13 +32,29 @@ like a sanctioned envelope capture and still be position-dependent -- so
 prove it mechanically before emitting:
 
 ```sh
-python3 scripts/verify_rule.py <rule.xql> <sample> --prepend-check
+python3 scripts/verify_rule.py <rule.xql> <sample> --prepend-check --dataset <dataset>
 ```
 
-That evaluates every record twice, as supplied and with a relay header
-prepended, and exits 1 naming any field whose value differs. A
-difference is a defect in the anchor; fix the anchor rather than
-special-casing the second form.
+That evaluates every record as supplied and behind an RFC 3164 (BSD)
+relay header, and exits 1 naming any field whose value differs, or when
+no record is modelled -- every one dropped by the filter or carrying the
+`GOCORTEX_UNMODELLED` sentinel -- direct or behind that header. That BSD
+comparison is MANDATORY, as in 2.18.0. A difference is a defect in the
+anchor; fix the anchor rather than special-casing the second form.
+
+It also evaluates every record behind an RFC 5424 relay header and
+reports that comparison under `prepend_check_advisory`, ADVISORY in
+2.18.1: it never changes the exit code. Stage 0 below is 2.18.0's design
+with the `Z?` fix, and it reads the host of a Z- or offset-stamped
+RFC 5424 relay (see the limits after the block), so every rule built on
+it differs there; on an RFC 5424 origin its priority is the relay's too,
+and every field a rule derives from that host or priority moves with
+them. An anchored Stage 0 redesign is deferred to 2.18.2, pending a
+tenant probe. Read an advisory difference in a field the rule does not
+derive from Stage 0 as you would a mandatory one. A field null in every form still
+passes; `--coverage` reports it. Name `--dataset` for a multi-block rule
+file: without it a block the sample is not for is noted rather than
+failed, and the run exits 1 when no block models any record.
 
 Every syslog source carries two independent layers. The envelope is the
 RFC 3164 or RFC 5424 transport wrapper (priority, timestamp, host, tag).
@@ -97,7 +113,9 @@ arrival form differs from the sample. Make it robust in two places:
 
 - Envelope (host / PRI / tag): use the relay-aware Stage 0 below. Its
   greedy `^.*` prefix absorbs any relay header(s) and captures the origin
-  host + origin PRI. A single, direct line matches identically.
+  host + origin PRI. A single, direct line matches identically, unless
+  its message carries a header of its own (see the limits after the
+  block).
 - Body (every payload field): anchor on the field's own token with a
   position-independent `regextract` -- `key=([^\s]+)`, `[field: (...)]`,
   the `%FAC-SEV-MNEMONIC` token, `for mobile (<mac>)` -- so it matches
@@ -108,6 +126,13 @@ arrival form differs from the sample. Make it robust in two places:
 The bundled linter enforces the body half: a `^`-anchored / positional
 body capture in a syslog rule is flagged ERR-030. The relay-aware
 envelope captures are exempt (they are the sanctioned transport layer).
+So are Recipe 17's key captures, in exactly the shapes the scaffold writes
+and those 2.20.0's scaffold wrote (WARN-065 reports the older ones):
+a quote-aware scan from the line start, then a key boundary or the
+delimiter, then a literal key token and its capture. The scan steps over
+whole quoted values and assumes no offset, so the key, not the `^`, is the
+anchor ([extraction-recipes.md](extraction-recipes.md)). Any other
+`^`-anchored body capture still fires.
 
 ## Stage 0 -- canonical envelope capture (RFC 3164 and RFC 5424)
 
@@ -121,7 +146,9 @@ through a greedy `^.*` prefix so that an intermediate relay which prepends
 its own `<PRI> ts host` header (see the HARD RULE section above) is
 skipped, and the innermost origin host/PRI are captured -- not the
 relay's. On a direct line the greedy prefix matches nothing extra, so the
-result is byte-identical.
+result is byte-identical -- unless the message carries a BSD header of its
+own, which the greedy prefix prefers because it is the LAST one (see the
+limits after the block).
 
 The RFC 5424 fields are anchored on the ISO TIMESTAMP that follows the
 version digit, not on `^` and not on a count of `\S+` from the start of
@@ -129,21 +156,100 @@ the line. A compliant 5424 relay records itself in structured data rather
 than prepending a header, but a BSD relay in a mixed estate will happily
 prepend one onto a 5424 line, and a `^`-anchored 5424 capture then reads
 the relay's fields instead of the origin's. The `<PRI>VERSION ISO-8601`
-sequence is unambiguous and occurs once, so anchoring there is correct
-for both arrival forms at no cost.
+sequence is unambiguous and, behind a BSD relay, occurs once, so
+anchoring there is correct for both of those arrival forms at no cost.
+Behind a relay that prepends an RFC 5424 header of its own it occurs
+twice and the first is the relay's; see the limits after the block.
 
 ```
 filter
     _raw_log != null
 | alter
     tmp_pri        = to_integer(to_number(coalesce(arrayindex(regextract(_raw_log, "^.*<(\d{1,3})>[A-Za-z]{3}\s+\d+\s+[\d:]+"), 0), arrayindex(regextract(_raw_log, "<(\d{1,3})>\d\s+\d{4}-\d{2}-\d{2}T"), 0)))),
-    tmp_host_5424  = arrayindex(regextract(_raw_log, "<\d{1,3}>\d\s+\d{4}-\d{2}-\d{2}T[\d:.+\-]+\s+(\S+)"), 0),
+    tmp_host_5424  = arrayindex(regextract(_raw_log, "<\d{1,3}>\d\s+\d{4}-\d{2}-\d{2}T[\d:.+\-]+Z?\s+(\S+)"), 0),
     tmp_host_3164  = arrayindex(regextract(_raw_log, "^.*<\d{1,3}>[A-Za-z]{3}\s+\d+\s+[\d:]+\s+(\S+)\s"), 0)
 | alter
     tmp_syslog_host_raw = coalesce(tmp_host_5424, tmp_host_3164)
 | alter
     tmp_syslog_host = if(tmp_syslog_host_raw != "-", tmp_syslog_host_raw)
 ```
+
+The `Z?` after the timestamp class is load-bearing. RFC 5424 lets a
+timestamp end in `Z`, meaning UTC (`2026-06-18T07:12:09Z`), and a class
+of digits, colons, dots and signs stops before it, so the `\s+` after it
+cannot match and the capture comes back null on every UTC-stamped record.
+The same holds for any field counted past the timestamp. This page taught
+the class without the `Z?` until 2.18.1 (reported by the pack-building
+session, 2026-11-11). WARN-061 flags a class after the date's `T` that
+admits no `Z`.
+
+What this Stage 0 does NOT do, measured offline with `verify_rule.py`
+and not run on a tenant. It is 2.18.0's design with the `Z?` added, and
+these limits are 2.18.0's:
+
+- The RFC 5424 host capture is not anchored. It takes the FIRST RFC 5424
+  header in the line and is tried before the RFC 3164 host. Behind a relay
+  that prepends an RFC 5424 header of its own it reads the RELAY's host,
+  on a 5424 origin and on a 3164 one alike, and on an origin with no
+  header Stage 0 reads: a PRI-only line, such as FortiOS's default format,
+  or a Z-stamped RFC 3339 header with no VERSION. 2.18.0 did so behind a
+  relay whose timestamp carries an offset; with the `Z?` it does so behind
+  a Z-stamped one too. On those origins 2.18.0 read null behind a
+  Z-stamped relay. Null is the truth only on an origin with no syslog
+  HOSTNAME at all, such as a PRI-only line, so there the relay's host is
+  a regression; a Z-stamped RFC 3339 header with no VERSION carries a
+  HOSTNAME, so there null was already wrong and the relay's host is wrong
+  too. On a hostless BSD origin 2.18.0 read the tag in the host slot. That is why
+  `--prepend-check` reports its RFC 5424 relay form as advisory and does
+  not fail on it (see the top of this page).
+- For the same reason, any line whose text carries an RFC 5424 header
+  and has none of its own before it reads that header's host: a BSD
+  line's message, a PRI-only key=value or CEF line, a JSON record. A
+  field can forge it. 2.18.0 did so for an offset-stamped header; with
+  the `Z?` it does so for a Z-stamped one too, where 2.18.0 read the BSD
+  origin's host or, on a line with no BSD header, null. Where that
+  header's HOSTNAME is the NILVALUE `-`, the host is null.
+- regextract folds case (OBSERVED, see xql-language.md), so the `Z?`
+  admits a lower-case `z` and the `T` a lower-case `t`. RFC 5424 requires
+  upper case and RFC 3339 allows lower; a header stamped with a
+  lower-case `z` moves exactly as a `Z`-stamped one does.
+- On a 5424 origin behind a 3164 relay, `tmp_pri` takes the RELAY's
+  priority, because the coalesce tries the 3164 priority first and the
+  only 3164 header in the line is the relay's. Behind a relay that
+  prepends an RFC 5424 header, a 5424 origin's `tmp_pri` is the relay's
+  too, because the 5424 priority capture is also a first match.
+- The greedy RFC 3164 captures take the LAST BSD header in the line, so
+  text in a DIRECT line's message can supply the line's values: on a BSD
+  line whose message carries a BSD header, that header's host and
+  priority; on an RFC 5424 line whose message carries one, its priority,
+  because the coalesce tries the 3164 priority first. On a line with no
+  header of its own, a PRI-only key=value or CEF line or a JSON record, a
+  header-shaped string in the text supplies the priority, and with none
+  there the priority is null.
+- An RFC 5424 record whose TIMESTAMP is the NILVALUE `-`, which RFC 5424
+  permits, reads no host and no priority: both captures need a date.
+- The RFC 3164 host is positional: the token after `Mmm dd hh:mm:ss` and
+  a space. A header that carries more or less than that reads a wrong
+  token or none, and the priority is kept. A year before the time reads
+  the time as the host (Huawei VRP), and a year after it reads the year
+  (Aruba). A numeric zone or a zone name after the time reads the zone.
+  A hostless header reads the next token: the time with its colon when a
+  year comes first, and otherwise the tag or the message's first token,
+  as on Cisco ASA, pfSense's `filterlog[pid]:` and any `tag[pid]:` with
+  no host. Fractional seconds (Juniper SRX) and a header that ends at the
+  host, an empty MSG, read no host.
+- These headers read no host AND no priority: an RFC 3339 timestamp
+  straight after the `<PRI>` with no VERSION, Z- or offset-stamped; a
+  VERSION of more than one digit; a space after the `<PRI>`; a Cisco IOS
+  message counter after the `<PRI>`; an ISO date with a space before the
+  time; and a `<PRI>` followed straight by key=value pairs or a CEF
+  header.
+- An origin that lacks the token a capture needs leaves the greedy prefix
+  to backtrack onto the relay's header; see "Greedy `^.*` is necessary but
+  NOT sufficient" and "When the priority is stripped" below.
+
+An anchored Stage 0 redesign is deferred to 2.18.2, pending a tenant
+probe.
 
 ### The observer has no address field, and the hostname slot often holds one
 
@@ -152,34 +258,49 @@ Two related facts that both bite on the first attempt.
 There is no `xdm.observer.ipv4`. The observer family carries `name`,
 `type`, `product`, `vendor`, `version`, `sub_type`, `action`,
 `content_version` and `unique_identifier` -- and no address at all, so
-ERR-020 rejects the natural first mapping. For a syslog source the
-observer IS the device and its address is a first-class fact about the
-record, so the gap is real. The workaround is `xdm.target.ipv4` plus
-`xdm.target.host.ipv4_addresses`, accepting that this conflates "the
-device that reported this" with "the device this happened to". Those
-coincide when a device self-reports an administrative login and diverge
-when it reports something about a peer, so state the choice in the
-MAPPED header NOTES rather than leaving a reader to infer it.
+ERR-020 rejects the natural first mapping. The device's identity still has
+a home: `xdm.observer.name` takes its name, or its address when the header
+carries only an address, and `xdm.observer.unique_identifier` takes a
+stable serial when the record carries one.
+
+Until 2.19.0 this page offered `xdm.target.ipv4` plus
+`xdm.target.host.ipv4_addresses` as the workaround for the missing address
+field, "accepting that this conflates" the device that reported a record
+with the device it happened to. That workaround is RETIRED. Both fields are
+read by Extended Threat Intelligence, so it made the reporting device the
+target of every record and handed XTI the device to match on all of them,
+on exactly the records where the two diverge. The observer law in
+[hard-rules.md](hard-rules.md) forbids it and ERR-037 refuses it, including
+behind an `if()` whose only condition is a null test of the device's
+address, which is a fallback and not a gate. The device is a party only
+where the law names a role for it: the target of a login, command or
+configuration change INTO it, which takes `xdm.target.resource.name` with
+`xdm.target.ipv4 = ""`; the source of a connection it initiates (G2); or its
+own interface, named by a payload token, as an endpoint of a flow or tunnel
+record (G3) -- each gated on that record class at the assignment. The
+envelope host itself is never the G3 value, which comes from the payload.
 
 Separately, the HOSTNAME slot frequently contains an ADDRESS rather than
 a name -- on some sources, on every record:
 
 ```
-<185>Jul 29 13:23:56 172.22.205.92 host-aeeeb42e: 47596 Base CHASSIS-CRITICAL-...
-                     ^^^^^^^^^^^^^ hostname slot  ^^^^^^^^^^^^ tag
+<185>Jun 10 13:23:56 192.0.2.47 host-f7444549: 47596 Base CHASSIS-CRITICAL-...
+                     ^^^^^^^^^^ ^^^^^^^^^^^^^
+                     hostname   tag
+                     slot
 ```
 
-Mapping that slot to `xdm.observer.name` is correct, and it leaves the
-address unreachable by any address-based correlation, because nothing
-downstream knows the name field happens to hold one. Map the name
-unconditionally and the address only when the value IS an address:
-
-```
-    tmp_dev_ip = arrayindex(regextract(tmp_dev_host, "^(\d{1,3}(?:\.\d{1,3}){3})$"), 0)
-```
-
-The `^...$` anchoring is load bearing: an unanchored test matches an
-address embedded in a longer hostname and would map a fragment.
+Map that slot to `xdm.observer.name`, and to nothing XTI reads. An address
+in a name field is out of reach of an address-based correlation, and that
+is the price of the law: no XTI-matched field may carry the device's
+address to make it reachable. Behind a relay the slot can be the RELAY's
+(see "When the priority is stripped" below), so a party field derived from
+it can name a fourth device. Where a record class genuinely needs the
+device's address as a party, take it from a payload token naming it, gate
+it on that class in the field's own assignment, and declare it in the
+header's OBSERVER AS PARTY section. `verify_rule.py --observer` counts the
+records where any XTI-matched value equals the observer's name or a header
+host.
 
 ### The RFC 5424 field layout
 
@@ -189,7 +310,7 @@ produces plausible-looking output. APP-NAME mistaken for MSGID yields
 daemon names, which is exactly why the error survives review.
 
 ```
-<190>1 2026-07-25T10:34:24.316+10:00 host-a mgd 16590 UI_LOGIN_EVENT [junos@2636 k="v"] MSG
+<190>1 2026-06-18T07:12:09.512+00:00 host-a mgd 45962 UI_LOGIN_EVENT [junos@2636 k="v"] MSG
  |    | |                            |      |   |     |              |                  |
  PRI  V TIMESTAMP                    HOST   APP PROCID MSGID         STRUCTURED-DATA    MSG
 ```
@@ -380,8 +501,9 @@ succeeded. Specificity in the anchor does not help when the thing being
 excluded has the same shape; only asserting what must NOT follow does.
 
 Verify rather than reason about it. `--prepend-check` evaluates each
-record as supplied and relay-prepended and fails on any field whose value
-differs, which is what catches this class.
+record as supplied and behind a BSD relay header and fails on any field
+whose value differs, which is what catches this class; its RFC 5424 relay
+header is reported as advisory (see the top of this page).
 
 ## When the priority is stripped
 
@@ -396,12 +518,16 @@ On a RELAYED line they do not: the relay supplies a `<PRI>` of its own,
 the origin no longer has one to be preferred, and the greedy prefix
 backtracks onto the relay's header, so `tmp_pri` and the host silently
 become the RELAY's. That is the same backtracking failure as above, and
-it is the one arrival form Stage 0 as written does not survive. For a source that arrives both with and without the PRI, use
-the prepend-tolerant host in extraction-recipes.md Recipe 5 -- a greedy
-`^.*` prefix with the `<PRI>` made optional
-(`^.*(?:<\d{1,3}>)?[A-Za-z]{3}\s+\d+\s+[\d:]+\s+(\S+)\s`) captures the
-host across no-PRI, PRI, and relayed lines alike. Otherwise read the host
-from a payload field rather than re-anchoring on a vendor word.
+it is the one arrival form Stage 0 as written does not survive. For a
+source PROVEN to arrive without a PRI, and only then, extraction-recipes.md
+Recipe 5's prepend-tolerant host applies; its optional `<PRI>` lets the
+greedy prefix take a timestamp-shaped run from the message body, which an
+attacker can type, so it is not for a source that arrives both with and
+without the PRI. For that source, read the device's name from a payload
+field rather than re-anchoring on a vendor word, and leave the envelope
+host where Stage 0 puts it. Whichever way the host is read, it goes to
+`xdm.observer.name` only and never feeds a party field (the observer law
+in [hard-rules.md](hard-rules.md)).
 
 ## What stays NOT MAPPED
 
@@ -418,9 +544,18 @@ NOT MAPPED
 - Priority decode is a coalesce fallback only; it never overrides payload severity.
 - Host capture is anchored on the priority token, never on a vendor literal.
   The linter flags a vendor-anchored header regex as WARN-040.
-- The capture is relay-aware (greedy `^.*` prefix): direct and
-  relay-prepended lines both yield the origin host / PRI, PROVIDED the
-  origin carries the token at all. Where it can be absent, greedy
+- The capture is relay-aware (greedy `^.*` prefix) for an RFC 3164
+  origin: direct and behind a BSD relay it yields the origin host and
+  PRI, PROVIDED the origin carries the token at all, its message
+  carries no BSD header of its own, and its header is the plain
+  `Mmm dd hh:mm:ss host` the capture reads by position. A header with a
+  year, a zone, fractional seconds or no host yields a wrong token or
+  no host, and some headers no priority either; the limits after the
+  Stage 0 block list each, measured. For an RFC 5424 origin behind a BSD
+  relay it yields the origin host but the RELAY's PRI, and behind an
+  RFC 5424 relay it yields the relay's host, and on an RFC 5424 origin
+  the relay's PRI too (see the limits after the Stage 0 block). Where the
+  token can be absent, greedy
   backtracks onto the relay's copy, and there is no regex fix -- the
   guard that would express it needs lookaround, which this engine does
   not support (ERR-033). See the section above. Body fields must

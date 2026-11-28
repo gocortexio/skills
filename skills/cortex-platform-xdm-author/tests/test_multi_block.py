@@ -229,5 +229,111 @@ class TestBlockStartAnchorsOnTheHeaderLine(unittest.TestCase):
         self.assertEqual(self._names(src), ["a_raw", "b_raw"])
 
 
+class TestEachBlockReadsTheHeaderAboveIt(unittest.TestCase):
+    """Final review F3. The header template puts a block's header comments
+    immediately above its [MODEL:] line, and the splitter leaves that run
+    at the end of the PREVIOUS block. Every header reader -- WARN-042's
+    NOT MAPPED rows, WARN-063's ingress answer, the observer law's OBSERVER
+    AS PARTY rows -- reads it as the block it heads, and verify_rule.py's
+    --observer the same. The comment run before the FIRST [MODEL:] is the
+    file's header, which every block reads (declared)."""
+
+    _PROXY = ('[MODEL: dataset=vendor_proxy_raw]\nfilter\n    _raw_log != null\n'
+              '| alter\n    xdm.network.http.domain = json_extract_scalar(_raw_log, "$.cs_host")\n;\n')
+    _WAF = ('[MODEL: dataset=vendor_waf_raw]\nfilter\n    _raw_log != null\n'
+            '| alter\n    xdm.network.http.domain = json_extract_scalar(_raw_log, "$.host")\n;\n')
+    _ROW = ("// NOT MAPPED\n"
+            "//   xdm.target.host.fqdn  -- ingress: the Host header names this site\n")
+
+    def _web(self, src: str) -> list:
+        return [v.get("dataset") for v in _lint.lint(src) if v["rule_id"] == "WARN-063"]
+
+    def test_a_header_above_a_block_answers_for_that_block(self):
+        src = self._PROXY + "\n" + self._ROW + "\n" + self._WAF
+        self.assertEqual(self._web(src), ["vendor_proxy_raw"])
+
+    def test_a_header_inside_a_block_answers_for_that_block(self):
+        inside = self._PROXY.replace("filter", self._ROW + "filter", 1)
+        self.assertEqual(self._web(inside + "\n" + self._WAF), ["vendor_waf_raw"])
+
+    def test_the_file_header_answers_for_every_block(self):
+        src = self._ROW + "\n" + self._PROXY + "\n" + self._WAF
+        self.assertEqual(self._web(src), [])
+
+    def test_no_header_both_ask(self):
+        self.assertEqual(self._web(self._PROXY + "\n" + self._WAF),
+                         ["vendor_proxy_raw", "vendor_waf_raw"])
+
+    def test_warn042_reads_the_same_layout(self):
+        auth = ('[MODEL: dataset={ds}]\nfilter\n    _raw_log != null\n'
+                '| alter\n    xdm.event.tags = arraycreate(XDM_CONST.EVENT_TAG_AUTHENTICATION)\n;\n')
+        row = "// NOT MAPPED\n//   xdm.source.ipv4  -- no client: the record is the device's own\n"
+        src = auth.format(ds="a_raw") + "\n" + row + "\n" + auth.format(ds="b_raw")
+        asked = [v.get("dataset") for v in _lint.lint(src)
+                 if v["rule_id"] == "WARN-042" and "xdm.source.ipv4 is mandatory" in v["message"]]
+        self.assertEqual(asked, ["a_raw"])
+
+    def test_verify_reads_the_same_layout(self):
+        row = ("// OBSERVER AS PARTY\n"
+               "//   xdm.source.ipv4  -- gate tmp_is_aaa; class aaa; role G2\n")
+        src = self._PROXY + "\n" + row + "\n" + self._WAF
+        blocks = _verify.split_model_blocks(src)
+        heads = _verify.block_headers(src, blocks)
+        self.assertEqual(_verify.declared_observer_classes(heads[0]), {})
+        self.assertEqual(_verify.declared_observer_classes(heads[1]),
+                         {"xdm.source.ipv4": {"aaa"}})
+
+
+class TestARuleIsJoinedWhereverItSits(unittest.TestCase):
+    """Final review F12. XQL lets any block of a file call any [RULE:] in it,
+    so a rule defined after an earlier [MODEL:] block is joined to every
+    block that calls it: WARN-063 judges it where it is called, and a
+    record-class temp it defines gates the caller's ERR-037 value."""
+
+    _RULE = ('[RULE: webfields]\nalter\n'
+             '    tmp_host = json_extract_scalar(_raw_log, "$.host")\n'
+             '| alter\n    xdm.network.http.domain = tmp_host;\n')
+    _CALLER = '[MODEL: dataset={ds}]\nfilter\n    _raw_log != null\n| call webfields\n;\n'
+
+    def _web(self, src: str) -> list:
+        return [v.get("dataset") for v in _lint.lint(src) if v["rule_id"] == "WARN-063"]
+
+    def test_a_rule_after_every_block_is_judged_in_each_caller(self):
+        src = (self._CALLER.format(ds="a_raw") + "\n" + self._CALLER.format(ds="b_raw")
+               + "\n" + self._RULE)
+        self.assertEqual(self._web(src), ["a_raw", "b_raw"])
+
+    def test_a_rule_between_blocks_is_judged_in_each_caller(self):
+        src = (self._CALLER.format(ds="a_raw") + "\n" + self._RULE + "\n"
+               + self._CALLER.format(ds="b_raw"))
+        self.assertEqual(self._web(src), ["a_raw", "b_raw"])
+
+    def test_a_mirror_in_a_later_rule_answers_an_earlier_caller(self):
+        rule = self._RULE.replace("xdm.network.http.domain = tmp_host;",
+                                  "xdm.network.http.domain = tmp_host,\n"
+                                  "    xdm.target.host.fqdn = tmp_host;")
+        src = (self._CALLER.format(ds="a_raw") + "\n" + self._CALLER.format(ds="b_raw")
+               + "\n" + rule)
+        self.assertEqual(self._web(src), [])
+
+    def test_a_rule_no_block_calls_is_judged_alone(self):
+        alone = '[MODEL: dataset={ds}]\nfilter\n    _raw_log != null\n| alter\n    xdm.event.type = "x"\n;\n'
+        src = alone.format(ds="a_raw") + "\n" + alone.format(ds="b_raw") + "\n" + self._RULE
+        self.assertEqual(self._web(src), ["b_raw"])
+
+    def test_a_class_temp_in_a_later_rule_gates_the_caller(self):
+        hdr = ('arrayindex(regextract(_raw_log, '
+               '"^<\\\\d+>\\\\w{3}\\\\s+\\\\d+\\\\s+[\\\\d:]+\\\\s+(\\\\S+)\\\\s"), 0)')
+        src = ('[MODEL: dataset=a_raw]\nfilter _raw_log != null\n| call classify\n| alter\n'
+               '    tmp_dev = ' + hdr + '\n| alter\n    xdm.observer.name = tmp_dev,\n'
+               '    xdm.source.ipv4 = if(tmp_is_aaa != null, tmp_dev)\n;\n\n'
+               '[MODEL: dataset=b_raw]\nfilter _raw_log != null\n| alter\n    xdm.event.type = "x"\n;\n\n'
+               '[RULE: classify]\nalter tmp_is_aaa = if(_raw_log ~= "AAA client", "yes");\n')
+        self.assertEqual([v["rule_id"] for v in _lint.lint(src)
+                          if v["rule_id"] in ("ERR-037", "WARN-062")], [])
+        ungated = src.replace("if(tmp_is_aaa != null, tmp_dev)", "tmp_dev")
+        self.assertIn("ERR-037", [v["rule_id"] for v in _lint.lint(ungated)])
+
+
 if __name__ == "__main__":
     unittest.main()

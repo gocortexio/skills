@@ -11,6 +11,13 @@ emitted constant is validated against the bundle's documented MITRE
 lists (references/xdm-const.md); an ID or name that does not resolve is
 reported and OMITTED, never invented.
 
+A sub-technique with no constant of its own is reported on the unmapped
+line with its parent's constant where the parent has one, and emitted as
+the parent only on request (--parent-fallback). A technique with no
+parent (T1621) and an ICS technique (T0###) are reported and never
+emitted: references/mitre-mapping.md "No constant" says what to do by
+hand.
+
 --ids   input is ATT&CK IDs (T#### / TA####), resolved via a curated
         table of common techniques and the full 14-tactic set.
 --names input is technique / tactic names (or vendor labels), resolved
@@ -19,6 +26,10 @@ reported and OMITTED, never invented.
 --array (default for the *_techniques / *_tactics fields) emits an
         arraymap if-chain over a temp; otherwise a single arraycreate(if())
         wrap for one value.
+--parent-fallback
+        with --ids --kind technique: emit a sub-technique that has no
+        constant as its parent's constant, and wrap the chain in
+        arraydistinct when two ids land on one constant.
 
 Exit codes:
     0   snippet emitted
@@ -97,9 +108,33 @@ if _CROSSWALK.get("tactics"):
 _TACTIC_KEYWORDS = _CROSSWALK.get("tactic_keywords", {})
 
 
-def resolve_ids(kind: str, ids: List[str]) -> Tuple[List[Tuple[str, str]], List[str]]:
+def _technique_const(tid: str) -> Optional[str]:
+    """The documented constant for a technique id, or None."""
+    suffix = _TECHNIQUE_IDS.get(tid.strip().upper())
+    const = f"XDM_CONST.{suffix}" if suffix else None
+    return const if const and const in all_consts() else None
+
+
+def parent_of(tid: str) -> Optional[Tuple[str, str]]:
+    """``(parent_id, parent_const)`` for a sub-technique (T####.###) whose
+    parent has a constant, else None. A sub-technique is an instance of
+    its parent, so the parent's constant is true of every record carrying
+    it; it is coarser, never wrong."""
+    i = tid.strip().upper()
+    if "." not in i:
+        return None
+    parent = i.split(".", 1)[0]
+    const = _technique_const(parent)
+    return (parent, const) if const else None
+
+
+def resolve_ids(
+    kind: str, ids: List[str], parent_fallback: bool = False
+) -> Tuple[List[Tuple[str, str]], List[str]]:
     """Return ([(id, full_const)], unmapped_ids). Drops any mapping whose
-    constant is not in the documented list."""
+    constant is not in the documented list. With ``parent_fallback`` a
+    technique sub-technique that has no constant resolves to its parent's
+    constant (see parent_of) instead of being reported unmapped."""
     table = _TACTIC_IDS if kind == "tactic" else _TECHNIQUE_IDS
     known = all_consts()
     pairs: List[Tuple[str, str]] = []
@@ -114,9 +149,31 @@ def resolve_ids(kind: str, ids: List[str]) -> Tuple[List[Tuple[str, str]], List[
         const = f"XDM_CONST.{suffix}" if suffix else None
         if const and const in known:
             pairs.append((raw.strip(), const))
+        elif kind == "technique" and parent_fallback and parent_of(i):
+            pairs.append((raw.strip(), parent_of(i)[1]))
         else:
             unmapped.append(raw.strip())
     return pairs, unmapped
+
+
+def describe_unmapped(kind: str, unmapped: List[str]) -> List[str]:
+    """One note per unmapped id, saying what a hand mapping can use."""
+    notes: List[str] = []
+    for raw in unmapped:
+        i = raw.strip().upper()
+        par = parent_of(i) if kind == "technique" else None
+        if par:
+            notes.append(
+                f"{raw} (parent {par[0]} is {par[1]}; --parent-fallback "
+                "emits it)"
+            )
+        elif kind == "technique" and i.startswith("T0"):
+            notes.append(f"{raw} (ICS matrix; no Enterprise constant)")
+        elif kind == "technique" and "." not in i and i.startswith("T"):
+            notes.append(f"{raw} (no constant, and no parent to fall back to)")
+        else:
+            notes.append(raw)
+    return notes
 
 
 def resolve_names(kind: str, names: List[str]) -> Tuple[List[Tuple[str, str]], List[str]]:
@@ -144,15 +201,26 @@ def render(
     temp: str,
     as_array: bool,
     unmapped: List[str],
+    kind: str = "technique",
 ) -> str:
     if not pairs:
         raise ValueError("no MITRE values resolved to a constant")
 
+    fallen = [
+        (key, parent_of(key)[0], const) for key, const in pairs
+        if kind == "technique" and parent_of(key)
+        and _technique_const(key) is None
+    ]
     if as_array:
-        lines = [f"{field} = arraymap({temp}, if("]
+        # Two ids on one constant -- a parent beside its sub-technique, or
+        # two sub-techniques of one parent -- would put the constant in the
+        # array twice, so the chain is wrapped in arraydistinct.
+        dup = len({c for _, c in pairs}) < len(pairs)
+        lines = [f"{field} = " + ("arraydistinct(" if dup else "")
+                 + f"arraymap({temp}, if("]
         for key, const in pairs:
             lines.append(f'    "@element" = "{key}", {const},')
-        lines.append("    null))")
+        lines.append("    null))" + (")" if dup else ""))
     else:
         # Single value: wrap the if() in arraycreate so the array-typed
         # field still receives an array.
@@ -161,8 +229,12 @@ def render(
             lines.append(f'    {temp} = "{key}", {const},')
         lines.append("    null))")
     snippet = "\n".join(lines)
+    for key, parent, const in fallen:
+        snippet += (f"\n// parent fallback: {key} -> {parent} ({const}); "
+                    "record it in the MAPPED header")
     if unmapped:
-        snippet += "\n// unmapped (no MITRE constant; map by hand): " + ", ".join(unmapped)
+        snippet += ("\n// unmapped (no MITRE constant; map by hand): "
+                    + ", ".join(describe_unmapped(kind, unmapped)))
     return snippet
 
 
@@ -214,6 +286,14 @@ def main(argv: List[str]) -> int:
         help="emit a high-confidence keyword -> tactic MULTI-MATCH array "
         "chain over --temp (an alert category / name / description column)",
     )
+    ap.add_argument(
+        "--parent-fallback",
+        dest="parent_fallback",
+        action="store_true",
+        help="with --kind technique --ids: emit a sub-technique that has no "
+        "constant as its parent's constant (off by default; the unmapped "
+        "line names the parent either way)",
+    )
     ap.add_argument("--field", default=None, help="override the target XDM field")
     ap.add_argument("--temp", default="_mitre_ids", help="source temp (default _mitre_ids)")
     ap.add_argument(
@@ -255,13 +335,14 @@ def main(argv: List[str]) -> int:
     field = args.field or _DEFAULT_FIELD[args.kind]
     if args.ids:
         items = [x for x in args.ids.split(",") if x.strip()]
-        pairs, unmapped = resolve_ids(args.kind, items)
+        pairs, unmapped = resolve_ids(args.kind, items, args.parent_fallback)
     else:
         items = [x for x in args.names.split(",") if x.strip()]
         pairs, unmapped = resolve_names(args.kind, items)
 
     try:
-        snippet = render(field, pairs, args.temp, args.array, unmapped)
+        snippet = render(field, pairs, args.temp, args.array, unmapped,
+                         args.kind)
     except ValueError as exc:
         sys.stderr.write(f"error: {exc}\n")
         return 1

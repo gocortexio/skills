@@ -42,6 +42,14 @@ from typing import List, Optional
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from _xdm_schema import load_xdm_paths  # noqa: E402
+from _xti import (  # noqa: E402
+    AMBIGUOUS_OBSERVER_COLUMNS,
+    RESIDENT_AGENT_COLUMNS,
+    is_observer_column,
+    normalise_column,
+    observer_home,
+    observer_home_is_name_field,
+)
 import lint_rule  # noqa: E402
 
 
@@ -52,6 +60,307 @@ _JSON_FORMATS = {"json", "jsonl"}
 _COLUMN_FORMATS = {"kv", "csv", "tsv", "cef", "leef"}
 _POSITIONAL_FORMATS = {"syslog-3164", "syslog-5424", "unknown"}
 _SYSLOG_FORMATS = {"syslog-3164", "syslog-5424"}
+# Key/value and positional shapes read straight from _raw_log with one
+# quote-aware regextract per field (references/extraction-recipes.md,
+# Recipe 17). Whether the tenant pre-parses these into columns is not
+# established, and the regextract is correct either way.
+_RAW_KV_FORMATS = {"kv-comma", "kv-semicolon", "kv-colon", "kv-dash"}
+_RAW_POSITIONAL_FORMATS = {"ssv", "hsv", "psv"}
+_DELIMITED_DATA_FORMATS = {"csv", "tsv", "ssv", "hsv", "psv"}
+# The cell delimiter of each positional shape read by _position_regex.
+_POSITION_DELIM = {"ssv": ";", "hsv": "#"}
+
+# The XQL string-literal spelling of a double quote, used inside the
+# generated regular expressions, and the pieces Recipe 17 is built from
+# (references/extraction-recipes.md). Each piece reads a line the way
+# scripts/profile_log.py reads it, so the rule and the worksheet agree, and
+# each is unambiguous -- one way to match any text -- so that a long line
+# without the key cannot make a backtracking engine (the offline verifier)
+# explode; RE2 on the tenant is linear regardless.
+_Q = '\\"'
+# A quoted run as the profiler reads one: a doubled quote ("" as RFC 4180
+# writes it) stays inside it.
+_QS = f"{_Q}(?:[^{_Q}]|{_Q}{_Q})*{_Q}"
+# The space tokeniser's own quoted value: up to the next quote.
+_QS_WS = f"{_Q}[^{_Q}]*{_Q}"
+
+
+def _scan(openers: str, stop: str = "") -> str:
+    """The quote-aware scan from the line start.
+
+    ``openers`` are the characters after which a quote opens a quoted
+    value: `=` on a space-delimited line, as the space tokeniser reads
+    `key="..."`; `=` and `:` in a comma, semicolon or key: value list, as
+    the profiler's mask reads them. Such a run is crossed only whole, so a
+    key spelled inside a quoted value is never matched. Every other quote
+    (an inch mark, a quote inside a word, a stray quote opening the line)
+    is ordinary text, taken with the character before it: the opener
+    alternative takes the quotes after a value's first character too, so
+    `msg=5" pipe;user=bob` still reaches `user` (2.20.0 stranded such a
+    quote, and every later key read nothing). An opener straight before
+    another is taken with it, and a quoted run after the pair is crossed
+    whole, so `filter=="x;user=evil"` never walks into the quoted text.
+    ``stop`` keeps the scan
+    from crossing a delimiter (a list's first segment)."""
+    o, x = openers, stop
+    run = _QS if ":" in openers else _QS_WS
+    return (f"(?:[{o}]\\s*{run}(?:\\s+{run})*"            # a quoted value, whole
+            f"|[{o}]\\s*[^{_Q}\\s{o}{x}](?:\\s*{_Q}+)?"     # an opener and no quote
+            f"|[{o}]\\s*[{o}](?:\\s*{run}(?:\\s+{run})*)?"   # an opener before another
+            f"|[^{_Q}{o}{x}]"                               # any other character
+            f"|[^{o}\\s{_Q}{x}]\\s*{_Q}+|^{_Q}+)*?")       # a quote that opens nothing
+
+
+_SCAN = _scan("=:")
+_SCAN_WS = _scan("=")
+# The first `=` key of a line: nothing before it holds `=` or a quote,
+# except a quote opening the line (a line quoted whole) and whole RFC 5424
+# structured-data elements; the character straight before it is no key
+# character. So a key spelled inside the first value
+# (`url=/login?user=evil`) is never the first key.
+# An RFC 5424 structured-data element: its values are always quoted, so a
+# plain character can never cross one and a bracket without a quoted value
+# is plain text -- one way to read any prelude, so it cannot backtrack.
+_SD_ELEMENT = f"\\[[^\\]=]*(?:={_Q}[^{_Q}]*{_Q}[^\\]=]*)+\\]"
+# The character straight before the key is no key character and not `=`:
+# 2.20.0 let it be `=`, so a key spelled only inside the first value
+# (`user=uid=bob,ou=people;src=192.0.2.1`) read from inside it.
+_EQ_FIRST = f"(?:{_Q}?(?:[^={_Q}]|{_SD_ELEMENT})*?[^\\w.=-])?"
+_REGEX_META = re.compile(r"([.+*?^$()\[\]{}|\\])")
+_DELIM_CLASS = {",": ",", ";": ";"}
+_BALANCED = {")": r"\([^)]*\)", "]": r"\[[^\]]*\]", "}": r"\{[^}]*\}"}
+
+
+def _first_segment(delim: str) -> str:
+    # A key: value list's first key, inside the first segment; a quote may
+    # stand straight before it (a quoted line).
+    return _scan("=:", delim) + "(?:^|[^\\w.-])"
+
+
+def _key_pattern(key: str, delim: str, pair: str, pin_case: bool = False) -> str:
+    """From the line start to the key, escaped.
+
+    The path after a delimiter (or a space) is tried before the line's
+    first key, so a key that appears twice reads its first occurrence
+    AFTER a delimiter, which is the second where the line's first key
+    repeats. Trying the first key first was built and reverted before it
+    merged: that path crosses any prelude, so it read a pair inside RFC
+    5424 structured data, a key inside a quoted first value and a
+    multi-word key's last word in place of the list's own key.
+
+    Space-delimited: a later key after a space, after an empty value
+    (`note= user=`), or straight after a quoted value (`"x",b=`), as the
+    space tokeniser reads it; or the line's first key after any prelude
+    punctuation; so `msg=a:user=evil` sets no user. Comma or semicolon:
+    the scan then the delimiter, an empty value's separator included
+    (`note=;user=`), or the line's first key; so a key spelled inside an
+    earlier UNQUOTED value (`url=/login?user=evil;user=alice`) is not
+    matched either. A key of several words (`Device IP Address`) follows
+    only the delimiter or the line start, never a space.
+
+    ``pin_case`` wraps the key in a scoped `(?-i:...)`, for a key the sample
+    also carries in another case: regextract folds case, and on a tenant
+    (2026-11-27) the scoped flag restored it while the pattern around it
+    still folded. The global `(?-i)` also worked there, but Python's re
+    refuses it, so the offline verifier could not read it."""
+    escaped = _REGEX_META.sub(r"\\\1", key)
+    if pin_case:
+        escaped = f"(?-i:{escaped})"
+    if delim not in _DELIM_CLASS:
+        return f"^(?:{_SCAN_WS}(?:\\s|=\\s+|={_QS_WS}[,;]?)|{_EQ_FIRST}){escaped}"
+    d = _DELIM_CLASS[delim]
+    if " " in key:
+        first = r"\s*"
+    else:
+        first = _EQ_FIRST if pair == "=" else _first_segment(d)
+    return f"^(?:{_SCAN}(?:[=:]\\s*)?{d}\\s*|{first}){escaped}"
+
+
+def _value_pattern(delim: str, pair: str, closers: str) -> str:
+    """One capturing group over a value, then where it ends.
+
+    Space-delimited: a quoted run, or every character up to the next
+    space -- the profiler's own tokeniser. Comma or semicolon: an optional
+    quoted run at the start (it may hold the delimiter, doubled quotes
+    included), then anything, lazily, up to the delimiter (one or more,
+    so an empty segment is skipped) followed by the next key, or the end of
+    the line. Only when the sample's pair lists are bracketed
+    (``closers``) does such a closer end the value too, with a balanced
+    group of the same bracket crossed whole, so `display (x)` keeps its
+    parentheses and an unbalanced `:)` elsewhere is just text. A
+    `key: value` value starts with a space or a quote, or is empty, so an
+    unquoted value holding `;src:192.0.2.1` sets no source."""
+    if delim not in _DELIM_CLASS:
+        return f"({_QS_WS}|[^\\s]*)"
+    d = _DELIM_CLASS[delim]
+    next_key = (
+        r"[A-Za-z_][\w.-]*(?: [A-Za-z_][\w.-]*)*=" if pair == "="
+        else f"[A-Za-z_][\\w.-]*:(?:\\s|{_Q}|{d}|$)"
+    )
+    closers = "".join(c for c in closers if c in _BALANCED)
+    if closers:
+        esc = "".join("\\" + c for c in closers)
+        groups = "|".join(_BALANCED[c] for c in closers)
+        body = f"(?:{groups}|[^{_Q}{esc}]|{_Q})*?"
+        end = f"(?:(?:{d}\\s*)+{next_key}|\\s*[{esc}]|{d}?\\s*$)"
+    else:
+        body = ".*?"
+        end = f"(?:(?:{d}\\s*)+{next_key}|{d}?\\s*$)"
+    if pair == "=":
+        return f"((?:{_QS})?{body}){end}"
+    return f"((?:\\s+(?:{_QS})?|{_QS}){body}|){end}"
+
+
+def _unquote(regex: str) -> str:
+    return f'trim(replace(arrayindex(regextract(_raw_log, "{regex}"), 0), "{_Q}", ""))'
+
+
+def _pinned(key: str, pin_case: bool) -> str:
+    escaped = _REGEX_META.sub(r"\\\1", key)
+    return f"(?-i:{escaped})" if pin_case else escaped
+
+
+# Recipe 18 (references/extraction-recipes.md): the vendor shapes the
+# profiler reads beside the generic one. The key, JSON-body and pipe-table
+# patterns below never open with `^`: each is anchored on its key, or on
+# the table's first `|`, so a relay header passes through it (ERR-030). The
+# `#`-separated file's capture is Recipe 17's positional cell
+# (_position_regex), anchored on `^` as a bare file row's is; it is only
+# written for the bare `hsv` format, never for a syslog source.
+#
+# A field-identifier key (`SrcIPAddr(1003)=`, `-IfName=`): the key follows
+# the line start, a space, `:`, `;` or a dash, never another key character,
+# so `IPAddr` never matches inside `srcIPAddr(1017)=`. Any identifier of
+# four digits starting with 1 (the vendor numbers them from 1001) is read,
+# so one name written under two identifiers reads either. The value is a braced group whole, or
+# everything lazily up to a `;`, a dash glued to the next key, or the end
+# of the line.
+_FID_ID = "(?:\\(1\\d{3}\\))?"
+_FID_NEXT = f"-[A-Za-z][A-Za-z0-9_]+{_FID_ID}\\s*="
+
+
+def _field_id_regex(key: str, pin_case: bool = False) -> str:
+    return (f"(?:^|[;:\\s-]){_pinned(key, pin_case)}{_FID_ID}\\s*=\\s*"
+            f"(\\{{[^}}]*\\}}|[^;]*?)\\s*(?:;|{_FID_NEXT}|$)")
+
+
+# A tight `KEY:value;` list: the key follows the line start, a `;`, or the
+# prelude's `]` or `)` with or without its colon (`(s)[0]:DEVICEMAC:`,
+# `[USER_INFO]DEVICEMAC:`), never a bare colon, so `MAC` is not read inside
+# a value holding `ldap:mac:`; the profiler takes the first key after the
+# same marks. The value runs lazily to a `;` followed by the next key (two
+# characters at least, as the profiler reads one) and its colon, or to the
+# end of the line, so a value holding colons (an IPv6 address, a MAC, a URL)
+# keeps them.
+_TIGHT_NEXT = "[A-Za-z][A-Za-z0-9_]+(?: [A-Za-z][A-Za-z0-9_]+)?:"
+
+
+def _tight_regex(key: str, pin_case: bool = False) -> str:
+    return f"(?:^|;|[\\])]:?){_pinned(key, pin_case)}:(.*?)(?:;{_TIGHT_NEXT}|;?\\s*$)"
+
+
+def _json_body_regex(key: str) -> str:
+    """The JSON object after `key=` (spaces allowed around the `=`), up
+    to the line's last `}`."""
+    return f"(?:^|[^\\w.-]){_pinned(key, False)}\\s*=\\s*(\\{{.*\\}})"
+
+
+def _json_body_of(path: str, shape: Optional[dict]) -> Optional[str]:
+    """The JSON-body key (kv_shape json_body, or one of json_bodies when
+    lines carry the object under different keys) that ``path`` sits under,
+    the longest when two match; or None."""
+    shape = shape or {}
+    bodies = list(shape.get("json_bodies") or [])
+    if shape.get("json_body") and shape["json_body"] not in bodies:
+        bodies.append(shape["json_body"])
+    under = [b for b in bodies if path.startswith(b + ".")]
+    return max(under, key=len) if under else None
+
+
+_JSON_PATH_SEGMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _pipe_position_regex(index: int) -> str:
+    """Column ``index`` of a pipe table, counted from the line's first `|`.
+    Not anchored on `^`: the leftmost match starts at the first `|`, which
+    no syslog or relay header holds, and a row too short for the column
+    matches nowhere and gives null."""
+    skip = f"(?:[^|]*\\|){{{index}}}" if index else ""
+    return f"\\|{skip}([^|]*)"
+
+
+def _pipe_cell(index: int) -> str:
+    return f'trim(arrayindex(regextract(_raw_log, "{_pipe_position_regex(index)}"), 0))'
+
+
+# A report type the gate can spell inside a regex without escaping
+# (`CALL_END`, `MEDIA_START`). regextract and ~= fold case, so two types
+# that differ only by case cannot be told apart either.
+_REPORT_TYPE_RE = re.compile(r"^[A-Za-z0-9_]+$")
+
+
+def _pipe_set_plan(path: str, sets: List[dict]):
+    """How a pipe table that carries more than one title row (a stream of
+    signalling and media records, pipe_table.title_sets) reads ``path``:
+
+    - ("absent", "") when no title row names it (``_message``);
+    - ("same", "") when every title row names it at one position, read as a
+      single table's column is;
+    - ("gated", expr) for an if() that takes the column's position from the
+      row's report type, its first cell, matched whole against the types
+      the sample's data rows carried under each title row; a row of any
+      other type, and a title row, gives null;
+    - ("todo", reason) when the rows cannot be told apart that way."""
+    holding = [s for s in sets if path in s["titles"]]
+    if not holding:
+        return "absent", ""
+    if any(s["titles"].count(path) > 1 for s in holding):
+        return "todo", ("a title row names this column more than once; map "
+                        "each by position by hand")
+    positions = {s["titles"].index(path) for s in holding}
+    if len(holding) == len(sets) and len(positions) == 1:
+        return "same", ""
+    kinds = [k for s in sets for k in s["report_types"]]
+    if (any(not s["report_types"] for s in holding)
+            or len({k.lower() for k in kinds}) != len(kinds)
+            or not all(_REPORT_TYPE_RE.match(k) for k in kinds)):
+        return "todo", ("the table's title rows put this column at different "
+                        "positions and the sample cannot tell their rows apart "
+                        "by the first cell; map it per title row by hand")
+    branches = []
+    for s in holding:
+        kinds_rx = "|".join(s["report_types"])
+        branches.append(f'{_pipe_cell(0)} ~= "^(?:{kinds_rx})$", '
+                        f"{_pipe_cell(s['titles'].index(path))}")
+    return "gated", f"if({', '.join(branches)}, null)"
+
+
+def _kv_regex(key: str, shape: dict, pin_case: bool = False) -> str:
+    """The pattern for one key: Recipe 18's for a vendor shape the
+    worksheet's kv_shape names (style), else Recipe 17's -- the scan and
+    the key, the pair separator, the value."""
+    if shape.get("style") == "field-id":
+        return _field_id_regex(key, pin_case)
+    if shape.get("style") == "tight":
+        return _tight_regex(key, pin_case)
+    delim = shape.get("delimiter", " ")
+    pair = shape.get("pair", "=")
+    sep = "=" if pair == "=" else "\\s*:"
+    closers = shape.get("closers") or shape.get("closer") or ""
+    return _key_pattern(key, delim, pair, pin_case) + sep + _value_pattern(delim, pair, closers)
+
+
+
+def _position_regex(index: int, delim: str) -> str:
+    """The Recipe 17 pattern for column ``index`` of a positional line, as
+    a csv reader takes a cell: a quoted run after any spaces (a doubled
+    quote inside it) and then anything but the delimiter, or a cell that
+    does not open with a quote. The two never overlap, so a long line
+    cannot make the match backtrack."""
+    cell = (f"(?:\\s*{_QS}[^{delim}]*|\\s*(?:[^\\s{_Q}{delim}][^{delim}]*)?)")
+    skip = f"(?:{cell}{delim}){{{index}}}" if index else ""
+    return "^" + skip + f"({cell})"
+
 
 _DEFAULT_MIN_FREQUENCY = 3
 
@@ -187,7 +496,9 @@ _AUTH_MUST_EXTRACT = [
      'be bare use if(tmp_u contains "@", tmp_u, tmp_u != null, '
      'concat(tmp_u, "@localhost"))'),
     ("xdm.source.ipv4",
-     "real client source IP from the raw log (never static, empty, or a list)"),
+     "real client source IP from the raw log (never static, empty, a list, "
+     "or the reporting device); a record with no client may leave it "
+     "unmapped with a NOT MAPPED row saying so"),
     ("xdm.event.original_event_type",
      "raw vendor event name exactly as logged; for the catch-all default "
      'it to the sentinel: coalesce(tmp_vendor_event_type, "GOCORTEX_UNMODELLED")'),
@@ -198,7 +509,10 @@ _AUTH_MUST_EXTRACT = [
      "(an explicit target or application field, a Kerberos service "
      "principal, the accessed device name, else its address); set it IN "
      "ADDITION to xdm.target.host.hostname / xdm.target.application.name / "
-     "xdm.target.ipv4, and NEVER pad it -- a placeholder here leaves the "
+     "xdm.target.ipv4 when the target is a party other than the device that "
+     "wrote the record; on a login INTO that device it carries the device "
+     "and xdm.target.ipv4 is \"\" (O6); NEVER pad it -- a placeholder here "
+     "leaves the "
      "event targetless while satisfying WARN-042 (WARN-055)"),
 ]
 
@@ -274,8 +588,47 @@ _PROCESS_RECOMMEND = [
 ]
 _NETWORK_MUST_EXTRACT = [
     ("xdm.source.ipv4",
-     'real client source IP from the raw log; "" only when IPv6-only'),
+     "real client source IP from the raw log, never the reporting device; "
+     '"" only when IPv6-only. A record whose only address is the device\'s '
+     "own has no peer and does not claim the network story"),
 ]
+
+# The observer law (references/hard-rules.md). A column naming the device
+# that wrote or relayed the record is never seeded into a party field: it
+# takes its xdm.observer.* home when that slot is free -- a name or an id
+# always, an address only where the record carries no name for the device,
+# because the observer family has no address field -- and is listed for
+# the author otherwise. A resident agent's column is always listed: it
+# stands for its host only on a host-scoped record, which a sample-level
+# scaffold cannot see. Until 2.19.0 the anchor index ranked xdm.source.ipv4
+# first for CEF dvc, so the scaffold wired the firewall into the source
+# address and then refused the record's real src as a duplicate.
+_RESIDENT_AGENT_TODO = (
+    "the host an on-host agent runs on: it stands for that host only on a "
+    "host-scoped record, declared in the header's OBSERVER AS PARTY "
+    "section with role resident agent, never in a host.fqdn or "
+    "intermediate field, and never seeded (the observer law, "
+    "references/hard-rules.md)"
+)
+
+# A NAT translation column. Which side was rewritten is stated by trandisp,
+# not by the key. An interface source-NAT address is the device's own
+# egress interface, which O7 keeps out of xdm.intermediate.*; an IP-pool or
+# central source-NAT address is a translation address, which O7 allows
+# there. The key cannot say which, so it is never auto-wired
+# (references/network-mapping.md).
+_NAT_TRANSLATION_COLUMNS = {"tranip", "tranport", "transip"}
+_NAT_TRANSLATION_TODO = (
+    "NAT translation: trandisp, not the key, says which side was rewritten; "
+    "map it only gated on trandisp, and never a source-NAT address that is "
+    "the device's own interface (references/network-mapping.md)"
+)
+_AMBIGUOUS_OBSERVER_TODO = (
+    "MAY name the reporting device, and names a party in some feeds (the "
+    "client, or a different hop): check what it names before mapping it. "
+    "The device goes to xdm.observer.* and never a party field; a party "
+    "goes to its party field (the observer law, references/hard-rules.md)"
+)
 
 
 def _sanitise_temp(leaf: str, used: set) -> str:
@@ -295,14 +648,50 @@ def _sanitise_temp(leaf: str, used: set) -> str:
     return final
 
 
-def _extract_expr(fmt: str, path: str) -> Optional[str]:
+def _extract_expr(
+    fmt: str,
+    path: str,
+    shape: Optional[dict] = None,
+    columns: Optional[List[str]] = None,
+    pin_case: bool = False,
+    pipe: bool = False,
+    pipe_sets: Optional[List[dict]] = None,
+) -> Optional[str]:
     """Extraction RHS for a leaf, or None if it needs hand-authoring
-    (array-of-object projection, positional parsing)."""
+    (array-of-object projection, positional parsing). ``shape`` and
+    ``columns`` are the worksheet's kv_shape and columns; ``pin_case`` is
+    _key_pattern's; ``pipe`` says the columns are a pipe table's, and
+    ``pipe_sets`` its title rows when it carries more than one
+    (_pipe_set_plan)."""
     if "[" in path:
         # Array element or header-pair path -- needs Pattern D' projection.
         return None
     if fmt in _JSON_FORMATS:
         return f'json_extract_scalar(_raw_log, "$.{path}")'
+    body = _json_body_of(path, shape)
+    if body:
+        # A JSON object carried as a value (Recipe 18): cut the object out
+        # of the line, then read the key from it. The caller has checked
+        # that each segment is a plain name.
+        obj = f'arrayindex(regextract(_raw_log, "{_json_body_regex(body)}"), 0)'
+        return f'json_extract_scalar({obj}, "$.{path[len(body) + 1:]}")'
+    if pipe and pipe_sets and len(pipe_sets) > 1:
+        kind, expr = _pipe_set_plan(path, pipe_sets)
+        if kind == "gated":
+            return expr
+        if kind == "todo":
+            return None
+    if pipe and columns and path in columns:
+        return _pipe_cell(columns.index(path))
+    if fmt in _POSITION_DELIM and columns and path in columns:
+        return _unquote(_position_regex(columns.index(path), _POSITION_DELIM[fmt]))
+    if fmt in _RAW_KV_FORMATS and shape:
+        return _unquote(_kv_regex(path, shape, pin_case))
+    if fmt in _POSITIONAL_FORMATS and shape and path != "_message":
+        # A key/value body inside the envelope (or an unknown line): by
+        # key. The only ^ is the quote-aware scan, which assumes no offset
+        # and which ERR-030 exempts; the key is the anchor.
+        return _unquote(_kv_regex(path, shape, pin_case))
     if fmt in _COLUMN_FORMATS:
         # Parsed into a top-level column; reference it directly.
         return path.split(".")[-1]
@@ -323,6 +712,11 @@ def scaffold(
 ) -> str:
     fmt = worksheet.get("detected_format", "unknown")
     is_syslog = fmt in _SYSLOG_FORMATS
+    # A pipe table (bare psv, or relayed over syslog): positional columns.
+    pipe = bool(worksheet.get("pipe_table")) and bool(worksheet.get("columns"))
+    # A pipe table carrying more than one title row (signalling and media
+    # records): each column's position depends on the row's report type.
+    pipe_sets = ((worksheet.get("pipe_table") or {}).get("title_sets") or []) if pipe else []
     is_auth = bool((worksheet.get("authentication") or {}).get("detected"))
     is_network = bool((worksheet.get("network") or {}).get("detected"))
     is_process = bool((worksheet.get("process") or {}).get("detected"))
@@ -346,18 +740,110 @@ def scaffold(
     mapping_rows: List[str] = []  # MAPPED-header "src -> dst" lines
     todo_rows: List[str] = []     # MAPPED-header TODO / NOT MAPPED lines
 
+    device_named = any(
+        is_observer_column(g.get("leaf", g.get("path", "")))
+        and observer_home_is_name_field(g.get("leaf", g.get("path", "")))
+        for g in fields
+    )
+    # Keys the sample carries in more than one case: regextract folds case,
+    # so each of their patterns pins its own key's case (_key_pattern).
+    by_fold: dict = {}
+    kv = worksheet.get("kv_shape") or {}
+    for g in fields:
+        gp = g.get("path", "")
+        if _json_body_of(gp, kv):
+            continue  # read from the object by json_extract_scalar, not by key
+        if gp and "[" not in gp and gp != "_message":
+            by_fold.setdefault(gp.lower(), []).append(gp)
+    case_twins = {p for grp in by_fold.values() if len(grp) > 1 for p in grp}
     for f in fields:
         path = f.get("path", "")
         leaf = f.get("leaf", path)
         cands = f.get("xdm_candidates") or []
         top = cands[0] if cands else None
 
-        expr = _extract_expr(fmt, path)
+        columns = worksheet.get("columns") or []
+        if path == "_message" and fmt in _DELIMITED_DATA_FORMATS:
+            # The profiler keeps a headerless row's line as _message for
+            # its story scan only; no dataset carries such a column.
+            todo_rows.append(
+                f"//   {path:<28} -- the whole row, kept by the profiler "
+                "for its story scan; never mapped"
+            )
+            continue
+        if len(pipe_sets) > 1:
+            kind, why = _pipe_set_plan(path, pipe_sets)
+            if kind == "todo":
+                todo_rows.append(f"//   {path:<28} -- {why}")
+                continue
+        if (fmt in _RAW_POSITIONAL_FORMATS or pipe) and columns.count(path) > 1:
+            todo_rows.append(
+                f"//   {path:<28} -- the header names this column more than "
+                "once; map each by position by hand"
+            )
+            continue
+        prelude_keys = (worksheet.get("kv_shape") or {}).get("prelude_keys") or []
+        if path in prelude_keys and (worksheet.get("kv_shape") or {}).get("delimiter") in _DELIM_CLASS:
+            todo_rows.append(
+                f"//   {path:<28} -- read by the profiler from before the list's first "
+                "key (structured data or an MDC block); the list's pattern cannot "
+                "reach it safely, so extract it by hand"
+            )
+            continue
+        body = _json_body_of(path, kv)
+        if body and "[" not in path and path in (kv.get("json_dotted_keys") or []):
+            todo_rows.append(
+                f"//   {path:<28} -- a key of the {body}= JSON object holds a dot, "
+                "which a $.a.b path reads as nesting; read it by hand"
+            )
+            continue
+        if (body and "[" not in path
+                and not all(_JSON_PATH_SEGMENT.match(s) for s in path[len(body) + 1:].split("."))):
+            todo_rows.append(
+                f"//   {path:<28} -- a key of the {body}= JSON object that a plain "
+                "$.name path cannot spell; read it by hand"
+            )
+            continue
+        expr = _extract_expr(fmt, path, worksheet.get("kv_shape"), columns,
+                             pin_case=path in case_twins, pipe=pipe, pipe_sets=pipe_sets)
         if expr is None:
             todo_rows.append(
                 f"//   {path:<28} -- array / header-pair leaf; project per "
                 "Pattern D' (see extraction-patterns.md)"
             )
+            continue
+
+        if normalise_column(leaf) in AMBIGUOUS_OBSERVER_COLUMNS:
+            todo_rows.append(f"//   {path:<28} -- {_AMBIGUOUS_OBSERVER_TODO}")
+            continue
+        if is_observer_column(leaf):
+            home = observer_home(leaf)
+            address = home == "xdm.observer.name" and not observer_home_is_name_field(leaf)
+            if home in used_targets:
+                todo_rows.append(
+                    f"//   {path:<28} -- the reporting device; {home} is "
+                    "already set, and the observer law keeps it out of every "
+                    "party field (references/hard-rules.md)"
+                )
+            elif address and device_named:
+                todo_rows.append(
+                    f"//   {path:<28} -- the reporting device's address; the "
+                    "device is already named and xdm.observer.* has no address "
+                    "field, so leave it in the description or NOT MAPPED, never "
+                    "a party field (references/hard-rules.md)"
+                )
+            else:
+                temp = _sanitise_temp(leaf, used_temps)
+                extractions.append(f"    {temp} = {expr}")
+                used_targets.add(home)
+                drains.append(f"    {home} = {temp}")
+                mapping_rows.append(f"//   {path:<28} -> {home}")
+            continue
+        if normalise_column(leaf) in RESIDENT_AGENT_COLUMNS:
+            todo_rows.append(f"//   {path:<28} -- {_RESIDENT_AGENT_TODO}")
+            continue
+        if normalise_column(leaf) in _NAT_TRANSLATION_COLUMNS:
+            todo_rows.append(f"//   {path:<28} -- {_NAT_TRANSLATION_TODO}")
             continue
         if not top or top.get("frequency", 0) < min_frequency:
             reason = (
@@ -510,10 +996,57 @@ def scaffold(
                     f"raw): {hint}"
                 )
 
+    if kv.get("json_trailing_brace"):
+        todo_rows.append(
+            f"//   {'(text after the JSON object)':<28} -- on some lines text after "
+            f"the {kv.get('json_body')}= object holds a }}, and the capture runs to "
+            "the line's last }, so there the cut is no JSON and every key reads "
+            "null; cut the object by hand"
+        )
+
+    by_key = [e for e in extractions if "regextract(_raw_log" in e]
+    stubs = [e for e in extractions if "json_extract_scalar(_raw_log" in e]
+    if by_key and fmt not in _RAW_POSITIONAL_FORMATS and not pipe:
+        # XQL's regextract folds case (observed on a tenant); a key the
+        # sample carries in more than one case has its case pinned.
+        for group in by_fold.values():
+            if len(group) > 1:
+                todo_rows.append(
+                    f"//   {' / '.join(group):<28} -- these keys differ only by "
+                    "case; each pattern pins its key's case with (?-i:...), "
+                    "because regextract folds case"
+                )
+        shape = worksheet.get("kv_shape") or {}
+        for key in shape.get("repeated_keys") or []:
+            todo_rows.append(
+                f"//   {key:<28} -- this key appears more than once on a line; "
+                "the regextract reads the first after a delimiter (the second, "
+                "where it is the line's first key), the worksheet shows the last"
+            )
+        if shape.get("escaped_quotes"):
+            todo_rows.append(
+                "//   (escaped quotes)               -- a quoted value holds a "
+                "backslash-escaped quote; the rule's quoted run ends there, so "
+                "text after it inside the value can read as a later field. Check "
+                "such lines by hand, or write that capture yourself"
+            )
+        if shape.get("mixed"):
+            todo_rows.append(
+                "//   (lines of another shape)       -- some lines read as "
+                f"{', '.join(shape['mixed'])} (pair separator, then delimiter); "
+                "the patterns follow the majority, so check those lines' values"
+            )
+
     # Assemble. Observer + event.type are always present.
     header = _build_header(
         vendor, product, dataset, fmt, mapping_rows, todo_rows, is_auth,
-        is_network, is_process,
+        is_network, is_process, kv_body=bool(by_key),
+        header_row=bool(worksheet.get("header")), stubs=bool(stubs),
+        shape=worksheet.get("kv_shape") or {},
+        title_markers=(([s["titles"][0] for s in pipe_sets] if len(pipe_sets) > 1
+                        else [(worksheet.get("pipe_table") or {}).get("title_marker")])
+                       if pipe else None),
+        pipe_sets=pipe_sets,
     )
 
     body: List[str] = [f"[MODEL: dataset={dataset}]", "filter", "    _raw_log != null"]
@@ -658,6 +1191,12 @@ def _build_header(
     is_auth: bool = False,
     is_network: bool = False,
     is_process: bool = False,
+    kv_body: bool = False,
+    header_row: bool = False,
+    stubs: bool = True,
+    shape: Optional[dict] = None,
+    title_markers: Optional[List[str]] = None,
+    pipe_sets: Optional[List[dict]] = None,
 ) -> str:
     lines = [
         "// SPDX-FileCopyrightText: GoCortexIO",
@@ -752,10 +1291,32 @@ def _build_header(
             "box and behind a relay that prepends its own <PRI> header. Stage "
             "0 is already relay-aware (^.*); every payload field you extract "
             "below MUST anchor on its own token (regextract on key=/[field:]/ "
-            "%MNEMONIC, never on ^ or 'everything after the header') so it "
+            "%MNEMONIC, never at a fixed offset from ^ or 'everything after "
+            "the header'; Recipe 17's quote-aware scan from ^ assumes none) so it "
             "matches BOTH forms even if the sample showed only one -- ERR-030."
         )
-    if fmt in _POSITIONAL_FORMATS:
+    if fmt in _POSITIONAL_FORMATS and kv_body and not title_markers:
+        if (shape or {}).get("style") or (shape or {}).get("json_body"):
+            # Recipe 18's captures are anchored on the key and are not
+            # quote-aware.
+            lines.append("//")
+            lines.append(
+                f"// NOTE: the {fmt} payload carries a vendor key/value shape; "
+                "each capture below reads one field by its key (Recipe 18 in "
+                "extraction-recipes.md). Confirm each capture by printing real "
+                "values."
+            )
+        else:
+            lines.append("//")
+            lines.append(
+                f"// NOTE: the {fmt} payload is key/value pairs; each regextract "
+                "below reads one field by its key (Recipe 17 in "
+                "extraction-recipes.md). Confirm each capture by printing real "
+                "values, including one with a quoted delimiter."
+            )
+    if (fmt in _POSITIONAL_FORMATS and (stubs or not kv_body)) or (
+        fmt in _RAW_POSITIONAL_FORMATS and stubs
+    ):
         lines.append(
             "//"
         )
@@ -763,6 +1324,93 @@ def _build_header(
             f"// NOTE: {fmt} is positional; the json_extract_scalar stubs "
             "below are placeholders -- switch to Pattern B (regextract + "
             "split + arrayindex)."
+        )
+    shape = shape or {}
+    style = shape.get("style")
+    if (fmt in _RAW_KV_FORMATS or fmt == "ssv") and not style:
+        lines.append("//")
+        lines.append(
+            f"// NOTE: {fmt} is read from _raw_log with one quote-aware "
+            "regextract per field (Recipe 17 in extraction-recipes.md); "
+            "whether the tenant pre-parses this shape into columns is not "
+            "established. A plain split() would cut a quoted delimiter."
+        )
+    if fmt == "hsv":
+        lines.append("//")
+        lines.append(
+            "// NOTE: hsv is read from _raw_log with one quote-aware regextract "
+            "per field, Recipe 17's positional cell with # in place of ; "
+            "(Recipe 18 in extraction-recipes.md). Each opens with ^, as a "
+            "file row carries no relay header; whether the tenant pre-parses "
+            "this shape into columns is not established. A plain split() "
+            "would cut a quoted #."
+        )
+    if style == "field-id":
+        lines.append("//")
+        lines.append(
+            "// NOTE: the keys carry a bracketed field identifier "
+            "(Name(1003)=value;) or run glued by dashes (-Key=value-Key=value); "
+            "each field is named by its name, and its regextract reads the "
+            "name with any field identifier (Recipe 18 in "
+            "extraction-recipes.md). A value in braces reads whole; a value "
+            "that holds a dash glued to a key (-Ab=) or an unbraced ; is cut "
+            "there, though the profiler shows the ; and the text after it."
+        )
+    if style == "tight":
+        lines.append("//")
+        lines.append(
+            "// NOTE: the payload is a tight KEY:value; list with no space "
+            "after the colon; each value runs to the next ;KEY: or the end of "
+            "the line (Recipe 18 in extraction-recipes.md), so a value holding "
+            "colons keeps them."
+        )
+    if shape.get("json_body"):
+        keys = "= / ".join(shape.get("json_bodies") or [shape["json_body"]])
+        lines.append("//")
+        lines.append(
+            f"// NOTE: {keys}= carries a JSON object; each of its "
+            "keys is read with json_extract_scalar from the object regextract "
+            "cuts out, up to the line's last } (Recipe 18 in "
+            "extraction-recipes.md). Text after the object holding a } breaks "
+            "that cut, and every key then reads null."
+        )
+    if title_markers:
+        lines.append("//")
+        lines.append(
+            "// NOTE: the payload is a pipe table; each column is taken by its "
+            "position from the line's first | (Recipe 18 in "
+            "extraction-recipes.md). The title rows reach the dataset as rows "
+            "of their own: give each the GOCORTEX_UNMODELLED catch-all, matched "
+            f"on its first title ({', '.join(title_markers)}). A value holding | "
+            "shifts every later column."
+        )
+    if pipe_sets and len(pipe_sets) > 1:
+        kinds = "; ".join(
+            f"{s['titles'][0]}: {', '.join(s['report_types']) or '(none seen)'}"
+            for s in pipe_sets
+        )
+        lines.append("//")
+        lines.append(
+            f"// NOTE: the table carries {len(pipe_sets)} title rows, so one "
+            "position is a different column on each kind of record. A column "
+            "named at different positions is read behind an if() on the row's "
+            "report type, its first cell, as the sample's data rows carried it "
+            f"under each title row ({kinds}); a row of any other type reads null "
+            "there, so add each report type the source sends to its list."
+        )
+    if fmt == "hsv":
+        lines.append("//")
+        lines.append(
+            "// NOTE: the file is #-separated. A sep=# line and every title row "
+            "reach the dataset as rows of their own: give each the "
+            "GOCORTEX_UNMODELLED catch-all."
+        )
+    if fmt == "ssv" and header_row:
+        lines.append("//")
+        lines.append(
+            "// NOTE: the sample's first row is a header and the columns are "
+            "named from it. If that row reaches the dataset it maps as data; "
+            "drop it in the filter."
         )
     if todo_rows:
         lines.append("//")

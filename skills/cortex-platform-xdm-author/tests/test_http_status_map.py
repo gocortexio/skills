@@ -54,7 +54,7 @@ def _wrap(chain: str, temp: str = "tmp_status") -> str:
         "    _raw_log != null\n"
         "| alter\n"
         f'    {temp} = to_integer(to_number('
-        'arrayindex(regextract(_raw_log, "\\" (\\\\d{3}) "), 0)))\n'
+        'arrayindex(regextract(_raw_log, "\\" (\\d{3}) "), 0)))\n'
         "| alter\n"
         f"    {chain}\n"
         ";\n"
@@ -155,9 +155,9 @@ class TestRenderer(unittest.TestCase):
     def test_rendered_chain_verifies(self):
         rule = _wrap(_http.render())
         for line, expected in (
-            ('1.2.3.4 - - [x] "GET /a HTTP/1.1" 200 5', "XDM_CONST.HTTP_RSP_CODE_OK"),
-            ('1.2.3.4 - - [x] "GET /a HTTP/1.1" 404 5', "XDM_CONST.HTTP_RSP_CODE_NOT_FOUND"),
-            ('1.2.3.4 - - [x] "GET /a HTTP/1.1" 503 5',
+            ('192.0.2.4 - - [x] "GET /a HTTP/1.1" 200 5', "XDM_CONST.HTTP_RSP_CODE_OK"),
+            ('192.0.2.4 - - [x] "GET /a HTTP/1.1" 404 5', "XDM_CONST.HTTP_RSP_CODE_NOT_FOUND"),
+            ('192.0.2.4 - - [x] "GET /a HTTP/1.1" 503 5',
              "XDM_CONST.HTTP_RSP_CODE_SERVICE_UNAVAILABLE"),
         ):
             out = _verify.evaluate_rule(rule, line)

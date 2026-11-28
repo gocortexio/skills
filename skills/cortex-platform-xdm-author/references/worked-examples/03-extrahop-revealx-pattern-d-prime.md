@@ -277,6 +277,13 @@ alter
         if(tmp_offender_ip_first != null, concat(" | Offender IP: ", tmp_offender_ip_first), ""),
         if(tmp_victim_ip_first != null, concat(" | Victim IP: ", tmp_victim_ip_first), ""))
 
+// Stage 2c -- one spelling of each party's host name (O10), for the FQDN.
+| alter
+    tmp_source_host_name = if(tmp_offender_hostname_first = ".", tmp_offender_hostname_first,
+        rtrim(tmp_offender_hostname_first, ".")),
+    tmp_target_host_name = if(tmp_target_hostname_first = ".", tmp_target_hostname_first,
+        rtrim(tmp_target_hostname_first, "."))
+
 | alter
     xdm.observer.vendor = "ExtraHop",
     xdm.observer.product = "RevealX",
@@ -302,6 +309,9 @@ alter
     xdm.source.ipv4 = tmp_offender_ip_first,
     xdm.source.host.ipv4_addresses = tmp_offender_ip_seq,
     xdm.source.host.hostname = tmp_offender_hostname_first,
+    // XTI reads a party's domain only in the FQDN: a dotted participant
+    // hostname goes there too, under Recipe 16's name tests.
+    xdm.source.host.fqdn = if(tmp_source_host_name ~= "^[A-Za-z0-9._-]*[A-Za-z][A-Za-z0-9._-]*$" and tmp_source_host_name !~= "(?:^|\.)(?:[0-9]+|0[xX][0-9A-Fa-f]*)$" and tmp_source_host_name ~= "[A-Za-z0-9_-]\.[A-Za-z0-9_-]", tmp_source_host_name),
     xdm.source.host.device_id = tmp_source_device_id,
     xdm.source.user.upn = tmp_offender_username_first,
     xdm.source.user.username = tmp_offender_username_first,
@@ -312,9 +322,12 @@ alter
     xdm.source.is_internal_ip = tmp_source_is_internal,
     // Target side -- victim drives target.* when present; otherwise mirror
     // the offender so single-sided detections still correlate from either side.
+    // The offender is a party; the sensor that reported it never is, so it is
+    // never mirrored (the observer law, references/hard-rules.md).
     xdm.target.ipv4 = tmp_target_ip_first,
     xdm.target.host.ipv4_addresses = tmp_target_ip_arr,
     xdm.target.host.hostname = tmp_target_hostname_first,
+    xdm.target.host.fqdn = if(tmp_target_host_name ~= "^[A-Za-z0-9._-]*[A-Za-z][A-Za-z0-9._-]*$" and tmp_target_host_name !~= "(?:^|\.)(?:[0-9]+|0[xX][0-9A-Fa-f]*)$" and tmp_target_host_name ~= "[A-Za-z0-9_-]\.[A-Za-z0-9_-]", tmp_target_host_name),
     xdm.target.host.device_id = tmp_target_device_id,
     xdm.target.user.upn = tmp_target_username_first,
     xdm.target.user.username = tmp_target_username_first,
@@ -323,10 +336,12 @@ alter
     xdm.target.user.identity_type = if(tmp_target_username_first != null,
         XDM_CONST.IDENTITY_TYPE_USER, null),
     xdm.target.is_internal_ip = tmp_target_is_internal,
-    xdm.intermediate.host.device_id = tmp_appliance_id;
+    xdm.observer.unique_identifier = tmp_appliance_id;
 ```
 
 ## Key decisions called out
+
+- The appliance is the observer. `appliance_id` identifies the RevealX sensor that reported the detection, so it goes to `xdm.observer.unique_identifier`. Until 2.19.0 this walkthrough mapped it to `xdm.intermediate.host.device_id`, which made the sensor a hop on every detection's path (the observer law in [hard-rules.md](../hard-rules.md)). The one-sided mirror below mirrors the offender, a party, and never the sensor.
 
 - Per-scalar projection, not struct binding. Each scalar from the `offender` participant gets its OWN `arraymap(participants -> [], if(...role = "offender", "@element" -> <field>, null))`. You do NOT write `tmp_offender = arrayindex(arrayfilter(... role = "offender"), 0)` and then `tmp_offender -> field` -- that's ERR-017 (struct passthrough), rejected by the Cortex parser.
 - Two-stage temp derivation. Stage 2a derives LEAF temps that depend only on stage-1 outputs (the `_*tmp_first` scalars, the `tmp_severity` and `tmp_log_level` bands). Stage 2b derives DEPENDENT temps that consume 2a outputs (the mirroring logic, the device-id fallback chain, the composite description). This respects parser idiom (xi) -- no sibling-temp-in-same-alter reads.
@@ -334,4 +349,5 @@ alter
 - Categorical enum routing for `categories`. `tmp_category_const` walks the `categories` array via `arraymap` + `arrayfilter`, matching each element against case-insensitive regex patterns and emitting the corresponding `XDM_CONST.THREAT_CATEGORY_*`. First non-null wins. Raw text fallback goes to `xdm.alert.subcategory` via `tmp_risk_event_name`.
 - MITRE only when the vendor provides it. `mitre_tactics` and `mitre_techniques` are mapped only when the vendor includes explicit TA*/T* IDs. The rule maps each ID to the corresponding `XDM_CONST.MITRE_*` constant -- it does NOT speculate on vendor-text fields.
 - Victim-or-mirror target selection. When a `victim` participant exists, `target.*` is driven by the victim. When ZERO victims exist but offenders do, `target.*` mirrors the offender (single-sided detection -- both sides resolve to the same actor so correlation queries find it from either side). When neither role exists, `target.*` stays null.
+- A participant's dotted hostname reaches XTI. RevealX gives a participant a `hostname` holding a DNS name beside its address (`auth-server.acme.local` for the victim in the sample), and XTI reads a domain only in `*.host.fqdn`, so the rule writes it to `xdm.source.host.fqdn` or `xdm.target.host.fqdn` as well as to the hostname leaf, a dotted name only under Recipe 16's name tests in [extraction-recipes.md](../extraction-recipes.md), with the trailing root dot stripped (O10). The target side mirrors the offender on a single-sided detection, as the address does; a party may be on both sides, the reporting sensor never.
 - `device_id` fallback chain. When a participant has neither an IP nor a hostname (an unresolved object), `to_string(object_id)` goes into `xdm.{source,target}.host.device_id` so the entity is still queryable.

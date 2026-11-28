@@ -7,7 +7,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 A register of the places where this bundle deliberately requires MORE
 than the Cortex XDM schema does, or narrows a field the schema leaves
-open. Everything here is a GoCortexIO decision, not a platform rule.
+open, and of one owner's preference that narrows the query language's
+freedom of layout. Everything here is a GoCortexIO decision, not a
+platform rule.
 
 ## Why this file exists
 
@@ -45,7 +47,8 @@ author who disagrees with a convention has what they need to argue with
 it. An author who agrees has the reason, not just the instruction.
 
 A convention is not weaker than a schema rule -- the linter enforces
-these -- it is just accountable.
+these, except the entries that say they are enforced by nothing, and say
+why -- it is just accountable.
 
 ## Register
 
@@ -83,8 +86,10 @@ auto-enrichment. See the tenant-verification record in
 WHAT WE REQUIRE: on any record classified as an authentication event,
 `xdm.target.resource.name` is MANDATORY and carries the device,
 application or service the principal authenticated TO. It is set in
-addition to the type-correct target field, never instead of it, and it
-is never padded. Enforced by WARN-042 (presence) and WARN-055 (no
+addition to the type-correct target field, never instead of it, when
+that target is a party other than the device that wrote the record; when
+it IS that device (a login INTO it), it carries the device's identity and
+`xdm.target.ipv4` is `""` (the observer law, O6). It is never padded. Enforced by WARN-042 (presence) and WARN-055 (no
 placeholder). See
 [authentication-mapping.md](authentication-mapping.md).
 
@@ -101,6 +106,16 @@ surfaced only when someone counted the population of `xdm.target.ipv4`.
 Requiring the target to be named is the step at which that mistake
 becomes visible, and requiring it to be DERIVED rather than padded is
 what stops the check being satisfiable without answering the question.
+
+The measure of that lesson is the population of `xdm.target.resource.name`
+(WARN-055's territory), not of `xdm.target.ipv4`. Counting the address
+rewards filling it, and on a syslog source the fill is the header's
+address, the device itself, which is how the retired syslog-envelope
+workaround came about. On a device-local login the device is the target
+by name in `xdm.target.resource.name`, and `xdm.target.ipv4` stays `""`:
+the observer law in [hard-rules.md](hard-rules.md) keeps the device's
+address out of every field Extended Threat Intelligence matches, and
+counts `xdm.target.ipv4` only on the gated classes it allows.
 
 A second effect: because the concept had no home, it had been leaking
 into `xdm.auth.service`. Entra sign-ins put `appDisplayName` there,
@@ -226,8 +241,8 @@ BOTH directions, holding the story's field assignments fixed: with the
 constant and without the assignments it FAILS; with the assignments and
 without the constant it INSTALLS; swapping the constant for the literal
 INSTALLS. So the failure is the symbol and not the story's fields, which
-are accepted. That is a bisect that clears the dimension it varied
-(LAW A65), and it is why the pack's own rule carries the string with a
+are accepted. That is a bisect that clears the dimension it varied, and
+only that one, and it is why the pack's own rule carries the string with a
 comment explaining it.
 
 Note what that pack could not know: its comment reasons that the constant
@@ -241,8 +256,9 @@ inventing a constant.
 WHAT IS STILL NOT ESTABLISHED, because this entry should not claim more
 than was measured: whether the platform RECOGNISES a bare-string tag as
 story membership or merely STORES it. The bisect varied SYMBOL FORM
-against INSTALL OUTCOME and cleared exactly that (LAW A65); the read-back
-that would have settled recognition returned a 504. "The literal
+against INSTALL OUTCOME and cleared exactly that, as a bisect clears only
+the dimension it varies; the read-back that would have settled
+recognition returned a 504. "The literal
 installs" is measured. "The literal works" is not. The vendor shipping it
 in their own Virtualization Story rules is the strongest evidence we have
 and it remains circumstantial.
@@ -301,3 +317,79 @@ Separately, a tenant measurement showing the analytic does not read a
 bare-string tag -- a population count of story rows for a string-tagged
 source -- would retire the convention by retiring the TAG, not by
 replacing it with a constant.
+
+### The XTI tier: party indicators reach the fields XTI reads
+
+WHAT WE REQUIRE: every party address, domain name and file or image hash a
+record carries reaches one of the fifteen fields Extended Threat Intelligence
+matches, on that record, never padded and never from the device that wrote the
+record. Three consequences go further than the schema: an address kept in a
+host address array XTI does not read is written to its side's `ipv4` or `ipv6`
+as well; on a process-create record whose subject is the new process, the image
+hash is written to `xdm.target.process.executable.*` as well as to
+`xdm.source.process.executable.*`; and on egress, the host a web request names
+is written to `xdm.target.host.fqdn` as well as to `xdm.network.http.domain`.
+Enforced, as an advisory, by WARN-063; the sample half by
+`scripts/profile_log.py`'s `xti` block. See [xti-mapping.md](xti-mapping.md).
+
+WHAT THE SCHEMA SAYS: the fifteen are ordinary optional fields. Four of them
+are in the authentication or network mandatory sets this bundle documents; the
+other eleven are required by nothing, and nothing in the schema says a host's
+address array, a source process hash or an HTTP domain is invisible to XTI.
+
+WHY WE DIVERGE: the owner's ruling (2026-11-11) makes the tier mandatory with an
+advisory, like the authentication and network stories, on the working
+assumption that XTI sees any dataset modelled into the fifteen; the vendor's
+page names four datasets and documents no more. Measured over the upstream
+corpus on 2026-11-14: 19 rules write a party's address only where XTI cannot
+read it, among them an attacker address, a mail sender's address and a sign-in
+address, and the bundle's own
+process-create recipes put every created image's hash on the source side, where
+XTI never sees it. Of the 24 upstream forward-proxy, gateway and firewall-URL
+statements, 22 leave the requested host where XTI cannot read it (measured
+2026-11-11), and so did this bundle's proxy walkthrough. "Mandatory" is
+value-flow rather than presence because no record can fill all fifteen, and a
+presence check would demand the pads that the HTTP lesson in
+[network-mapping.md](network-mapping.md) already refused.
+
+WHAT WOULD RETIRE IT: vendor documentation or a tenant test showing that XTI
+reads the host address arrays or the source process hashes, which would retire
+the sibling rule for those fields; showing that it reads
+`xdm.network.http.domain` or a URL's host, which would retire the web mirror; or
+showing that XTI does not see a dataset outside its documented four, which
+would turn the tier from a requirement into a recommendation for those datasets.
+
+### One alter for independent assignments
+
+WHAT WE REQUIRE: nothing a check enforces. This entry records the owner's
+preference (2026-11-21), and is labelled as one: split an `alter` only where
+a dependency requires it; keep independent assignments together in one
+`alter`, comma-separated; and do not give each assignment its own `alter`.
+Enforced by nothing: no lint code reads stage layout for this, and a rule
+laid out the other way is not wrong, only not the house style. It is the one
+entry here about layout rather than a field. The canonical syslog Stage 0
+and the priority decode after it, in [syslog-envelope.md](syslog-envelope.md)
+and as `scripts/scaffold_rule.py` writes them, predate this preference and
+split more than their dependencies require: the facility decode reads only
+the first stage's `tmp_pri` but follows the host stages in an `alter` of
+its own (MEASURED on the scaffold: six `alter` stages where four would do).
+
+WHAT THE SCHEMA SAYS: nothing; stage layout is the query language's
+business, not the schema's. The language's one constraint is idiom (xi) in
+[parser-idioms.md](parser-idioms.md): the targets of one `alter` are
+evaluated in parallel, so a column cannot be read in the `alter` that
+creates it, and the linter refuses that as ERR-024. That is the dependency
+that requires a split, and the only one. Idiom (xi) says when a split is
+needed; it does not say to split further.
+
+WHY WE DIVERGE: the language allows an `alter` per assignment and this
+entry narrows that freedom, because the owner prefers it. One reason the
+bundle can offer, which is REASONED and not the owner's words: where every
+split is a dependency, the stage boundaries show the reader where one value
+is derived from another, and a rule that gives every assignment its own
+`alter` hides that.
+
+WHAT WOULD RETIRE IT: the owner withdrawing the preference; or a tenant
+observation that one `alter` carrying many independent assignments is
+refused, or evaluated differently from the same assignments split, which no
+record here shows.

@@ -6,11 +6,26 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 # Authentication-event mandatory mapping
 
 Authentication events feed the XDM authentication story and identity
-analytics. The story is only created automatically when a fixed set of
-XDM fields is mapped. A mandatory field left unmapped drops the event
-from the story and from identity analytics, so this reference is the
-authoritative checklist for any rule that models a login, logon, MFA,
-SSO, or other credential-validation event.
+analytics. The fixed set of XDM fields below is what this bundle
+documents as REQUIRED for the story to be created automatically. A
+mandatory field left unmapped drops the event from the story and from
+identity analytics, so this reference is the authoritative checklist for
+any rule that models a login, logon, MFA, SSO, or other
+credential-validation event.
+
+Required is not shown to be sufficient. The vendor's page says these
+fields must be mapped; it does not say they are enough. The
+pack-building session reports a dataset that maps every mandatory field
+and is not stitched into the story while other datasets on the same
+tenant are; it stopped being stitched after a console Data Model mapping
+for that dataset was removed. What else stitching needs is not
+established, so a rule that passes this checklist and WARN-042 has met a
+precondition, not proved the story: look for the story records. As that
+session observed them, a story record carries `_vendor` PANW and
+`_product` Fusion whatever the source, names the source in
+`associated_vendors` and `associated_products`, and is published in near
+real time. It follows that a search on the source's own vendor and
+product finds its events, never its stories.
 
 Classification is PER RECORD. A feed rarely holds only logins, so decide
 the authentication tag and the mandatory set on each record from its own
@@ -78,26 +93,56 @@ as authentication either from an explicit XDM marker (the
 (`login`, `logon`, `signin`, `mfa`, `sso`, ...) in an event-classification
 field such as `xdm.event.original_event_type = "user.login"`, so a rule
 that models authentication without ever using an explicit marker is still
-caught. It raises WARN-042 (warning
-severity, never an error) for each mandatory field that an auto-detected
-authentication rule leaves unmapped, and also for each mapped mandatory
-field whose value violates the closed vocabulary the story demands (the
-wrong const, a static source address, or a list where a string is
-required). Value conformance is conservative: only a definitively wrong,
-self-contained literal is flagged, so a value resolved from a temp, an
-xdm read, or a const expression is never second-guessed. The linter never
-blocks on this and the exit code stays 0. The author decides; the warning
-is a reminder.
+caught. It raises WARN-042 (warning severity, never an error) for each
+mandatory field that an auto-detected authentication rule leaves
+unmapped, and also for each mapped mandatory field whose value violates
+the closed vocabulary the story demands (the wrong const, a static
+source address, or a list where a string is required). What the value
+check judges, field by field: a static value, the empty string included,
+in `xdm.source.ipv4` or `xdm.source.user.upn`, and in the upn also a
+bare column or temp whose own name does not say it holds a UPN, which
+must go through the shape guard below; a raw literal where an XDM_CONST
+member belongs, in `xdm.network.ip_protocol`,
+`xdm.source.user.identity_type` or `xdm.source.user.user_type`; an
+`xdm.event.type` literal naming no authentication; the XDM_CONST members
+`xdm.event.outcome`, `xdm.event.operation` and `xdm.event.tags` use,
+wherever they sit in the value, `if()` branches included; a list in
+`xdm.target.ipv4`; and in `xdm.auth.service` a literal that is not a
+role, or an `if()`, `coalesce()` or `arrayindex()` whose every returned
+literal is not one. An xdm read, and a function call in any other field,
+is left alone, because its runtime value is not visible. The linter
+never blocks on this and the exit code stays 0. The author decides; the
+warning is a reminder. WARN-059 does the same for the two optional
+fields with a closed list; see "Closed lists on optional fields" below.
+
+The two checks apply this classifier at different scopes, and it has
+known limits. WARN-042 classifies a whole MODEL block: one marker anywhere
+in the block makes the block an authentication rule, a mandatory field that
+any statement in the block assigns counts as mapped, and the value it checks
+is the block's last assignment to that field. So where a block holds a
+statement over another record kind beside an authentication statement, that
+statement's values are judged as authentication too -- a command record's
+`XDM_CONST.OPERATION_TYPE_EXECUTION`, assigned after the authentication
+statement, is reported as a non-authentication operation, and the finding
+can be left alone -- and a mandatory field only that statement assigns is
+not reported missing. WARN-059 classifies each `;`-terminated statement on
+its own (see "Closed lists on optional fields" below). Both read a marker
+only from the block's or the statement's own assignments, so a marker set
+inside a `[RULE:]` it calls is not seen. And
+`XDM_CONST.OPERATION_TYPE_AUTHENTICATION`, a real member, is not read as a
+marker, so a block or statement whose only marker it is goes unjudged by
+WARN-042 and WARN-059; the `EVENT_TAG_AUTHENTICATION` tag, which the story
+needs anyway, brings it under both.
 
 ## Mandatory fields (all 15 must be mapped)
 
 | XDM target | Type | Notes |
 | --- | --- | --- |
-| `xdm.source.ipv4` | string | External source IP the IdP / SaaS observed. Map from the raw field that best represents the real client (prefer pre-proxy `client_ip` / `source_ip` / `original_client_ip`). Never static, empty, or a list. |
+| `xdm.source.ipv4` | string | External source IP the IdP / SaaS observed. Map from the raw field that best represents the real client (prefer pre-proxy `client_ip` / `source_ip` / `original_client_ip`). Never static, empty, or a list. Never the reporting device's own address either (the observer law in [hard-rules.md](hard-rules.md); ERR-037). A record that carries no client at all -- a console login, a negotiation failure below the identity layer -- leaves it unmapped with a NOT MAPPED row giving the reason, and WARN-042 then does not report it. |
 | `xdm.source.port` | integer | Map the real value; otherwise `to_integer(0)`. |
 | `xdm.target.ipv4` | string | Map a real value if present; otherwise the empty string `""`. Do not map a list. |
 | `xdm.target.port` | integer | Map the real value; otherwise `to_integer(0)`. |
-| `xdm.target.resource.name` | string | The device, application or service the principal is authenticating TO -- its name, or its address when the log carries no name. Set it IN ADDITION to the type-correct target field (`xdm.target.host.hostname` for a named host, `xdm.target.application.name` for an application, `xdm.target.ipv4` for an address), never instead of it. NEVER pad this field. Derive it from the raw log, or let it resolve null on a record that genuinely has no target -- an empty-string placeholder satisfies the checker while leaving the event targetless, which is the exact defect this field exists to expose. See "Deriving xdm.target.resource.name" below. |
+| `xdm.target.resource.name` | string | The device, application or service the principal is authenticating TO -- its name, or its address when the log carries no name. Where the target is a party other than the device that wrote the record, set it IN ADDITION to the type-correct target field (`xdm.target.host.hostname` for a named host, `xdm.target.application.name` for an application, `xdm.target.ipv4` for an address), never instead of it. Where the target IS the device that wrote the record -- a login, command or configuration change INTO it -- it carries the device's identity (its name, or its address when it has no name) and `xdm.target.ipv4` is `""`: the device's address goes to no field Extended Threat Intelligence matches (the observer law, O6, in [hard-rules.md](hard-rules.md)). NEVER pad this field. Derive it from the raw log, or let it resolve null on a record that genuinely has no target -- an empty-string placeholder satisfies the checker while leaving the event targetless, which is the exact defect this field exists to expose. See "Deriving xdm.target.resource.name" below. |
 | `xdm.network.ip_protocol` | integer (enum) | Assign the appropriate `XDM_CONST.IP_PROTOCOL_*` (interactive auth over TCP -> `IP_PROTOCOL_TCP`; pad `IP_PROTOCOL_IP` when absent). |
 | `xdm.event.type` | string | Resolve to a value that contains `authentication`. |
 | `xdm.event.tags` | array | Must include `XDM_CONST.EVENT_TAG_AUTHENTICATION` on the authentication records. Assign per record via one `if()` so non-auth records in the same feed get their own tags (or blank); add `EVENT_TAG_VPN` / `EVENT_TAG_SAAS` / `EVENT_TAG_CLOUD` / `EVENT_TAG_ONPREM` when earned. See [record-classification.md](record-classification.md). |
@@ -105,7 +150,7 @@ is a reminder.
 | `xdm.event.original_event_type` | string | The raw vendor event name exactly as logged (e.g. `user.authentication.sso`, `microsoft.login.success`). |
 | `xdm.event.outcome` | string (enum) | Only `XDM_CONST.OUTCOME_SUCCESS` or `XDM_CONST.OUTCOME_FAILED`, and only on conclusive events. Do not set on intermediate steps. |
 | `xdm.auth.service` | string | The ROLE this system played in the authentication flow, decided PER EVENT TYPE: `"IDP"` (it validates the credential), `"SP"` (it initiates the request and relies on another to validate), or `"Universal"` (the source is not a known IdP provider). NEVER a service name -- `"Kerberos"`, `"SSH"`, `"TACACS+"` and `"Login"` are the values this field most often wrongly carries. The protocol or mechanism belongs in `xdm.auth.auth_method`, `xdm.network.application_protocol` or `xdm.logon.package_name`. See "Deriving xdm.auth.service" below. |
-| `xdm.source.user.upn` | string | The authenticated identity, ALWAYS UPN-shaped (`jane.doe@company.com`). Cannot be empty. This is the central correlation key across IdPs -- it is `upn`, not `username`. When the raw identity may be bare, synthesise the shape: `if(tmp_username contains "@", tmp_username, tmp_username != null, concat(tmp_username, "@localhost"))`. |
+| `xdm.source.user.upn` | string | The authenticated identity, ALWAYS UPN-shaped (`jane.doe@example.com`). Cannot be empty. This is the central correlation key across IdPs -- it is `upn`, not `username`. When the raw identity may be bare, synthesise the shape: `if(tmp_username contains "@", tmp_username, tmp_username != null, concat(tmp_username, "@localhost"))`. |
 | `xdm.source.user.identity_type` | string (enum) | The nature of the authenticated principal. Derive the `XDM_CONST.IDENTITY_TYPE_*` member: `IDENTITY_TYPE_USER` for a human principal (the common case -- anytime a real UPN is present), `IDENTITY_TYPE_MACHINE` for a computer account (name ends `$`), `IDENTITY_TYPE_BUILTIN` for a well-known OS account, `IDENTITY_TYPE_VIRTUAL` for a managed / virtual account. Fall back to `IDENTITY_TYPE_UNKNOWN` only when no principal resolves. See "Deriving xdm.source.user.identity_type" below. |
 | `xdm.source.user.user_type` | string (enum) | The account class. Derive the `XDM_CONST.USER_TYPE_*` member: `USER_TYPE_REGULAR` is the default (~90% of principals), `USER_TYPE_MACHINE_ACCOUNT` when the account name ends `$`, `USER_TYPE_SERVICE_ACCOUNT` for a service-account naming convention (`svc_` / `svc-` prefix, `service` in the name, a GCP `*.iam.gserviceaccount.com` identity). ALWAYS emit the derivation (defaulting to `USER_TYPE_REGULAR`), keyed on an explicit account-type field when the log carries one, otherwise on the principal name. See "Deriving xdm.source.user.user_type" below. Distinct from `xdm.source.user.identity_type`. |
 
@@ -203,7 +248,8 @@ carries no account either -- and in that case the authentication story
 should not be claimed at all, per the story-claim rule.
 
 The failure this ordering prevents is quiet. An empty-string UPN is not
-null, so a null check passes; not missing, so WARN-042 stops warning;
+null, so a null check passes; not missing, so WARN-042's presence check
+passes, and only its advisory value check reports the static pad;
 populated on every record, so a population ratio passes -- while the
 account sits in the record, twice, and no operator pivoting on a UPN can
 find it, and the identity cannot be joined to any source that does carry
@@ -222,7 +268,8 @@ anything:
 - `xdm.target.ipv4` is a string here -> a real value, or the empty
   string `""`. Never a list.
 - `xdm.source.ipv4` must always come from the raw log -- never a static
-  string, list, or empty string.
+  string, list, empty string, or the reporting device. On a record with
+  no client it stays unmapped with a NOT MAPPED reason instead.
 - `xdm.event.outcome` resolves to `XDM_CONST.OUTCOME_SUCCESS` or
   `XDM_CONST.OUTCOME_FAILED` only.
 - The event time (generated time) is mapped automatically; do not set it
@@ -230,22 +277,40 @@ anything:
 
 ### The entity-field gate: never pad your way past a topology error
 
-Padding satisfies WARN-042 completely, so a rule can assign every
-mandatory field, lint clean, and still carry the WRONG entity -- or no
-entity at all -- in an entity field. The classic shape: `xdm.target.ipv4`
-is the empty string on every SSH login record of a router pack, the
-linter reports nothing, and the real defect is an inverted topology (see
-"Device-local authentication" below), not a missing value.
+Padding satisfies WARN-042's presence check. Its value check catches a
+pad only where it judges the value, as listed above: a static value, the
+empty string included, in `xdm.source.ipv4` or `xdm.source.user.upn`; a
+raw literal in the three enum fields `xdm.network.ip_protocol`,
+`xdm.source.user.identity_type` and `xdm.source.user.user_type`; an
+`xdm.event.type` naming no authentication; and a non-empty placeholder
+in `xdm.auth.service` such as `"N/A"`, which is not a role. WARN-055
+catches a placeholder `xdm.target.resource.name`. The empty string in
+`xdm.target.ipv4`, `xdm.auth.service`, `xdm.event.outcome`,
+`xdm.event.operation` or `xdm.event.original_event_type` is caught by
+nothing, so a rule can pad those, lint clean, and still carry the WRONG
+entity -- or no entity at all -- in an entity field. The classic shape
+is a router pack whose SSH login records name the administrator's
+workstation, or nothing, in `xdm.target.resource.name`: the linter
+reports nothing, and the real defect is an inverted topology (see
+"Device-local authentication" below). On those records an EMPTY
+`xdm.target.ipv4` is correct, not the symptom: the router is the target,
+named in `xdm.target.resource.name`, and its address stays out of the
+XTI-matched fields (O6). Measure the topology on
+`xdm.target.resource.name`, never on the population of
+`xdm.target.ipv4`.
 
 An empty ENTITY field is indistinguishable from a mapping the author
 never considered. So before padding one of the entity fields --
 `xdm.source.ipv4`, `xdm.target.ipv4`, `xdm.*.host.hostname`,
 `xdm.source.user.*` -- confirm the source genuinely cannot supply it:
 
-1. Check the whole record for the value under another name. A device
-   logging a login to itself usually carries its own address in the
-   syslog header or the payload even when no field is called
-   `target_ip`.
+1. Check the whole record for the value under another name. On a
+   device-local login (two parties, below) the device is the target: name
+   it in `xdm.target.resource.name`, from a payload token naming it or the
+   syslog header, and keep `xdm.target.ipv4 = ""` (the observer law, O6, in
+   [hard-rules.md](hard-rules.md)). This step never fills `xdm.source.ipv4`,
+   and never applies on an AAA or gateway record, where the syslog header
+   host is the AAA server -- the observer, not the target.
 2. Check the topology. If the entity looks absent, the more common cause
    is that it was mapped to the wrong side. Re-read
    "Device-local authentication" before padding.
@@ -419,7 +484,7 @@ the principal name. A representative if() chain over an extracted
 ```
     xdm.source.user.identity_type = if(
         tmp_principal = null, XDM_CONST.IDENTITY_TYPE_UNKNOWN,
-        tmp_principal contains "$", XDM_CONST.IDENTITY_TYPE_MACHINE,
+        tmp_principal ~= "\$$", XDM_CONST.IDENTITY_TYPE_MACHINE,
         tmp_principal contains "NT SERVICE", XDM_CONST.IDENTITY_TYPE_VIRTUAL,
         lowercase(tmp_principal) ~= "^(system|local service|network service|anonymous logon|root)$",
             XDM_CONST.IDENTITY_TYPE_BUILTIN,
@@ -477,11 +542,18 @@ conventions):
 ```
     xdm.source.user.user_type = if(
         tmp_principal = null, XDM_CONST.USER_TYPE_REGULAR,
-        tmp_principal contains "$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
+        tmp_principal ~= "\$$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
         lowercase(tmp_principal) ~= "^svc[-_.]|service|gserviceaccount|^www-data$|^nobody$|^daemon$",
             XDM_CONST.USER_TYPE_SERVICE_ACCOUNT,
         XDM_CONST.USER_TYPE_REGULAR)
 ```
+
+The machine-account test is `~= "\$$"`, a trailing dollar, and never
+`contains "$"`. That form installed in two packs' modelling rules and then
+raised the health error "unable to resolve operator CONTAINS ... right
+operator must be string" at each shared recompile; ad hoc XQL and
+`datamodel` queries accept it, so no query reproduces the fault (ERR-036,
+see [install-blockers.md](install-blockers.md)).
 
 These are heuristics: a real user whose name happens to contain
 "service" is misclassified, but the cost is low and `USER_TYPE_REGULAR`
@@ -582,8 +654,9 @@ the session, and then set both.
 Note `xdm.event.operation_sub_type` is BARRED from taking CLI / GUI /
 Dashboard / API. Its vocabulary on an authentication event is the closed
 list `hardware_token`, `password`, `application`, `email`, `sms`,
-`voice`, `trusted_login`, `"Generic SSO"`, `null`; writing an access
-channel there corrupts the story's own `auth_method` field.
+`voice`, `trusted_login`, `"Generic SSO"`, `null` (the field left null);
+writing an access channel there corrupts the story's own `auth_method`
+field.
 
 Representative idiom -- role on `xdm.auth.service`, mechanism and wire
 split out. This is the shape upstream `IBMSecurityVerify` uses:
@@ -632,8 +705,13 @@ router is what is being logged INTO and the source is the
 administrator's workstation, so every record was inverted. All fourteen
 mandatory fields were assigned, the linter was silent, and the fault
 surfaced only when someone counted the population of
-`xdm.target.ipv4` and found it empty on every row. Naming the target
-entity explicitly is the step at which that mistake becomes visible.
+`xdm.target.ipv4` and found it empty on every row. That measure is
+retired: under the observer law (O6) an empty `xdm.target.ipv4` is the
+CORRECT state of every device-local login, because the device's address
+goes to no XTI-matched field. The measure is `xdm.target.resource.name`:
+on an inverted rule it names the workstation, or nothing, where it
+should name the router. Naming the target entity explicitly is the step
+at which that mistake becomes visible.
 
 Derivation precedence -- take the first that the log actually carries:
 
@@ -648,12 +726,22 @@ Derivation precedence -- take the first that the log actually carries:
 Two rules govern the assignment.
 
 Set it IN ADDITION to the type-correct target field, never instead of
-it. A named host still takes `xdm.target.host.hostname`, an application
-still takes `xdm.target.application.name`, an address still takes
-`xdm.target.ipv4`. Dual-mapping costs nothing, preserves asset
-correlation, and makes `xdm.target.resource.name` the one field that is
-reliably populated across every authentication source regardless of what
-shape the target happens to take.
+it, when the target is a party other than the device that wrote the
+record: an AAA record's administered device (`dvc_ip`), a managed
+network element, an application. A named host still takes
+`xdm.target.host.hostname`, an application still takes
+`xdm.target.application.name`, an address still takes `xdm.target.ipv4`.
+Dual-mapping costs nothing, preserves asset correlation, and makes
+`xdm.target.resource.name` the one field that is reliably populated
+across every authentication source regardless of what shape the target
+happens to take. The exception is the device that wrote the record: on a
+login, command or configuration change INTO it, `xdm.target.resource.name`
+REPLACES the address fields. It takes the device's name, or its address
+when it has no name, and `xdm.target.ipv4` is `""`, with no
+`xdm.target.host.ipv4_addresses`: the device's address goes to no
+XTI-matched field (the observer law, O6, in
+[hard-rules.md](hard-rules.md)). Rows 3 and 4 of the table above read
+the device that wrote the record only under that exception.
 
 NEVER pad it. The general padding rule in this file applies with unusual
 force here: pad only where the placeholder is semantically EMPTY. An
@@ -711,7 +799,7 @@ filter
         XDM_CONST.IDENTITY_TYPE_UNKNOWN),
     xdm.source.user.user_type = if(
         tmp_upn = null, XDM_CONST.USER_TYPE_REGULAR,
-        tmp_upn contains "$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
+        tmp_upn ~= "\$$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
         lowercase(tmp_upn) ~= "^svc[-_.]|service|gserviceaccount",
             XDM_CONST.USER_TYPE_SERVICE_ACCOUNT,
         XDM_CONST.USER_TYPE_REGULAR),
@@ -723,6 +811,11 @@ filter
     xdm.network.ip_protocol = XDM_CONST.IP_PROTOCOL_TCP
 ;
 ```
+
+The machine test on `tmp_upn` matches a TRAILING dollar only. A machine
+principal in UPN form writes the dollar before the `@` (`HOST$@REALM`),
+which `~= "\$$"` does not match, so a test keyed on a UPN needs the `\$@`
+case too. That form has not been compiled in a model rule (REASONED).
 
 Note the asymmetry in the target block, which is deliberate.
 `xdm.target.ipv4` is padded `""` because an IdP record genuinely has no
@@ -845,17 +938,17 @@ them when present; omit them otherwise.
 
 | XDM target | Notes |
 | --- | --- |
-| `xdm.event.outcome_reason` | Normalise provider error strings into one supported reason value (`user_does_not_exist`, `bad_credentials`, `account_locked`, `mfa_failure`, and similar). |
+| `xdm.event.outcome_reason` | Normalise a provider's free-text error strings into one supported reason value (`user_does_not_exist`, `bad_credentials`, `account_locked`, `mfa_failure`, and similar). A source whose reason is a documented per-code value, such as Entra's `status.errorCode`, keeps the code as written instead, a failure code (50126) and a step code (50074, the MFA interrupt) alike: a step code normalised to `mfa_failure` would read as a failed MFA, and one rule for the source keeps its values comparable. See [cloud-mapping.md](cloud-mapping.md) and [walkthrough 14](worked-examples/14-azure-activity-signin.md). |
 | `xdm.event.description` | Deterministic `concat()` summary; see [transformation-patterns.md](transformation-patterns.md). |
-| `xdm.event.operation_sub_type` | The auth method, from a CLOSED list: `hardware_token`, `password`, `application`, `email`, `sms`, `voice`, `trusted_login`, `"Generic SSO"`, `null`. Distinct from the mandatory `xdm.event.operation`. An access CHANNEL (`CLI`, `GUI`, `Dashboard`, `API`) is NOT a member and must not be written here -- it belongs in `xdm.target.application.name`. |
+| `xdm.event.operation_sub_type` | The auth method, from a CLOSED list: `hardware_token`, `password`, `application`, `email`, `sms`, `voice`, `trusted_login`, `"Generic SSO"`, `null`. Here `null` is the field left null (a bare `null`, or no default branch), not the string `"null"`. Distinct from the mandatory `xdm.event.operation`. An access CHANNEL (`CLI`, `GUI`, `Dashboard`, `API`) is NOT a member and must not be written here -- it belongs in `xdm.target.application.name`. WARN-059 flags a literal outside the list. |
 | `xdm.source.user.identifier` | Persistent canonical id (GUID / SID). |
 | `xdm.source.user.username` | Human-readable display name. NOT the identity key. |
 | `xdm.source.user_agent` | Full user-agent string of the client. |
 | `xdm.auth.privilege_level` | `XDM_CONST.PRIVILEGE_LEVEL_GUEST` / `PRIVILEGE_LEVEL_USER` / `PRIVILEGE_LEVEL_ADMIN` / `PRIVILEGE_LEVEL_SYSTEM`. |
 | `xdm.logon.type` | `XDM_CONST.LOGON_TYPE_INTERACTIVE` / `LOGON_TYPE_SERVICE`. |
-| `xdm.source.host.device_id` | Stable per-device id; fall back to source IP when absent. |
+| `xdm.source.host.device_id` | Stable per-device id; leave it null when the record carries none. Never fall back to the source IP: a source that fills its device id only for registered devices (Entra's `deviceDetail.deviceId`) would then write an address into the device field for every unregistered device, and a "same device" test downstream silently becomes a "same address" test (REASONED). |
 | `xdm.source.host.hostname` | Device name. |
-| `xdm.source.host.device_category` | Client class (`Computer`, `Mobile`, `Tablet`, `IOT`). |
+| `xdm.source.host.device_category` | Client class, from a CLOSED list: `Computer`, `Mobile`, `Tablet`, `IOT`. Map the source's device type onto a member; a type with no member leaves the field null. WARN-059 flags a literal outside the list. |
 | `xdm.source.host.os_family` | `XDM_CONST.OS_FAMILY_WINDOWS` / `OS_FAMILY_MACOS` / `OS_FAMILY_LINUX`. For a mobile OS with no listed constant, omit the constant and keep the raw string in `xdm.source.host.os`. |
 | `xdm.source.host.os` | Raw OS string. |
 | `xdm.source.application.name` | Browser vendor. |
@@ -864,6 +957,45 @@ them when present; omit them otherwise.
 | `xdm.source.location.city` | Geo of the source. The companion geo leaves are `xdm.source.location.country`, `xdm.source.location.region`, `xdm.source.location.continent`, `xdm.source.location.timezone`, `xdm.source.location.latitude`, `xdm.source.location.longitude`. |
 | `xdm.network.session_id` | Aggregates multiple actions across a session window. |
 | `xdm.session_context_id` | Correlates the events of a single auth request / transaction (narrower than `xdm.network.session_id`). |
+
+### Closed lists on optional fields
+
+The two closed lists above are the values the vendor's
+authentication-mapping page lists as supported for those fields. The
+method list ends in `null`, read here as the field left null: a bare
+`null`, or an `if()` chain with no default branch, the same way a device
+type with no member leaves `xdm.source.host.device_category` null. The
+four-character string `"null"` is not a null, and WARN-059 reports it
+like any other non-member. The lists hold on an AUTHENTICATION event
+only: outside this story both fields carry the source's own vocabulary
+by design (a vendor label in `xdm.event.operation_sub_type`, see
+[virtualization-mapping.md](virtualization-mapping.md); a vendor device
+class in `xdm.source.host.device_category` on an asset feed), and no list
+is stated here for `xdm.target.host.device_category`.
+
+WARN-059 flags a string literal outside either list, at warning severity.
+It judges a `;`-terminated statement that WARN-042's classifier reads as
+an authentication event, not the whole MODEL block, because one block can
+hold statements over different record kinds. The same is true inside one
+statement, and the check does not follow it there. A statement that
+classifies several record kinds through `if()` chains, the per-record
+shape this page prescribes and worked example 08 shows, is judged as a
+whole: a literal on a branch that never writes an authentication record,
+such as a command record's own label, is reported too. The list does not
+apply to that value, and it can be left alone.
+
+It reads a self-contained literal, the values of an `if()` chain and the
+arguments of `coalesce()`; a column or temp passed straight in is not
+judged, so mapping the raw device type straight into the field passes
+it. Spelling is compared exactly, so `computer` is reported as differing
+from `Computer` only in letter case: write the member as listed. What a
+consumer of the field does with any other value is not established. The
+pack-building session corrected both fields on the unstitched dataset
+described at the top of this page, one change at a time, and that did not
+by itself restore stitching. Because the dataset stayed unstitched
+throughout, for a reason not identified, that test cannot show whether a
+value outside either list affects stitching, so it is not established
+either way.
 
 ## AAA gateways (TACACS+, RADIUS, Cisco ISE)
 
@@ -879,7 +1011,7 @@ Topology -- three parties, not two:
 | Principal (the human or service account) | `user=` | `xdm.source.user.upn` (and `.username`) |
 | Principal's workstation | `src_ip=` | `xdm.source.ipv4` |
 | Network device being accessed | `dvc_ip=` / `at <ip>` | `xdm.target.ipv4` AND `xdm.target.resource.name` (the device name when the log carries one, otherwise its address) |
-| AAA server (validates) | syslog envelope host | `xdm.observer.name` (Stage 0); `xdm.auth.service` = `"Universal"` (AAA is not a known IdP provider); the AAA protocol goes to `xdm.auth.auth_method` (`"TACACS+"` / `"RADIUS"`), and to `xdm.network.application_protocol` as well when the record IS the AAA transaction |
+| AAA server (validates) | syslog envelope host | `xdm.observer.name` (Stage 0), the WITNESS, so never a party field; `xdm.auth.service` = `"Universal"` (AAA is not a known IdP provider); the AAA protocol goes to `xdm.auth.auth_method` (`"TACACS+"` / `"RADIUS"`), and to `xdm.network.application_protocol` as well when the record IS the AAA transaction |
 
 Rules specific to this family:
 
@@ -918,7 +1050,7 @@ Rules specific to this family:
   (`Bad Password` -> `bad_credentials`, `No such user` ->
   `user_does_not_exist`) and pass unknown reasons through unchanged --
   never force them to a placeholder.
-- The vendor `port=` is a TTY / line name (`vty0`, `/dev/pts/7`,
+- The vendor `port=` is a TTY / line name (`vty0`, `/dev/pts/29`,
   `rest_http`), never a TCP port: the mandatory integer ports take
   `to_integer(0)` and the line name is documented NOT MAPPED.
 - `priv_lvl` -> `xdm.auth.privilege_level`. Band it from the levels the
@@ -988,7 +1120,7 @@ across the whole feed, with the linter clean because every mandatory
 field was assigned.
 
 ```
-<190>Jul 29 02:02:26 172.25.173.229 ... ssh_syslog_proxy[1194]: %SECURITY-SSHD_SYSLOG_PRX-6-INFO_GENERAL : sshd[10419]: Accepted authentication for user6759abe9 from 10.119.97.109 port 24097 ssh2
+<190>Jul 14 09:41:07 172.29.40.17 ... ssh_syslog_proxy[55303]: %SECURITY-SSHD_SYSLOG_PRX-6-INFO_GENERAL : sshd[61579]: Accepted authentication for user3c0f9e12 from 10.71.205.33 port 58342 ssh2
 ```
 
 State the rule plainly and apply it before mapping any entity:
@@ -996,15 +1128,23 @@ State the rule plainly and apply it before mapping any entity:
 - The device that WROTE the log is `xdm.observer.*` (`observer.name`,
   `observer.vendor`, `observer.product`). This is always true.
 - If the authentication was INTO that device, the device is ALSO the
-  target: `xdm.target.host.hostname` and `xdm.target.ipv4`. An observer
-  and a target can be the same box; that is normal, not a duplication
-  error.
-- The remote end is the source: `xdm.source.ipv4` (`from 10.119.97.109`),
+  target. Its identity goes to `xdm.target.resource.name` (its name, or
+  its address when the log carries no name) and `xdm.target.host.hostname`,
+  each gated on the login record class, and `xdm.target.ipv4 = ""`. Never
+  the device's address in `xdm.target.ipv4`, which Extended Threat
+  Intelligence matches, whatever the address's source: the syslog header,
+  or a payload token naming the device's own address such as the local end
+  of an ssh-connection token (the observer law, O6, in
+  [hard-rules.md](hard-rules.md); ERR-037). An observer and a target can be
+  the same box; that is normal, not a duplication error.
+- The remote end is the source: `xdm.source.ipv4` (`from 10.71.205.33`),
   `xdm.source.port`, and the authenticated principal on
   `xdm.source.user.*`.
 - The device is `xdm.source.*` only when IT initiated the
   authentication -- a device logging in to a RADIUS server, a switch
-  authenticating upstream.
+  authenticating upstream. That is role G2 of the observer law: write it
+  inside `if(<record-class temp> ...)` in the field's own assignment and
+  declare it in the header's OBSERVER AS PARTY section.
 
 The quick test: ask which end would appear in a "who logged in to what"
 question. The answer names the target. If the device that emitted the
@@ -1012,8 +1152,12 @@ log is the thing being logged into, it cannot also be the source.
 
 Because a device-local login usually carries the device address in the
 syslog header rather than a named field, this is exactly the shape where
-padding `xdm.target.ipv4` hides the defect -- see "The entity-field
-gate" above.
+padding `xdm.target.ipv4` hides a defect -- see "The entity-field
+gate" above. The pad is correct here; what proves the topology is
+`xdm.target.resource.name`, the device the principal logged in TO, which
+WARN-055 keeps from being padded. Until 2.19.0 this section put the
+device's address in `xdm.target.ipv4` as well; the field-impact registry
+records the change.
 
 ## AAA and network-device field crosswalk
 
@@ -1122,8 +1266,9 @@ between a CLI session and a web-UI session -- record it in
 `xdm.event.type` rather than inventing an auth method.
 
 The device is authenticating its own operator, so the device-local
-topology applies: the device is the TARGET, the operator's address is the
-SOURCE, and there is no third party.
+topology applies: the device is the TARGET, named in
+`xdm.target.resource.name` with `xdm.target.ipv4 = ""`, the operator's
+address is the SOURCE, and there is no third party.
 
 Two records are the brute-force signal and must not be dropped as noise:
 
@@ -1144,9 +1289,11 @@ SYS-5-PRIV_AUTH_FAIL  Authentication to Privilage level N failed by U on LINE
 SYS-5-PRIV_I          Privilege level set to N by U on LINE
 ```
 
-This is authentication to a higher privilege, not a login. Map it with
-`OPERATION_TYPE_ELEVATE_PRIVILEGE` where the record succeeded, keep the
-level as a queryable value, and tag it AUTHENTICATION -- a privilege
+This is authentication to a higher privilege, not a login, so it is not
+`XDM_CONST.OPERATION_TYPE_AUTH_LOGIN`. Map it with
+`XDM_CONST.OPERATION_TYPE_AUTHENTICATION` where the record succeeded
+([xdm-const.md](xdm-const.md) lists no privilege-elevation member), keep
+the level as a queryable value, and tag it AUTHENTICATION -- a privilege
 change is exactly what a reviewer needs to correlate against the login
 that preceded it. `Privilage` is the vendor's spelling in the FAIL
 mnemonic; match it as written.
@@ -1329,4 +1476,7 @@ the pair is the finding, and mapping only the new one discards it.
 `MEMBER_ADDED` extends the trust boundary: a mobility member is a peer
 controller trusted to receive client state including PMK cache material.
 It is a configuration change with security weight, not infrastructure
-chatter.
+chatter. The member is a named PARTY, not observer identity: an HA,
+cluster or mobility peer the record names takes a party field, gated to the
+record that names it. The device's own HA or cluster address is observer
+identity and takes none (the observer law in [hard-rules.md](hard-rules.md)).

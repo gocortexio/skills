@@ -3,8 +3,8 @@
 """The banner is pinned HERE, by this bundle, for the install this bundle actually ships into.
 
 The banner rule is a standing one: every stage is announced, every time. Until now nothing in
-this bundle checked it. The only banner pins lived in the maestro's `test_preflight.py`, they
-reach ACROSS bundles to do it, and they open with
+this bundle checked it. The only banner pins lived in a suite outside this bundle, they reach
+ACROSS bundles to do it, and they open with
 
     sibs = _sibling_bundles()
     if not sibs:
@@ -13,13 +13,13 @@ reach ACROSS bundles to do it, and they open with
 which is exactly the shape of the install a public reader gets. Installed on its own -- the only
 way this skill is meant to be installed -- the banner had no check at all. Four things named the
 page and none opened it: the same defect this project keeps finding in itself, where a claim about
-a control is mistaken for a control (LAW A56).
+a control is mistaken for a control.
 
 These assertions run inside this bundle, read only files inside this bundle, and cannot skip.
 `test_bundle_standard.py` was the obvious home and is the wrong one: it must stay byte-identical
-across all five bundles, and the maestro announces a PHASE where an instrument announces a STAGE,
-so a shared assertion would have to be vague enough to pass on either -- which is how a check
-stops being one.
+across every bundle, and a bundle with phases announces a PHASE where an instrument announces a
+STAGE, so a shared assertion would have to be vague enough to pass on either -- which is how a
+check stops being one.
 """
 import os
 import re
@@ -40,7 +40,7 @@ def test_the_console_page_ships():
     """A bundle with no banner page cannot copy a banner, and will type one from memory."""
     assert os.path.isfile(PAGE), (
         "references/console-output.md is missing. Without it there is nothing to copy, and "
-        "LAW A12's finding applies: a banner typed from memory is not the banner."
+        "a banner typed from memory is not the banner."
     )
 
 
@@ -73,7 +73,7 @@ def test_the_page_carries_the_banner_art_and_the_squirrel():
 
 
 def test_the_page_shows_a_stage_banner_an_instrument_can_copy():
-    """An instrument announces a STAGE where the harness announces a PHASE."""
+    """An instrument announces a STAGE, the boundary of its own workflow."""
     text = _page()
     stage_lines = [
         line for line in text.splitlines()
@@ -81,7 +81,7 @@ def test_the_page_shows_a_stage_banner_an_instrument_can_copy():
     ]
     assert stage_lines, (
         "no STAGE banner line in the template block. This bundle announces stages, so a page "
-        "carrying only the harness's PHASE form gives its author nothing to copy."
+        "carrying only a PHASE form gives its author nothing to copy."
     )
 
 

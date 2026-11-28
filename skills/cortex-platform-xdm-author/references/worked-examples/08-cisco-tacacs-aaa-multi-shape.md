@@ -188,13 +188,13 @@ filter
         XDM_CONST.IDENTITY_TYPE_UNKNOWN),
     xdm.source.user.user_type = if(
         tmp_user = null, XDM_CONST.USER_TYPE_REGULAR,
-        tmp_user contains "$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
+        tmp_user ~= "\$$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
         lowercase(tmp_user) ~= "^svc[-_.]|service|gserviceaccount",
             XDM_CONST.USER_TYPE_SERVICE_ACCOUNT,
         XDM_CONST.USER_TYPE_REGULAR),
     xdm.source.identity.user_type = if(
         tmp_user = null, XDM_CONST.USER_TYPE_REGULAR,
-        tmp_user contains "$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
+        tmp_user ~= "\$$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
         lowercase(tmp_user) ~= "^svc[-_.]|service|gserviceaccount",
             XDM_CONST.USER_TYPE_SERVICE_ACCOUNT,
         XDM_CONST.USER_TYPE_REGULAR),
@@ -270,7 +270,7 @@ filter
 
 ```
 NOT MAPPED
-  port=            -- TTY / line name (vty0, /dev/pts/7, rest_http), not a TCP
+  port=            -- TTY / line name (vty0, /dev/pts/29, rest_http), not a TCP
                       port; the mandatory integer ports take to_integer(0)
   client=          -- policy network-match classifier (CIDR), not an endpoint
   timezone=        -- session-local display detail

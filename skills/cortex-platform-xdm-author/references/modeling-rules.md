@@ -15,6 +15,7 @@ The data model rule reads from a `_raw` dataset and writes XDM (eXtended Data Mo
 
 - Unquoted dataset name. WARN-015 fires if you quote it.
 - Dataset name must end in `_raw`.
+- A parsing rule that feeds the dataset targets the same pack-owned name. The platform's native NGFW dataset names, `panw_ngfw_<type>_raw`, were refused as a parsing rule's `target_dataset`, and WARN-064 flags them; whether other platform-native names are refused is not established. Run `python3 scripts/lint_rule.py` on the pack's ParsingRules `.xif` as well, because the modelling-rule run does not read it, and nor does a release gate that lints only `ModelingRules`. See [install-blockers.md](install-blockers.md).
 - No `vendor` or `product` keys in the header. Those are written as XDM fields inside the rule body (`xdm.observer.vendor`, `xdm.observer.product`).
 - Vendor / product / dataset cannot be derived from the log body. Infer them from the product or API title and flag them as tenant-adjustable in the MAPPED header, naming the three exact touch-points a reviewer edits: `xdm.observer.vendor`, `xdm.observer.product`, and the `[MODEL: dataset=...]` header. Make the edit trivial -- the reviewer should not have to hunt for them.
 
@@ -34,7 +35,9 @@ filter <null_guard_condition>
 
 - First stage after the header is `filter` with NO leading pipe (WARN-017 fires on a leading pipe). All subsequent stages use a leading pipe.
 - Use multiple `alter` stages: one for extraction, optionally one for derivation, one for XDM assignment. This respects idiom (xi) (no sibling references inside a single `alter` -- see [parser-idioms.md](parser-idioms.md)).
-- Rule MUST end with a semicolon (ERR-009). The last assignment before the semicolon must NOT have a trailing comma (ERR-010).
+- Rule MUST end with a semicolon (ERR-009). The last assignment before the semicolon must NOT have a trailing comma (ERR-010), and no stage may carry an empty item: two commas with only whitespace or comments between them, a comma straight after the stage keyword, or one straight before the next `|` (WARN-060).
+- A stray `,,` in the middle of an alter stage, a comma straight after the stage keyword, and a comma left before the next `|` when a stage's last assignment is deleted are all empty items, and WARN-060. It is a warning, not an error, because that the platform refuses an empty item is REASONED, not observed: no refusal of it, and no editor message for it, has been recorded. This bundle does not add a new error-severity check on an unobserved parser premise; ERR-013, still an error pending the owner's severity decision, is why. Delete the comma anyway: `scripts/verify_rule.py` refuses the rule, naming the line, rather than evaluate it as if the comma were not there, which is what it did until 2.18.1, so a rule carrying one printed the clean rule's map (reported by the pack-building session, 2026-11-11).
+- Every stage has a body. A stage keyword followed directly by the next `|` or the `;`, with only comments between, was reported by the pack-building session to install without error and never be applied (ERR-035). Deleting a stage's last assignment means deleting its keyword too. See [install-blockers.md](install-blockers.md).
 - The `filter` guards on `_raw_log != null` and nothing more -- not a tautology, and not a predicate that drops records (see "The leading filter is the null guard, and nothing else" in [pitfall-traps.md](pitfall-traps.md)).
 
 ## Extraction strategy decision tree
@@ -60,7 +63,7 @@ Assign in this order. Earlier categories first, since later ones often depend on
 2. Event classification: `xdm.event.type` -- a normalised category, decided PER RECORD rather than per feed. `xdm.event.type` is a free String, not a closed list: the values above are the common ones, and a source with its own vocabulary uses it. What the story checks require is a SUBSTRING match, so an authentication record needs a value containing `authentication` and a network record one containing `network` -- `"AUTH"` alone does not satisfy WARN-042, which is why the scaffolder emits `authentication` and `network` in full. See [record-classification.md](record-classification.md). Common values: `alert`, `network`, `authentication`, `email`, `file`, `process`, `endpoint_activity`, `audit`. Then `xdm.event.id`, `xdm.event.original_event_type`, `xdm.event.description`, `xdm.event.outcome`, and `xdm.event.operation` (`XDM_CONST.OPERATION_TYPE_*` -- e.g. `OPERATION_TYPE_AUTH_MFA` / `OPERATION_TYPE_AUTH_LOGIN` for AUTH events, `OPERATION_TYPE_AUDIT` for audit trails; omit only when no constant fits).
 3. Source and target identities: IPs, hostnames, ports, users.
 4. Domain-specific fields: `xdm.alert.`, `xdm.email.`, `xdm.network.`, `xdm.auth.`.
-5. Intermediate fields: for proxy or gateway devices between source and target.
+5. Intermediate fields: a hop the record NAMES that is not the device writing it -- an upstream proxy, a NAT translation address that is not the device's own interface. The device that wrote the record is the observer, never the intermediate (the observer law in [hard-rules.md](hard-rules.md)).
 
 ## Mandatory validation checklist
 
@@ -77,7 +80,8 @@ The bundled `scripts/lint_rule.py` covers all three families offline -- structur
 - `to_string()` wraps any `arrayindex()` output before passing to `split()` or `regextract()`.
 - No self-referencing XDM fields (`xdm.x = coalesce(xdm.x, tmp_y)` is INVALID, ERR-011).
 - No chained arrow operators (`column -> field -> subfield` is INVALID; use `json_extract_scalar`).
-- Rule ends with a semicolon (ERR-009). No trailing comma before the semicolon (ERR-010).
+- Rule ends with a semicolon (ERR-009). No trailing comma before the semicolon (ERR-010), and no empty item in any stage (WARN-060).
+- Every stage has a body once comments are stripped (ERR-035).
 - A null-guard `filter` is present as the first stage (and is NOT a tautology or a record-dropping predicate -- see "The leading filter is the null guard, and nothing else" in [pitfall-traps.md](pitfall-traps.md)).
 - Every XDM field path exists in [xdm-schema.md](xdm-schema.md) (ERR-020), and none is a banned internal-only field (ERR-029).
 - `_time` is NOT assigned in MODEL rules (WARN-018). Cortex sets it automatically; `_time` belongs to INGEST (parsing) rules.

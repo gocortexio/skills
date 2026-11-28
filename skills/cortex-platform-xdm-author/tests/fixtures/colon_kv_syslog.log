@@ -1,0 +1,3 @@
+<134>Nov 27 10:00:00 gw01 ExampleGW: 27Nov2026 10:00:00 accept gw01 >eth2 rule: 9; service_id: https; src: 192.0.2.10; dst: 198.51.100.20; proto: tcp; service: 443; s_port: 51544;
+<134>Nov 27 10:00:05 gw01 ExampleGW: 27Nov2026 10:00:05 drop gw01 >eth2 rule: 12; service_id: domain-udp; src: 192.0.2.11; dst: 198.51.100.21; proto: udp; service: 53; s_port: 40122;
+<134>Nov 27 10:00:09 gw01 ExampleGW - [action:"Accept"; rule:"14"; src:"192.0.2.12"; dst:"198.51.100.22"; proto:"tcp"; product:"Example Gateway; Firewall"]

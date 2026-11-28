@@ -28,7 +28,10 @@ the closed `EVENT_TAG` constant group and are written
 `XDM_CONST.EVENT_TAG_*`; the VIRTUALIZATION marker is written as the BARE
 STRING `"VIRTUALIZATION"` and there is no constant for it
 (see [xdm-const.md](xdm-const.md) and
-[house-conventions.md](house-conventions.md)).
+[house-conventions.md](house-conventions.md)). There is no XTI tag at all:
+Extended Threat Intelligence reads its fifteen fields on every record, tagged
+or not, so a record is never tagged for it and no `EVENT_TAG` member is
+invented ([xti-mapping.md](xti-mapping.md)).
 
 WHAT IS CLOSED IS THE CONSTANT GROUP, NOT THE FIELD. You cannot invent an
 `XDM_CONST.EVENT_TAG_*` member -- that is a compile-time namespace and a
@@ -99,7 +102,7 @@ nothing catches it. A record matching two discriminators takes the first
 branch of EACH chain independently, so a type chain ordered network-first
 beside a tags chain ordered login-first types a VPN login `network` while
 tagging it AUTHENTICATION. Both fields are populated, both values are
-legal, the linter sees two well-formed chains and the release gate is
+legal, the linter sees two well-formed chains and a release gate is
 green. This file shipped exactly that pairing until 2.0.2, three code
 blocks apart, which is the honest measure of how visible it is.
 
@@ -246,7 +249,14 @@ and look adjacent, but only one has a peer:
 
 An interface going down is a device status change, not a flow. Splitting
 on whether a peer exists leaves a smaller network story in which every
-record can supply the address the story is queried on.
+record can supply the address the story is queried on. The device's own
+address is never the peer: it is the observer, so it does not make a
+status record a flow, and it fills neither `xdm.source.ipv4` nor
+`xdm.target.ipv4` to satisfy the story (the observer law in
+[hard-rules.md](hard-rules.md); WARN-042 / WARN-043 do not count a value
+ERR-037 refuses or WARN-062 asks about; a device column WARN-062 would ask
+about counts once it is gated on its record class OR the header declares it
+as a resident agent).
 
 ### The outlier: an event BELOW the identity layer
 
@@ -283,7 +293,11 @@ real authentication failure from the story that exists to hold it.
 
 State the choice in the MAPPED header NOTES, because the ratio test will
 show the gap and the next reader needs to know it was decided rather than
-missed.
+missed. Where such a record has no client address, leave `xdm.source.ipv4`
+unmapped and give the reason in the header's NOT MAPPED section
+(`xdm.source.ipv4 -- <why the record carries none>`); WARN-042 then does not
+report it. Never fill it with the device's own address, which is the only
+address on the record and the one value the observer law forbids there.
 
 ### The partial case: can the record ANSWER the story's questions?
 
@@ -401,9 +415,31 @@ where the same verb has two unrelated senses. The structured token --
 the event code on the element, the `java.class.method` on the manager --
 says what the record IS, and it is the only thing that does.
 
+The same inheritance applies to a field mapped FOR matching rather than for
+classifying: when the raw value has several authors, a match on it inherits
+whatever the wrong author wrote. Map it so that only the party the
+detection is about can produce the match -- see "Only the party a
+detection is about may produce its match" in
+[transformation-patterns.md](transformation-patterns.md).
+
 Where a source genuinely offers no structured discriminator, say so in
 the MAPPED header and leave the records on the catch-all. Unclassified
 is a state a reviewer can see and fix; wrongly classified is not.
+
+Customer-authored text is never a discriminator, however structured it
+looks. An alert relayed from a source whose detections the customer
+writes -- a SIEM's analytic rules -- carries the customer's rule title,
+rule name and id, policy or detector id and custom-detail keys. They are
+the customer's vocabulary, not the vendor's: a chain keyed on them
+classifies the tenant the sample came from and nothing else. Read them
+into fields (`xdm.alert.name`, `xdm.alert.original_threat_name` and
+similar); classify, and pick a side, from the evidence the source
+structures, its entity types, roles and verdicts; and where that evidence
+cannot decide -- several addresses and no role, say -- map nothing rather
+than guess. Pin it with a sample whose titles and rule names are
+rewritten: every output field except the ones that carry those values
+must be unchanged. The single exception, its limits and its dates are in
+[hard-rules.md](hard-rules.md).
 
 ## The catch-all: keep the datamodel row count honest
 

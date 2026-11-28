@@ -122,7 +122,10 @@ NOT MAPPED
   protoPayload.request / response -- per-method free-form bodies; map a specific
                       field only when it has a worked XDM target
   protoPayload.authorizationInfo[] -- an array of permission grants/denials;
-                      reach an element with arrayindex(json_extract_array(...), N)
+                      read a scalar in element N with json_extract_scalar(
+                      _raw_log, "$.protoPayload.authorizationInfo[N].permission")
+                      (arrayindex over json_extract_array keeps a string's
+                      JSON quotes)
   resource.labels.* (beyond project_id) -- zone / location / instance labels;
                       add region/zone when the sample carries them
   cloud.service (CLOUD_SERVICE_TYPE) -- not completable; raw serviceName already in

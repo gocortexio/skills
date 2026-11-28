@@ -99,12 +99,12 @@ class name says what a record is; the prose never does.
 It has a named actor, a verb, a target object and an outcome:
 
 ```
-User Activity for User: 4008225 RequestId: 3436 Type: Deployment Deletion ObjectId: network:203.0.113.226:router-1:ip-interface-75:BFDConfiguration ObjectType: Bfd Config State: Success
+User Activity for User: 4730196 RequestId: 6283 Type: Deployment Deletion ObjectId: network:203.0.113.226:router-1:ip-interface-913:BFDConfiguration ObjectType: Bfd Config State: Success
 ```
 
 That is the AAA command-accounting shape: it maps to the process family
 with `OPERATION_TYPE_AUDIT` and no authentication tag. The THREAD is
-load-bearing here -- `http_8080 task-11` is the web interface while
+load-bearing here -- `http_8080 task-17` is the web interface while
 `DeployCleanWorker [1]` is an internal worker, so the log records the
 access channel a privileged change arrived on, which is worth keeping.
 

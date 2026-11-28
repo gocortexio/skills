@@ -5,15 +5,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Worked examples -- index
 
-Sixteen production-derived walkthroughs, covering every extraction pattern and each mapping story. Each takes a synthesised raw log sample and walks through to a complete, validated `[MODEL: dataset=..._raw]` rule. Load only the walkthrough whose pattern matches the log in front of you.
+Sixteen walkthroughs, covering every extraction pattern and each mapping story. Each walks a log source through to a `[MODEL: dataset=..._raw]` rule, and every rule lints with no error-severity finding (`tests/test_lint_rule.py` lints them all). Load only the walkthrough whose pattern matches the log in front of you.
 
-The final XQL in each walkthrough is a complete, validated rule reproduced verbatim. The vendor name in each header is real because the rules target real log formats; you would use the same `xdm.observer.vendor` string when authoring against those products. The raw log samples are synthesised with fake addresses (`acme.local`, `10.0.0.1`, `alice@example.com`) so no real customer data is reproduced.
+Walkthrough 02 prints the structural skeleton of its rule and lists what the complete rule adds; every other walkthrough prints its rule whole. The vendor name in each header is real because the rules target real log formats; you would use the same `xdm.observer.vendor` string when authoring against those products. Every log sample the walkthroughs carry is synthesised with fake addresses (`acme.local`, `10.0.0.1`, `alice@example.com`) so no real customer data is reproduced.
 
 ## Walkthroughs
 
 | # | File | Vendor / dataset | Pattern | Notes |
 | --- | --- | --- | --- | --- |
-| 1 | [01-cisco-wsa-pattern-b.md](worked-examples/01-cisco-wsa-pattern-b.md) | Cisco WSA / `cisco_websecurityappliance_raw` | B (syslog-wrapped positional) | Shortest rule (~123 LOC). Start here for a syslog-based pack. |
+| 1 | [01-cisco-wsa-pattern-b.md](worked-examples/01-cisco-wsa-pattern-b.md) | Cisco WSA / `cisco_websecurityappliance_raw` | B (syslog-wrapped positional) | About 150 lines besides the HTTP status chain. Positional splitting of a syslog-wrapped body; a forward proxy's requested host and destination address where XTI reads them (Recipe 16). Its header capture and network set still draw WARN-040 and WARN-043, so it is not a template for those. |
 | 2 | [02-aws-guardduty-nested-json.md](worked-examples/02-aws-guardduty-nested-json.md) | AWS GuardDuty / `amazon_aws_guardduty_raw` | D (nested JSON, cloud-native) | PascalCase/camelCase duals, directional-IP resolution, closed-list `XDM_CONST` mapping. Mid-length (~385 LOC). |
 | 3 | [03-extrahop-revealx-pattern-d-prime.md](worked-examples/03-extrahop-revealx-pattern-d-prime.md) | ExtraHop RevealX / `extrahop_revealx_raw` | D' (role-filtered array of objects) | Hardest pattern: `participants[]` projected per-scalar, banded scoring, MITRE constant mapping, `-> []` JSON-string cast. |
 | 4 | [04-trend-micro-vision-one-pattern-d.md](worked-examples/04-trend-micro-vision-one-pattern-d.md) | Trend Micro Vision One / `trendmicro_visionone_raw` | D (arrow operator on pre-parsed top-level columns; `_raw_log` is null) | `processChainInfo[0]` JSON re-extraction, `filters[]` projection, self-sufficient derivation of `tmp_source` / `tmp_severity_band` from raw. |
@@ -30,15 +30,13 @@ The final XQL in each walkthrough is a complete, validated rule reproduced verba
 | 15 | [15-gcp-cloud-audit.md](worked-examples/15-gcp-cloud-audit.md) | Google / Cloud Audit Logs | D (nested JSON) | Verb from `methodName`, outcome from `status.code`. |
 | 16 | [16-nokia-nfmp-management-plane.md](worked-examples/16-nokia-nfmp-management-plane.md) | Nokia / NFM-P (NSP) | B (syslog) + a nested application header | A management plane with NO authentication anywhere. Recipe 14 two-stage parse; `logged in` as a false friend; the audit trail as a command execution; continuation lines to the catch-all. |
 
-## Each walkthrough follows the same structure
+## What each walkthrough carries
 
-- Framing -- vendor, product, dataset, what the rule does.
-- Synthesised raw log sample -- 3-5 lines of fake-but-faithful data.
-- Field inventory -- what's in the sample, what data type, what it means.
-- Pattern selection -- which extraction pattern from [extraction-patterns.md](extraction-patterns.md) applies and why.
-- Field-anchor lookups -- what `scripts/lookup_anchor.py` returns for the key vendor fields, and what gets selected.
-- The full rule -- verbatim from the corresponding pack's `datamodel.xql`.
-- Key decisions called out -- banded scoring, companion pairs, NOT MAPPED reasoning, self-sufficient derivation.
+Every walkthrough frames the vendor, product and dataset and what the rule does, prints the rule, and calls out its key decisions. The rest depends on what the walkthrough teaches, and not every walkthrough carries a raw log sample:
+
+- 01-05, one extraction pattern each, carry the full sequence: a synthesised raw log sample (fake-but-faithful data), a field inventory (what is in the sample, its data type and what it means), the pattern chosen from [extraction-patterns.md](extraction-patterns.md) and why, the field-anchor lookups (what `scripts/lookup_anchor.py` returns for the key vendor fields, and what gets selected), the rule, and the key decisions (banded scoring, companion pairs, NOT MAPPED reasoning, self-sufficient derivation).
+- 06 and 07 follow one canonical event through two wire formats: each format carries its sample line and its rule, and the JSON form carries a field inventory. 07 adds a third rule for a dual-story record.
+- 08-16 carry no raw log sample. Each describes the records it handles in its introduction, 08 and 16 with a shape census and 16 with a record-shape template, then prints the rule, the fields left NOT MAPPED with reasons, and a checklist. The rules of 13, 14 and 15 are scored field for field against the sample records in `tests/corpus/mapping_matrix.json` (`scripts/score_mappings.py`); to exercise any of the others offline, write a sample from the shapes the walkthrough describes and run `scripts/verify_rule.py` on it.
 
 ## A MODEL rule never reads a parser-stamped anchor
 

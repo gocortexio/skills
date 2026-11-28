@@ -119,6 +119,10 @@ Vision One's shared parser stamps two anchors that a MODEL rule must NOT read (C
 // and other connected products. The two source values are treated
 // as synonyms; the filter accepts either.
 //
+// OBSERVER AS PARTY
+//   xdm.source.ipv4       -- gate detection_is_host; class workbenchAlert; role resident agent
+//   xdm.source.ipv4       -- gate detection_is_host; class detections; role resident agent
+//
 // SPDX-FileCopyrightText: GoCortexIO
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -237,13 +241,29 @@ filter
     effective_integrity_level = chain_integrity_level
 
 // -- Stage 9: Resolve effective IP addresses --------------------------------
+// The endpoint is the host the Trend agent runs on. On a host-scoped
+// detection (a file or process event) it IS the party and stands for the
+// source; on a network detection the record's own src decides, and the
+// endpoint is never preferred over it. That is the observer law's
+// resident-agent carve-out (references/hard-rules.md): the choice is made
+// at the xdm.source.ipv4 assignment, on two record-class temps, and the
+// header declares the field under OBSERVER AS PARTY.
 | alter
-    effective_source_ipv4 = arrayindex(regextract(coalesce(
+    detection_is_network = if(
+        to_string(detail -> src) != null, "yes",
+        to_string(detail -> dst) != null, "yes")
+| alter
+    detection_is_host = if(detection_is_network = null, "yes")
+| alter
+    network_source_ipv4 = arrayindex(regextract(
+        arraystring(detail -> src[], ","), "\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}"), 0),
+    endpoint_ipv4 = arrayindex(regextract(coalesce(
         arraystring(endpoint_ip_array, ","),
-        arraystring(detail -> interestedIp[], ","),
-        arraystring(detail -> src[], ",")), "\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}"), 0),
+        arraystring(detail -> interestedIp[], ",")), "\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}"), 0),
     effective_target_ipv4 = arrayindex(regextract(
-        arraystring(detail -> dst[], ","), "\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}"), 0)
+        arraystring(detail -> dst[], ","), "\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}"), 0),
+    // One spelling of the destination host (O10): no trailing root dot.
+    dest_host_name = if(dest_host = ".", dest_host, rtrim(dest_host, "."))
 
 // -- Stage 10: Map XDM fields ----------------------------------------------
 | alter
@@ -304,7 +324,9 @@ filter
         "@element" ~= "TA0042", XDM_CONST.MITRE_TACTIC_RESOURCE_DEVELOPMENT,
         "@element")),
 
-    xdm.source.ipv4 = effective_source_ipv4,
+    xdm.source.ipv4 = if(
+        detection_is_network = "yes", network_source_ipv4,
+        detection_is_host = "yes", endpoint_ipv4),
     xdm.source.port = source_port,
     xdm.source.user.username = effective_process_user,
     xdm.source.user.domain = effective_process_user_domain,
@@ -328,6 +350,9 @@ filter
     xdm.target.host.ipv4_addresses = if(effective_target_ipv4 != null, arraycreate(effective_target_ipv4), null),
     xdm.target.port = dest_port,
     xdm.target.host.hostname = dest_host,
+    // XTI reads a party's domain only in the FQDN, so the dotted dhost goes
+    // there too, from the same temp, under Recipe 16's name tests.
+    xdm.target.host.fqdn = if(dest_host_name ~= "^[A-Za-z0-9._-]*[A-Za-z][A-Za-z0-9._-]*$" and dest_host_name !~= "(?:^|\.)(?:[0-9]+|0[xX][0-9A-Fa-f]*)$" and dest_host_name ~= "[A-Za-z0-9_-]\.[A-Za-z0-9_-]", dest_host_name),
     xdm.target.file.filename = object_file_name,
     xdm.target.file.path = coalesce(object_file_path, file_path_name),
     xdm.target.file.directory = file_path,
@@ -348,6 +373,8 @@ filter
 - Arrow operator throughout. Every read from `detail` uses `detail -> field`. No `json_extract_scalar` on `detail` itself -- `detail` is a typed Object, not a JSON string.
 - `processChainInfo[]` second-stage extraction. The array elements are JSON STRINGS (the first level was parsed, the second level was left as strings). Once you grab `arrayindex(..., 0)`, the string goes through `to_string()` + `json_extract_scalar(..., "$.X")` to read the inner fields. This is Pattern A re-applied inside a Pattern D rule.
 - `filters[]` MITRE extraction. Each filter object has a `mitreTacticIds` field that holds a comma-separated string of TA IDs. The rule uses `arraymap` with `json_extract_scalar`, then `arraydistinct` to dedupe across filters. The `xdm.alert.mitre_tactics` assignment maps each ID to its `XDM_CONST.MITRE_TACTIC_*` constant.
+- The source address is chosen by detection type. The endpoint is the host the Trend agent is resident on, so on a host-scoped detection (a file or process event) it IS the party and stands for the source -- the resident-agent carve-out of the observer law in [hard-rules.md](../hard-rules.md). On a network detection, one that carries `src` or `dst`, the record's own `src` decides. Until 2.19.0 the endpoint outranked `src` on every record, so on an inbound network detection the remote party, the address worth matching an indicator against, reached no field Extended Threat Intelligence reads.
+- The destination host reaches XTI. `dhost` names the host the detection is about, `malware-c2.example.com` in the sample, and XTI reads a domain only in `xdm.target.host.fqdn`, so the rule writes it there as well as to `xdm.target.host.hostname`, from the same temp: a dotted name under Recipe 16's name tests in [extraction-recipes.md](../extraction-recipes.md), with the trailing root dot stripped (O10). Until 2.19.0 it reached the hostname leaf alone, which XTI does not read. The endpoint's own name, `endpointHostName`, stays out of `xdm.source.host.fqdn`: it names the host the agent runs on, and the observer law refuses a resident agent's identity in any host FQDN, declared or not ([hard-rules.md](../hard-rules.md)).
 - `effective_*` two-source coalesce. Process fields can come from EITHER the top-level `detail -> processName`/etc. OR the `processChainInfo[0]` JSON object. The `effective_*` temps coalesce both, preferring the top-level (more reliable when present).
 - `xdm.session_context_id = detection_uuid` -- Vision One uses the detection UUID as a per-event correlation handle so the rule exposes it as the session context ID (which downstream detection-engineering rules can join on). See [compatibility-notes.md](../compatibility-notes.md) for the `_gc_raw` caveats around `xdm.session_context_id`.
 - `xdm.event.outcome` derived from action vocabulary. The action result strings come from a closed vendor vocabulary (`Quarantine`, `Block`, `Delete`, `Clean`, `Pass`, etc.). The if-chain maps these to `XDM_CONST.OUTCOME_*`. Anything unrecognised falls to `OUTCOME_UNKNOWN`.

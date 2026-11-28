@@ -7,7 +7,7 @@ its own, so a shared import path does not exist at runtime. It is COMPLETE as it
 needs no sibling bundle present to run. The pack-building harness carries the canonical copy and
 the written standard, and when the bundles are checked out together a test there refuses drift.
 
-A standard with no check becomes a paragraph, which is the failure LAW A24 exists to close.
+A standard with no check becomes a paragraph, which is the failure this file exists to close.
 
 WHAT IS DELIBERATELY NOT HERE. A British English check was written, measured across all four
 bundles and REJECTED before it shipped. The estate is already British -- behaviour 55, colour 3,
@@ -44,11 +44,11 @@ STANDARD_CEILING = 5000
 #: ceiling fails, which is what stops this list being a place to hide.
 #: Bundles declared OVER the standard ceiling, with the mark and the argument for it.
 #:
-#: EMPTY, and that is the point. The harness sat here from the day this file was written, at
-#: 25,000 words and then 14,800, with the note "target is the standard ceiling". It reached it at
-#: 2.50.0: the law register, the ground rules, the banner templates, the instrument contract and
-#: version discipline all moved to references, and the card came down to roughly 4,200 words --
-#: an INDEX to a thirteen-phase method rather than the method itself.
+#: EMPTY, and that is the point. One bundle sat here from the day this file was written, at
+#: 25,000 words and then 14,800, with the note "target is the standard ceiling". It reached it
+#: when its law register, ground rules, banner templates, instrument contract and version
+#: discipline all moved to references, and the card came down to roughly 4,200 words -- an
+#: INDEX to a thirteen-phase method rather than the method itself.
 #:
 #: A bundle added here must carry a real argument, not a number. The entry is the argument.
 OVER_STANDARD = {}
@@ -59,14 +59,22 @@ OVER_STANDARD = {}
 PROJECT_BUNDLES = (
     "cortex-content-pack-go-again",
     "cortex-platform-advisory-consultant",
+    "cortex-platform-agentic-response",
     "cortex-platform-correlation-author",
     "cortex-platform-playbook-author",
     "cortex-platform-xdm-author",
 )
 
-#: The harness. It may point AT an instrument, because dispatch is its job. An instrument may not
-#: point back, and may not point sideways at another instrument.
+#: The harness. It may point AT an instrument, and should name every instrument it dispatches
+#: to, because dispatch is its job. An instrument may not cite a path back into it or sideways
+#: into another instrument. An instrument may still NAME another instrument in prose; it may not
+#: name the harness at all, because every instrument ships and works without it. That second
+#: half is the owner's rule of 2026-11-22, and test_no_instrument_names_the_harness refuses it.
 HARNESS = "cortex-content-pack-go-again"
+
+#: The harness by its directory name and by the short name it goes by. Matched case-insensitively
+#: by test_no_instrument_names_the_harness, because the short name is written in more than one case.
+_NAMES_THE_HARNESS = re.compile("|".join(re.escape(n) for n in (HARNESS, "go-again")), re.I)
 
 _CROSS_BUNDLE_PATH = re.compile(
     r"(" + "|".join(PROJECT_BUNDLES) + r")/([A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+)")
@@ -85,6 +93,19 @@ def _text_files():
         for f in sorted(BUNDLE.rglob(ext)):
             if GENERATED & set(f.parts) or f.name == "LICENSE":
                 continue
+            yield f
+
+
+def _every_file():
+    """Every file in the bundle WHATEVER its extension, LICENSE and generated output excluded.
+
+    Not a list of extensions. One was tried first and read seven formats, while the bundles
+    shipped JSONL corpora and log, KV and CEF fixtures it never opened, so a name in any of them
+    passed. A file that names something ships it whatever its suffix, so the walk takes them all
+    and the reader decodes with replacement: a file that is not clean UTF-8 is still read, and
+    only a file that stores its text encoded, a compressed asset for one, hides what is inside."""
+    for f in sorted(BUNDLE.rglob("*")):
+        if f.is_file() and not GENERATED & set(f.parts) and f.name != "LICENSE":
             yield f
 
 
@@ -181,12 +202,13 @@ def test_no_instrument_cites_a_path_inside_another_bundle():
     The harness may point AT an instrument, because dispatch is its job. An instrument may not
     point back, and may not point sideways: a path into a bundle the reader has not installed is
     a citation they cannot open, and following it is not optional when it is where the rule
-    actually lives. This is the same defect phase 902 reports as "a claim resting on a source the
-    reader cannot see", one layer down.
+    actually lives. This is the same defect a publication review reports as "a claim resting on
+    a source the reader cannot see", one layer down.
 
-    NAMING another bundle in prose is fine and stays fine -- provenance, credit, and "that bundle
-    owns this" are all things a standalone reader loses nothing by reading. It is the PATH that
-    breaks, so only a path is matched.
+    NAMING another INSTRUMENT in prose is fine and stays fine -- provenance, credit, and "that
+    bundle owns this" are all things a standalone reader loses nothing by reading. It is the PATH
+    that breaks, so only a path is matched here. Naming the HARNESS is not fine, path or no path,
+    and is refused by a different test, test_no_instrument_names_the_harness, below.
 
     TWO ARMS, because the first one alone never matched anything. It looks for a path PREFIXED
     with a bundle's own directory name, and nobody writes those thirty characters before a
@@ -240,20 +262,101 @@ def test_no_instrument_cites_a_path_inside_another_bundle():
                     unresolved.append(f"{f.relative_to(BUNDLE)}:{i} cites {target}")
 
     assert not bad, (
-        f"{len(bad)} path(s) into another bundle: {bad[:6]}. Name the other bundle in prose if it "
-        "helps, but state the FACT rather than citing a file this reader may not have installed."
+        f"{len(bad)} path(s) into another bundle: {bad[:6]}. Name the other instrument in prose "
+        "if it helps, but state the FACT rather than citing a file this reader may not have "
+        "installed."
     )
     assert not unresolved, (
         f"{len(unresolved)} path(s) that do not resolve inside this bundle: {unresolved[:6]}. "
-        "A reader who installed this skill alone cannot open any of them. Name the owning bundle "
-        "in prose, or point at the file in THIS bundle that carries the fact."
+        "A reader who installed this skill alone cannot open any of them. Name the owning "
+        "instrument in prose, or point at the file in THIS bundle that carries the fact."
+    )
+
+
+def _changelog_above_its_history():
+    """(line number, line) for each line of CHANGELOG.md above its history: the preamble from the
+    top of the file, then the first '## ' section, its heading included and the next heading not.
+    A file with no '## ' heading has no history, so every line is returned. Numbered as the file
+    is, so a finding can be opened."""
+    lines = (BUNDLE / "CHANGELOG.md").read_text(encoding="utf-8", errors="replace").splitlines()
+    out = []
+    in_newest = False
+    for i, line in enumerate(lines, 1):
+        if line.startswith("## "):
+            if in_newest:
+                break
+            in_newest = True
+        out.append((i, line))
+    return out
+
+
+def test_no_instrument_names_the_harness():
+    """Every instrument ships, and works, without the harness.
+
+    The owner's rule of 2026-11-22: skills can reference skills, but they cannot reference the
+    conductor; the conductor can and should reference them, because it is in charge, and every
+    skill can ship without it. So an instrument may NAME another instrument in prose -- the path
+    test above still refuses a path into one -- and may not name the harness at all. Nor may it
+    lean on what only the harness owns: its phases, its laws, its gate, its pages. Where an
+    instrument describes a process the harness runs, it describes the PROCESS ("a release gate
+    that lints only modelling rules will not read it"). Where it relies on a fact only the harness
+    states, it restates the FACT, because knowledge belongs to instruments anyway. An
+    instrument's own phases, stages and laws are its own and are fine, and a pack-building
+    session named as the source of an observation is an actor, not the harness, and is fine too.
+
+    ONLY THE NAME IS MATCHED, so this control is narrower than the rule, the same shape as the path
+    test above. "The maestro", "the harness", a phase number and a law number all fall under the
+    rule when they mean the harness's, and none can be matched honestly: an instrument has phases,
+    stages and laws of its own, and a harness is also a test harness and an evaluation harness.
+    Those are judged at review. The directory name and "go-again" cannot mean anything but the
+    harness, in any case, so they are what fails. Every file in the bundle is read, whatever its
+    extension -- a page, a script, a JSON asset, a JSONL corpus, a log fixture -- because a name
+    in any of them ships exactly as one in a page does; when this test was written, one
+    instrument carried the name in a JSON asset and three carried it in a test or a script.
+    LICENSE and generated output are not read, and a compressed asset is read as the bytes it
+    ships, so a name compressed inside it is not seen.
+
+    THE CHANGELOG'S HISTORY IS EXEMPT, AND ITS NEWEST ENTRY IS NOT. The owner ruled the same day
+    that old entries are left as they are: an entry records what was true when it was released,
+    and this project does not rewrite history to keep a checker quiet. The newest entry -- the
+    first "## " section -- is the one being written under the rule, so it is read like any other
+    page, and from here on no release names the harness in its own record. The preamble above it
+    is neither history nor an entry, and it ships with every release, so it is read too.
+
+    THIS FILE IS EXEMPT, because it has to name what it refuses: HARNESS above is the harness's
+    directory name, the pattern this test matches is built from it, and the skip below is how the
+    harness passes. The file is copied byte for byte into every bundle, so the name cannot be
+    left out of the instruments' copies and kept in the harness's. Everywhere else it keeps the
+    rule: it rests on no law, phase or page of the harness.
+    """
+    if BUNDLE.name == HARNESS:
+        pytest.skip("the harness names the instruments it dispatches to; that is its job")
+    me = pathlib.Path(__file__).resolve()
+    changelog = (BUNDLE / "CHANGELOG.md").resolve()
+    bad = []
+    for f in _every_file():
+        if f.resolve() in (me, changelog):
+            continue
+        for i, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            m = _NAMES_THE_HARNESS.search(line)
+            if m:
+                bad.append(f"{f.relative_to(BUNDLE)}:{i} names {m.group(0)}")
+    for i, line in _changelog_above_its_history():
+        m = _NAMES_THE_HARNESS.search(line)
+        if m:
+            bad.append(f"CHANGELOG.md:{i} (above its history) names {m.group(0)}")
+    assert not bad, (
+        f"{len(bad)} line(s) naming the harness:\n  " + "\n  ".join(bad) + "\nAn instrument "
+        "ships and works without it. Describe the process rather than the bundle that runs it, "
+        "and restate any fact this bundle relies on rather than pointing at where the harness "
+        "states it. Another instrument may still be named."
     )
 
 
 def test_a_bundle_over_the_standard_ceiling_is_declared_with_a_reason():
-    """An exception has to be argued for, not merely taken. Same shape as the gate's own
-    SPLIT_VERDICT register: the list is the argument, and an entry with no reason is a bundle
-    quietly opting out of the only control that constrains its size."""
+    """An exception has to be argued for, not merely taken. Same shape as any register of
+    exceptions: the list is the argument, and an entry with no reason is a bundle quietly opting
+    out of the only control that constrains its size."""
     if BUNDLE.name not in OVER_STANDARD:
         assert len(_body().split()) <= STANDARD_CEILING
         return

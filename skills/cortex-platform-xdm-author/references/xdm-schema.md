@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: GoCortexIO
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-# XDM schema -- 643 fields (12 categories)
+# XDM schema -- 642 fields (12 categories)
 
 Every field below is a valid XDM field path. Only map to fields listed here. Any field path not in this list will cause a validation error or internal error in the Cortex IDE.
 
@@ -326,7 +326,6 @@ This file is a snapshot of the published XDM field set. Refresh it when the sche
   xdm.target.user.domain -- String
   xdm.target.user.employee_id -- String
   xdm.target.user.first_name -- String
-  xdm.target.user.group -- Boolean
   xdm.target.user.groups -- String (Array)
   xdm.target.user.identifier -- String
   xdm.target.user.identity_type -- XDM_CONST.IDENTITY_TYPE

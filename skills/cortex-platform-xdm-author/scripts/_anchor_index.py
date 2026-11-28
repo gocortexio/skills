@@ -13,6 +13,7 @@ Public surface:
     build_reverse_index  dict -> dict   (synonym -> ranked xdm.* candidates)
     forward_synonyms     (dict, xdm_path) -> ranked vendor synonyms
     related_fields       (xdm_path) -> companion / mirror partners
+    observer_filtered    (synonym, xdm_path) -> bool, the observer-law filter
 
 Python 3.9+ stdlib only.
 """
@@ -23,6 +24,14 @@ import json
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _xti import (  # noqa: E402
+    OBSERVER_COLUMNS,
+    OBSERVER_ID_COLUMNS,
+    RESIDENT_AGENT_COLUMNS,
+    XTI_FIELDS,
+)
 
 
 SELF_DIR = Path(__file__).resolve().parent
@@ -73,6 +82,34 @@ def load_anchors() -> dict:
         sys.exit(2)
 
 
+_PARTY_PREFIXES = ("xdm.source.", "xdm.target.", "xdm.intermediate.")
+
+
+def observer_filtered(synonym: str, xdm_path: str) -> bool:
+    """True when the index must not offer ``xdm_path`` for ``synonym``.
+
+    The observer law (references/hard-rules.md): a column naming the device
+    that wrote or relayed the record is never a party, so no party field is
+    offered for it; a resident agent's column stands for its host only on a
+    host-scoped record, so no XTI field is offered for it. A column that
+    is not a device id is not offered xdm.observer.unique_identifier. The shipped
+    asset is the corpus as measured and is left unchanged; this filter is
+    applied wherever the index is read, which is the one place the
+    scaffolder and lookup_anchor.py both pass through. Release 2.4.0
+    corrected one such pair by hand (field_impact.json); this removes the
+    class."""
+    key = normalise_synonym(synonym)
+    if key in OBSERVER_COLUMNS:
+        # And an address never takes xdm.observer.unique_identifier, which
+        # is for a stable serial or device id (hard-rules.md).
+        return xdm_path.startswith(_PARTY_PREFIXES) or (
+            xdm_path == "xdm.observer.unique_identifier"
+            and key not in OBSERVER_ID_COLUMNS)
+    if key in RESIDENT_AGENT_COLUMNS:
+        return xdm_path in XTI_FIELDS
+    return False
+
+
 def forward_synonyms(data: dict, xdm_path: str) -> list:
     """Vendor synonyms historically mapped to ``xdm_path``, ranked by
     descending per-synonym count. Drives the ``--reverse`` lookup: given
@@ -88,7 +125,7 @@ def forward_synonyms(data: dict, xdm_path: str) -> list:
     return [
         {"synonym": s.get("synonym"), "count": s.get("count", 0)}
         for s in syns
-        if s.get("synonym")
+        if s.get("synonym") and not observer_filtered(s.get("synonym"), xdm_path)
     ]
 
 
@@ -96,18 +133,22 @@ def forward_synonyms(data: dict, xdm_path: str) -> list:
 # member of a group lists the others as related: when you map one, the
 # others are usually mapped together. Expanded into a symmetric lookup
 # below.
+#
+# No cross-side ADDRESS or HOST pair is listed (2.19.0). Those pairs read
+# as "map the one address to both sides", and on a device status record
+# the one address is the device's own, which the observer law forbids in
+# every XTI field; XTI reads both sides anyway, so a mirror adds no
+# indicator coverage. The single-entity mirror, for a non-observer entity
+# only, is in references/transformation-patterns.md.
 _RELATED_GROUPS = [
-    ["xdm.source.ipv4", "xdm.target.ipv4"],
     ["xdm.source.ipv4", "xdm.source.host.ipv4_addresses"],
     ["xdm.target.ipv4", "xdm.target.host.ipv4_addresses"],
-    ["xdm.source.host.ipv4_addresses", "xdm.target.host.ipv4_addresses"],
     ["xdm.source.user.username", "xdm.source.user.upn"],
     ["xdm.target.user.username", "xdm.target.user.upn"],
     ["xdm.source.user.username", "xdm.target.user.username"],
     ["xdm.source.user.username", "xdm.source.user.identifier"],
     ["xdm.source.host.hostname", "xdm.source.host.fqdn"],
     ["xdm.target.host.hostname", "xdm.target.host.fqdn"],
-    ["xdm.source.host.hostname", "xdm.target.host.hostname"],
     ["xdm.event.outcome", "xdm.observer.action"],
     ["xdm.event.log_level", "xdm.alert.severity"],
     ["xdm.event.type", "xdm.event.original_event_type"],
@@ -141,7 +182,7 @@ def build_reverse_index(data: dict) -> dict:
         example_vendors = entry.get("exampleVendors") or []
         for syn in entry.get("synonyms") or []:
             key = normalise_synonym(syn.get("synonym"))
-            if not key:
+            if not key or observer_filtered(key, xdm_path):
                 continue
             count = syn.get("count", 0)
             reverse.setdefault(key, []).append(

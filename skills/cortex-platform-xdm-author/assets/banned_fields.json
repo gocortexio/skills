@@ -16,6 +16,11 @@
       "path": "xdm.intermediate.cloud.source_type",
       "reason": "Internal-only XCloud asset-inventory field: the intermediate asset type (example values t2.micro, t3.medium, gp2, gp3). It belongs to the XCloud asset data model, not the event/log surface a MODEL rule writes into, so Cortex rejects it with 'not part of the selected data model'.",
       "alternative": "Map xdm.intermediate.cloud.provider reliably, and set xdm.intermediate.cloud.service (CLOUD_SERVICE_TYPE) only on a confident known match. If the raw service name maps to no constant, record it in the NOT MAPPED block rather than assigning a String home."
+    },
+    {
+      "path": "xdm.target.user.group",
+      "reason": "Listed in the upstream schema as a Boolean, but not part of the data model a MODEL rule validates against. Reported by the pack-building session on 2026-10-27: pasted into the console's data model rule editor, a modelling rule assigning it was refused with 'xdm.target.user.group is not part of the selected data model'. Through a pack install the same rule produced a 101704 polling timeout naming nothing, about an hour in state 'Installing', and no change to the installed version. No upstream modelling rule assigns it.",
+      "alternative": "Put the group's NAME in xdm.target.user.groups (String array) when the record names one. A bare 'the target is a group' flag has no event-model home: record it in the NOT MAPPED block, or in xdm.event.description if an analyst needs it."
     }
   ]
 }

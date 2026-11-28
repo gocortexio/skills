@@ -291,10 +291,6 @@ class TestNormalisation(unittest.TestCase):
         self.assertEqual(normalise_synonym("src__ip__"), "src_ip")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestFortiGateNativeSeeds(unittest.TestCase):
     """The curated FortiGate-native dialect (2.4.0)."""
 
@@ -382,3 +378,97 @@ class TestMobileAppIntegritySeeds(unittest.TestCase):
                     f"{path} lost the class label that stands in for the "
                     f"unnamed source",
                 )
+
+
+
+class TestIndexHygiene(unittest.TestCase):
+    """2.21.0: the index's own ordering and caps, which a merge or a hand
+    edit can break without changing any lookup a test makes. Each synonym
+    list is sorted by count descending, then in the order the extractor
+    wrote (punctuation, then digits, then letters); synonyms_simple is that
+    list's names in the same order; exampleVendors holds at most 12."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.j = read_json("assets/field_anchors.json")
+
+    @staticmethod
+    def _key(syn):
+        return (-syn["count"], tuple(
+            (0 if not c.isalnum() else 1 if c.isdigit() else 2, c) for c in syn["synonym"]))
+
+    def test_synonyms_are_in_the_documented_order(self):
+        for path, a in self.j["anchors"].items():
+            with self.subTest(path=path):
+                self.assertEqual(a["synonyms"], sorted(a["synonyms"], key=self._key))
+
+    def test_synonyms_simple_follows_synonyms(self):
+        for path, a in self.j["anchors"].items():
+            with self.subTest(path=path):
+                self.assertEqual(a["synonyms_simple"], [s["synonym"] for s in a["synonyms"]])
+
+    def test_example_vendors_are_capped(self):
+        for path, a in self.j["anchors"].items():
+            with self.subTest(path=path):
+                self.assertLessEqual(len(a["exampleVendors"]), 12)
+                self.assertEqual(len(a["exampleVendors"]), len(set(a["exampleVendors"])))
+
+    def test_no_synonym_carries_an_array_marker(self):
+        # A name the profiler never looks up is dead weight: it emits a
+        # leaf or a parent-qualified leaf, never "[]".
+        for path, a in self.j["anchors"].items():
+            for syn in a["synonyms_simple"]:
+                with self.subTest(path=path, synonym=syn):
+                    self.assertNotIn("[", syn)
+
+
+class TestReviewedAdditions(unittest.TestCase):
+    """2.21.0: a sample of the vendor field names added after review, each
+    resolving to the path its vendor's own rules use."""
+
+    def test_each_resolves_to_its_path(self):
+        rev = build_reverse_index(read_json("assets/field_anchors.json")["anchors"])
+        for name, path in (
+            ("currentconnectionid", "xdm.network.session_id"),
+            ("childproc_pid", "xdm.target.process.pid"),
+            ("email_source_ip", "xdm.source.ipv4"),
+            ("connection_country", "xdm.source.location.country"),
+        ):
+            with self.subTest(name=name):
+                self.assertIn(path, [c["xdm_path"] for c in rev.get(name, [])])
+
+
+
+class TestCarrierFieldAdditions(unittest.TestCase):
+    """2.22.0: carrier voice, RADIUS accounting, SIP proxy and network-device
+    field names, each the vendor's own key, judged unanimously by four
+    reviews. A sample, each resolving to its path; the RADIUS counters keep
+    the direction RFC 2866 defines (Input is what the NAS received from the
+    user, so the user sent it)."""
+
+    def test_each_resolves_to_its_path(self):
+        rev = build_reverse_index(read_json("assets/field_anchors.json")["anchors"])
+        for name, path in (
+            ("acct_session_id", "xdm.network.session_id"),
+            ("acct_input_octets", "xdm.source.sent_bytes"),
+            ("acct_output_octets", "xdm.target.sent_bytes"),
+            ("framed_ip_address", "xdm.source.ipv4"),
+            ("net_calling_number", "xdm.source.user.identifier"),
+            ("net_called_number", "xdm.target.user.identifier"),
+            ("sip_method", "xdm.event.operation_sub_type"),
+            ("h323_disconnect_cause", "xdm.event.outcome_reason"),
+            ("remoteipaddress", "xdm.source.ipv4"),
+        ):
+            with self.subTest(name=name):
+                self.assertIn(path, [c["xdm_path"] for c in rev.get(name, [])])
+
+    def test_a_vendor_with_no_dataset_prefix_adds_no_example_vendor(self):
+        anchors = read_json("assets/field_anchors.json")["anchors"]
+        for path in ("xdm.network.session_id", "xdm.source.user.identifier"):
+            for token in ("ribbon", "nokia", "kamailio", "audiocodes", "dialogic"):
+                with self.subTest(path=path, token=token):
+                    self.assertNotIn(token, anchors[path]["exampleVendors"])
+
+
+if __name__ == "__main__":
+    unittest.main()

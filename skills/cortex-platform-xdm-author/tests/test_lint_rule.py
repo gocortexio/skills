@@ -126,6 +126,10 @@ class TestSyntacticRules(unittest.TestCase):
         ("err028_underscore_temp.xql", "ERR-028"),
         ("err029_banned_cloud_source_type.xql", "ERR-029"),
         ("err034_unquoted_reserved_read.xql", "ERR-034"),
+        ("err035_empty_stage.xql", "ERR-035"),
+        ("err036_contains_dollar.xql", "ERR-036"),
+        ("warn060_empty_item.xql", "WARN-060"),
+        ("warn061_timestamp_without_z.xql", "WARN-061"),
         ("warn014_quoted_const.xql", "WARN-014"),
         ("warn035_scalar_into_array.xql", "WARN-035"),
         ("warn037_loglevel_severity.xql", "WARN-037"),
@@ -259,7 +263,7 @@ filter _raw_log != null
         tmp_upn != null, XDM_CONST.IDENTITY_TYPE_USER,
         XDM_CONST.IDENTITY_TYPE_UNKNOWN),
     xdm.source.user.user_type = if(
-        tmp_upn contains "$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
+        tmp_upn ~= "\\$$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
         lowercase(tmp_upn) ~= "^svc[-_.]|service", XDM_CONST.USER_TYPE_SERVICE_ACCOUNT,
         XDM_CONST.USER_TYPE_REGULAR),
     xdm.source.ipv4 = tmp_src,
@@ -383,7 +387,7 @@ filter _raw_log != null
             ("xdm.source.user.identity_type", "XDM_CONST.IDENTITY_TYPE_USER"),
             ("xdm.source.user.user_type", "XDM_CONST.USER_TYPE_REGULAR"),
             ("xdm.source.user.user_type",
-             'if(user_col contains "$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT, '
+             'if(user_col ~= "\\$$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT, '
              "XDM_CONST.USER_TYPE_REGULAR)"),
         ):
             vios = [
@@ -1368,7 +1372,8 @@ class TestStoryMarkerEdgeCases(unittest.TestCase):
                 if v["rule_id"] == "WARN-042"
                 and "correlation key" in v["message"]]
         self.assertEqual(len(hits), 1, hits)
-        # A raw-mapped upn is never second-guessed.
+        # A raw-mapped upn draws no static-literal finding. It is not left alone: a bare
+        # column whose name does not say it holds a UPN draws the shape-guard finding instead.
         ok = rule.replace('xdm.source.user.upn = ""',
                           "xdm.source.user.upn = tmp_u")
         self.assertEqual(
@@ -1891,6 +1896,44 @@ class TestWarn049HardcodedLiteral(unittest.TestCase):
         )
         self.assertNotIn("WARN-049", self._ids(rule))
 
+    def _branch(self, op: str, lit: str) -> str:
+        return (
+            self._HEAD
+            + f'    tmp_t = if(tmp_prompt {op} "{lit}", "turn", "")\n'
+            "| alter\n    xdm.event.description = tmp_t\n;\n"
+        )
+
+    def test_markup_delimiter_token_not_flagged(self):
+        # A literal that IS one markup delimiter token is a tag, not a
+        # path, even though its closing form carries a slash: [/INST] and
+        # <</SYS>> from one chat-template family, </s> from another, an
+        # XML-style </system>. Both cases, because the rule that raised
+        # this lowercased its text first. Red on 2.15.0 for every subtest.
+        for op in ("contains", "="):
+            for tok in ("[/INST]", "[/inst]", "</s>", "</system>", "<</SYS>>"):
+                with self.subTest(op=op, token=tok):
+                    self.assertNotIn("WARN-049", self._ids(self._branch(op, tok)))
+
+    def test_path_inside_brackets_still_flagged(self):
+        # The exemption is a literal that IS one token, not a slash
+        # anywhere inside brackets. A multi-segment path wrapped in
+        # brackets, a token followed by a path, a hyphenated tag and a
+        # bare path all still fire.
+        for lit in ("[/api/v1/keys]", "</var/log/secure>", "[/INST] /keys/",
+                    "</tool-call>", "/inst"):
+            with self.subTest(literal=lit):
+                self.assertIn("WARN-049", self._ids(self._branch("contains", lit)))
+
+    def test_a_run_of_tokens_is_not_exempt(self):
+        # A stated limit, not a goal: the exemption is ONE token. A token
+        # with a trailing space or a run of tokens still fires, because
+        # exempting runs would also exempt "[/admin] [/keys]". Widening
+        # this means re-measuring the estates the narrow form was
+        # measured on.
+        for lit in ("[/INST] ", "</s><s>[INST]", "[/INST]</s>", "[/admin] [/keys]"):
+            with self.subTest(literal=lit):
+                self.assertIn("WARN-049", self._ids(self._branch("contains", lit)))
+
 
 class TestWarn051UnguardedProseAccount(unittest.TestCase):
     """An account captured from qualifier-bearing prose, with an unquoted
@@ -2203,24 +2246,24 @@ class TestErr034UnquotedReservedRead(unittest.TestCase):
         self.assertEqual(vios[0]["severity"], "error")
 
     def test_reserved_set_membership_is_pinned(self):
-        # This set is MIRRORED by hand into RESERVED_COLUMNS in the
-        # content-pack bundle's scripts/preflight_release.py, and neither
-        # repository can see the other. The two tests below iterate a
-        # hard-coded name list, so both would have passed a tenth member
-        # without a word -- which is how a mirrored list drifts while each
-        # side believes itself current, exactly what happened before 1.9.1
-        # when that gate's patterns were still case-sensitive. This pin is
-        # what routed the 2.1.3 `config` report to both bundles instead of
+        # This set is MIRRORED by hand into a pack-building release gate,
+        # and nothing in this bundle can see that copy. The two tests below
+        # iterate a hard-coded name list, so both would have passed a tenth
+        # member without a word -- which is how a mirrored list drifts while
+        # each side believes itself current, exactly what happened before
+        # 1.9.1 when that gate's patterns were still case-sensitive. This pin
+        # is what routed the 2.1.3 `config` report to both copies instead of
         # to one, so it has now earned its keep rather than merely being
         # prudent.
         self.assertEqual(
             _lint_mod._ERR034_RESERVED,
             ("tag", "view", "config", "target", "fields", "transaction",
              "table", "filter", "in"),
-            "ERR-034's reserved set changed. Update this pin, the two "
-            "name lists below, and RESERVED_COLUMNS in the content-pack "
-            "bundle's scripts/preflight_release.py -- then MESSAGE that "
-            "bundle in the same change, per SKILL.md 'Called as an "
+            "ERR-034's reserved set changed. Update this pin and the two "
+            "name lists below, and OPEN AN ISSUE at "
+            "https://github.com/gocortexio/skills/issues in the same "
+            "change so the hand copy in the pack-building release gate "
+            "that mirrors it moves too, per SKILL.md 'Called as an "
             "instrument'. Note that `out` is deliberately excluded and "
             "must not be added on symmetry with `in`.",
         )
@@ -2412,6 +2455,264 @@ class TestErr034UnquotedReservedRead(unittest.TestCase):
         vios = [v for v in lint(rule) if v["rule_id"] == "ERR-034"]
         self.assertEqual(len(vios), 1, vios)
         self.assertEqual(vios[0]["line"], 8, vios)
+
+    def test_slash_star_inside_a_string_does_not_hide_a_read(self):
+        # Until 2.16.0 the block-comment strip was a /*...*/ regex run
+        # before strings were masked, so the '/*' inside this regex
+        # literal (the upstream CiscoCatalyst / HPESwitch shape) opened a
+        # "comment" that ran to the '*/' in the trailing line comment, and
+        # the unquoted read of `view` between them was blanked unseen.
+        rule = (
+            "[MODEL: dataset=acme_demo_raw]\n"
+            "filter\n    _raw_log != null\n"
+            "| alter\n"
+            '    tmp_x = arrayindex(regextract(_raw_log, "Interface\\s([^\\/]+\\/\\d+\\/*\\d*)"), 0),\n'
+            "    tmp_view = view\n"
+            "| alter\n"
+            "    xdm.event.id = tmp_x, // closes nothing */\n"
+            "    xdm.event.operation_sub_type = tmp_view\n;\n"
+        )
+        vios = [v for v in lint(rule) if v["rule_id"] == "ERR-034"]
+        self.assertEqual([v["line"] for v in vios], [6], vios)
+
+    def test_slash_star_inside_a_line_comment_opens_nothing(self):
+        rule = (
+            "[MODEL: dataset=acme_demo_raw]\n"
+            "filter\n    _raw_log != null\n"
+            "| alter\n"
+            "    // the old /* form is gone\n"
+            "    tmp_view = view\n"
+            "| alter\n"
+            "    xdm.event.operation_sub_type = tmp_view /* the field */\n;\n"
+        )
+        vios = [v for v in lint(rule) if v["rule_id"] == "ERR-034"]
+        self.assertEqual([v["line"] for v in vios], [6], vios)
+
+
+class TestErr035EmptyStage(unittest.TestCase):
+    """ERR-035: a stage keyword with no body, or a '|' with no stage. The
+    pack-building session reported an empty `| alter` that uploaded
+    without error while the rule was never applied and the platform kept
+    serving the version installed before it. The check reads the text
+    AFTER comments are stripped, because comments are not a body."""
+
+    _HEAD = "[MODEL: dataset=acme_demo_raw]\nfilter\n    _raw_log != null\n"
+    _EXTRACT = '| alter\n    tmp_x = arrayindex(regextract(_raw_log, "x=(\\S+)"), 0)\n'
+    _ASSIGN = "| alter\n    xdm.event.id = tmp_x\n;\n"
+
+    def _hits(self, source: str) -> list:
+        return [v for v in lint(source) if v["rule_id"] == "ERR-035"]
+
+    def _lines(self, source: str) -> list:
+        return [v["line"] for v in self._hits(source)]
+
+    # ---- fires
+
+    def test_fixture_fires_once_at_error_severity(self):
+        source = (FIXTURES / "err035_empty_stage.xql").read_text(encoding="utf-8")
+        vios = self._hits(source)
+        self.assertEqual(len(vios), 1, [v["message"] for v in vios])
+        self.assertEqual(vios[0]["severity"], "error")
+        self.assertEqual(vios[0]["line"], 24)
+        self.assertIn("line 25", vios[0]["message"])
+        # Nothing else fires on it, so the fixture isolates the code.
+        self.assertEqual(sorted({v["rule_id"] for v in lint(source)}), ["ERR-035"])
+
+    def test_adjacent_stage_keywords(self):
+        src = self._HEAD + self._EXTRACT + "| alter\n" + self._ASSIGN
+        self.assertEqual(self._lines(src), [6])
+
+    def test_line_comments_are_not_a_body(self):
+        src = (self._HEAD + self._EXTRACT + "| alter\n    // removed\n    // and nothing replaced it\n"
+               + self._ASSIGN)
+        self.assertEqual(self._lines(src), [6])
+
+    def test_block_comment_is_not_a_body(self):
+        src = (self._HEAD + self._EXTRACT + "| alter /* the split\n    was here */\n"
+               + self._ASSIGN)
+        self.assertEqual(self._lines(src), [6])
+
+    def test_trailing_comment_on_the_stage_line_is_not_a_body(self):
+        src = self._HEAD + self._EXTRACT + "| alter // nothing left\n" + self._ASSIGN
+        self.assertEqual(self._lines(src), [6])
+
+    def test_empty_stage_before_the_terminal_semicolon(self):
+        for tail in ("| alter\n;\n", "| alter;\n"):
+            src = self._HEAD + self._EXTRACT + "| alter\n    xdm.event.id = tmp_x\n" + tail
+            with self.subTest(tail=tail):
+                self.assertEqual(self._lines(src), [8])
+
+    def test_empty_first_stage(self):
+        src = ("[MODEL: dataset=acme_demo_raw]\nfilter\n" + self._EXTRACT + self._ASSIGN)
+        self.assertEqual(self._lines(src), [2])
+
+    def test_any_stage_head_counts_not_only_stage_keywords(self):
+        # The report proposed _STAGE_KEYWORDS as the scope. It does not
+        # list `call`, which upstream modelling rules use as a stage head
+        # 474 times, so the scope is any lone word after a pipe.
+        for stage in ("call", "fields", "arrayexpand", "windowcomp", "ALTER"):
+            src = self._HEAD + self._EXTRACT + f"| {stage}\n" + self._ASSIGN
+            with self.subTest(stage=stage):
+                self.assertEqual(self._lines(src), [6])
+
+    def test_empty_call_at_the_head_of_a_pipeline(self):
+        src = "[MODEL: dataset=acme_demo_raw]\ncall\n" + self._EXTRACT + self._ASSIGN
+        self.assertEqual(self._lines(src), [2])
+
+    def test_empty_stage_before_a_stage_the_verifier_does_not_model(self):
+        # verify_rule.py models only filter and alter; the linter reads
+        # every stage, so the empty alter is named, not the valid fields.
+        src = (self._HEAD + self._EXTRACT + "| alter\n    xdm.event.id = tmp_x\n"
+               "| alter\n| fields xdm.event.id\n;\n")
+        self.assertEqual(self._lines(src), [8])
+
+    def test_pipe_with_no_stage(self):
+        doubled = self._HEAD + self._EXTRACT + "| |\nalter\n    xdm.event.id = tmp_x\n;\n"
+        before_end = self._HEAD + self._EXTRACT + "| alter\n    xdm.event.id = tmp_x\n|\n;\n"
+        self.assertEqual(self._lines(doubled), [6])
+        self.assertEqual(self._lines(before_end), [8])
+
+    def test_second_pipeline_in_one_block(self):
+        src = ("[MODEL: dataset=acme_demo_raw]\n"
+               'filter _raw_log contains "A"\n| alter xdm.event.id = "a";\n'
+               'filter _raw_log contains "B"\n| alter\n| alter xdm.event.id = "b";\n')
+        self.assertEqual(self._lines(src), [5])
+
+    def test_empty_stage_on_the_header_line(self):
+        # Code after a bracket header belongs to the new pipeline. No
+        # upstream rule writes code there, but the header line is not a
+        # place to hide an empty stage.
+        src = '[MODEL: dataset=acme_demo_raw] alter\n| alter xdm.event.id = "a";\n'
+        self.assertEqual(self._lines(src), [1])
+
+    def test_crlf_line_endings(self):
+        src = (self._HEAD + self._EXTRACT + "| alter\n" + self._ASSIGN).replace("\n", "\r\n")
+        self.assertEqual(self._lines(src), [6])
+
+    def test_multi_block_file_reports_file_lines_in_both_places(self):
+        # The finding's own line is renumbered by lint(); the SECOND line
+        # the message names is not, which is why the check takes the
+        # block offset (the WARN-058 precedent).
+        src = ("[MODEL: dataset=one_raw]\nfilter _raw_log != null\n"
+               '| alter xdm.event.id = "one";\n\n'
+               "[MODEL: dataset=two_raw]\nfilter _raw_log != null\n"
+               "| alter\n    // gone\n"
+               '| alter xdm.event.id = "two";\n')
+        vios = self._hits(src)
+        self.assertEqual([v["line"] for v in vios], [7])
+        self.assertEqual(vios[0].get("dataset"), "two_raw")
+        self.assertIn("line 9", vios[0]["message"])
+
+    def test_cli_exits_one(self):
+        cp = subprocess.run(
+            [sys.executable, str(LINT_SCRIPT), str(FIXTURES / "err035_empty_stage.xql")],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(cp.returncode, 1, cp.stderr)
+        self.assertIn("ERR-035", cp.stdout)
+
+    # ---- silent
+
+    def test_the_normal_layout_is_silent(self):
+        # The keyword on its own line with the body on the next is the
+        # house layout and the commonest shape in the corpus.
+        src = self._HEAD + self._EXTRACT + self._ASSIGN
+        self.assertEqual(self._hits(src), [])
+
+    def test_pipes_and_semicolons_inside_literals_and_comments_are_silent(self):
+        src = (self._HEAD
+               + '| alter\n    tmp_x = arrayindex(regextract(_raw_log, "a=(x|y|z)"), 0),\n'
+               + '    tmp_y = "| alter | filter ;",\n'
+               + "    tmp_z = `odd|name`\n"
+               + "| alter\n    // | alter\n    /* | alter ; */\n"
+               + "    xdm.event.id = concat(tmp_x, tmp_y, tmp_z)\n;\n")
+        self.assertEqual(self._hits(src), [])
+
+    def test_slash_star_inside_a_string_does_not_open_a_comment(self):
+        # The upstream CiscoCatalyst / HPESwitch regex. A /*...*/ regex run
+        # before strings are masked reads this as a comment and blanks the
+        # code after it; an empty stage hidden in that range would be missed.
+        src = (self._HEAD
+               + '| alter\n    tmp_x = arrayindex(regextract(_raw_log, "Interface\\s([^\\/]+\\/\\d+\\/*\\d*)"), 0)\n'
+               + "| alter\n"
+               + "| alter\n    xdm.event.id = tmp_x // closes nothing */\n;\n")
+        self.assertEqual(self._lines(src), [6])
+
+    def test_a_line_the_backslash_readings_disagree_on_refuses_nothing(self):
+        # What a backslash means inside an XQL literal is not settled:
+        # shipped upstream rules need three different readings. Under the
+        # default one this literal closes after "a\\" and exposes
+        # "| alter |" as code, which reads as an empty stage; under another
+        # it is all one literal. The check blocks, so it abstains on any
+        # stage touching a line the readings disagree on.
+        src = (self._HEAD
+               + '| alter\n    tmp_x = arrayindex(regextract(_raw_log, "a\\\\"| alter |"), 0)\n'
+               + self._ASSIGN)
+        self.assertEqual(self._hits(src), [])
+
+    def test_an_empty_stage_beside_a_doubtful_line_still_reports(self):
+        # The windows-domain split is lexed differently by the readings, so
+        # its own line is doubtful. The empty stage on the next line does
+        # not touch it and is reported.
+        src = (self._HEAD
+               + '| alter\n    tmp_x = arrayindex(split(_raw_log, "\\\\"), 1)\n'
+               + "| alter\n" + self._ASSIGN)
+        self.assertEqual(self._lines(src), [6])
+
+    def test_settings_and_argument_stages_are_silent(self):
+        for stage in ("| config case_sensitive = false", "| limit 1",
+                      "| fields xdm.event.id", "| dedup xdm.event.id"):
+            src = self._HEAD + self._EXTRACT + "| alter\n    xdm.event.id = tmp_x\n" + stage + "\n;\n"
+            with self.subTest(stage=stage):
+                self.assertEqual(self._hits(src), [])
+
+    def test_multi_line_function_arguments_are_silent(self):
+        src = (self._HEAD + "| alter\n    tmp_x = if(\n        _raw_log ~= \"a|b\",\n"
+               "        \"yes\",\n        \"no\"\n    )\n" + self._ASSIGN)
+        self.assertEqual(self._hits(src), [])
+
+    def test_leading_pipe_is_warn017_not_err035(self):
+        src = "[MODEL: dataset=acme_demo_raw]\n| alter\n    xdm.event.id = \"x\"\n;\n"
+        ids = _rule_ids_from(src)
+        self.assertIn("WARN-017", ids)
+        self.assertNotIn("ERR-035", ids)
+
+    def test_rule_block_and_named_call_are_silent(self):
+        src = ("[RULE: acme_common]\nalter\n    tmp_x = arrayindex(regextract(_raw_log, \"x=(\\S+)\"), 0);\n"
+               "[MODEL: dataset=acme_demo_raw]\ncall acme_common\n| alter\n    xdm.event.id = tmp_x;\n")
+        self.assertEqual(self._hits(src), [])
+
+    def test_const_entries_are_silent(self):
+        # A [CONST] section holds NAME = value entries, never a lone word.
+        src = ('[CONST]\nACME_FMT = "%Y-%m-%d";\n'
+               "[MODEL: dataset=acme_demo_raw]\nfilter _raw_log != null\n"
+               "| alter xdm.event.id = $ACME_FMT;\n")
+        self.assertEqual(self._hits(src), [])
+
+    def test_no_fixture_or_worked_example_fires(self):
+        # The permanent measurement gate, the WARN-057 pattern: every
+        # fixture except the purpose-built one, and every MODEL block in
+        # every reference, on every run.
+        for path in sorted(FIXTURES.glob("*.xql")):
+            if path.name.startswith("err035_"):
+                continue
+            with self.subTest(fixture=path.name):
+                self.assertEqual(self._hits(path.read_text(encoding="utf-8")), [])
+        swept = 0
+        for md in sorted((bundle_root() / "references").rglob("*.md")):
+            lines = md.read_text(encoding="utf-8").splitlines()
+            i = 0
+            while i < len(lines):
+                if lines[i].startswith("[MODEL:"):
+                    j = i
+                    while j < len(lines) and lines[j].strip() != "```":
+                        j += 1
+                    swept += 1
+                    with self.subTest(reference=md.name, line=i + 1):
+                        self.assertEqual(self._hits("\n".join(lines[i:j]) + "\n"), [])
+                    i = j
+                i += 1
+        self.assertGreaterEqual(swept, 15, "sweep found too few MODEL blocks")
 
 
 class TestStripLineCommentEscapedQuote(unittest.TestCase):
@@ -2875,6 +3176,260 @@ class TestWarn058DeadCoalesceFallback(unittest.TestCase):
         self.assertIn("line 13", second["message"], second["message"])
 
 
+class TestWarn059ClosedListOnOptionalAuthFields(unittest.TestCase):
+    """WARN-059: a string literal outside the closed list this bundle
+    documents for an OPTIONAL authentication field, judged only in a
+    statement that models an authentication event. Every value written
+    here is invented."""
+
+    _AUTH = (
+        "[MODEL: dataset=acme_badge_raw]\n"
+        "filter\n    _raw_log != null\n"
+        "| alter\n    tmp_m = json_extract_scalar(_raw_log, \"$.m\")\n"
+        "| alter\n"
+        "    xdm.event.tags = arraycreate(XDM_CONST.EVENT_TAG_AUTHENTICATION),\n"
+        "    {field} = {value}\n;\n"
+    )
+    _SUB = "xdm.event.operation_sub_type"
+    _DEV = "xdm.source.host.device_category"
+
+    def _w(self, src):
+        return [v for v in lint(src) if v["rule_id"] == "WARN-059"]
+
+    def _auth(self, field, value):
+        return self._AUTH.replace("{field}", field).replace("{value}", value)
+
+    def test_the_fixture_raises_one_per_field_and_nothing_for_the_other_statement(self):
+        src = (FIXTURES / "warn059_auth_closed_vocabulary.xql").read_text(encoding="utf-8")
+        found = self._w(src)
+        self.assertEqual([v["line"] for v in found], [23, 27], found)
+        self.assertIn('"keycard", "retina_scan"', found[0]["message"])
+        self.assertNotIn('"password"', found[0]["message"].split("authentication event:")[0])
+        self.assertIn('"Workstation"', found[1]["message"])
+        self.assertTrue(all(v["severity"] == "warning" for v in found))
+        # The second statement writes "interactive_shell" on a command
+        # record in the same block; a block-wide judgement would flag it.
+        self.assertFalse(any("interactive_shell" in v["message"] for v in found))
+
+    def test_advisory_exit_code_stays_zero(self):
+        cp = subprocess.run(
+            [sys.executable, str(LINT_SCRIPT),
+             str(FIXTURES / "warn059_auth_closed_vocabulary.xql")],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(cp.returncode, 0, cp.stderr)
+        self.assertIn("WARN-059", cp.stdout)
+
+    def test_every_member_is_accepted(self):
+        for field, members in _lint_mod._AUTH_OPTIONAL_VOCAB.items():
+            for m in members:
+                with self.subTest(field=field, member=m):
+                    self.assertEqual(self._w(self._auth(field, f'"{m}"')), [])
+
+    def test_a_literal_outside_the_list_is_flagged(self):
+        for field, value in ((self._SUB, '"keycard"'), (self._DEV, '"Workstation"')):
+            with self.subTest(field=field):
+                found = self._w(self._auth(field, value))
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(field, found[0]["message"])
+
+    def test_an_empty_string_pad_is_not_a_member(self):
+        # Both fields are optional: a record with no value leaves them
+        # null rather than padding them.
+        for field in (self._SUB, self._DEV):
+            with self.subTest(field=field):
+                self.assertEqual(len(self._w(self._auth(field, '""'))), 1)
+
+    def test_if_values_are_judged_and_predicate_literals_are_not(self):
+        found = self._w(self._auth(
+            self._SUB,
+            'if(tmp_m = "keycard", "password", tmp_m = "pin", "retina_scan")'))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn('"retina_scan"', found[0]["message"])
+        self.assertNotIn('"keycard"', found[0]["message"])
+
+    def test_coalesce_and_a_nested_if_are_read(self):
+        found = self._w(self._auth(
+            self._SUB,
+            'coalesce(if(tmp_m = "a", "hardware_token", "smart_ring"), "password")'))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn('"smart_ring"', found[0]["message"])
+
+    def test_a_passthrough_default_does_not_hide_the_literal_branches(self):
+        found = self._w(self._auth(self._SUB, 'if(tmp_m = "1", "retina_scan", tmp_m)'))
+        self.assertEqual(len(found), 1, found)
+
+    def test_a_column_or_a_built_value_is_not_judged(self):
+        for value in ("tmp_m", 'if(tmp_m = "", null, tmp_m)',
+                      'concat("retina", "_scan")', 'lowercase("Workstation")'):
+            for field in (self._SUB, self._DEV):
+                with self.subTest(field=field, value=value):
+                    self.assertEqual(self._w(self._auth(field, value)), [])
+
+    def test_spelling_is_compared_exactly(self):
+        found = self._w(self._auth(self._DEV, '"computer"'))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn('"computer" differs from the member "Computer" only in letter case',
+                      found[0]["message"])
+
+    def test_outside_an_authentication_statement_nothing_is_judged(self):
+        src = (
+            "[MODEL: dataset=acme_shell_raw]\n"
+            "filter\n    _raw_log != null\n"
+            "| alter\n"
+            "    xdm.event.operation = XDM_CONST.OPERATION_TYPE_EXECUTION,\n"
+            '    xdm.event.operation_sub_type = "interactive_shell",\n'
+            '    xdm.source.host.device_category = "Workstation"\n;\n'
+        )
+        self.assertEqual(self._w(src), [])
+
+    def test_the_broad_classifier_counts_as_an_authentication_statement(self):
+        # The marker is WARN-042's, including an auth literal in an
+        # event-classification field rather than an explicit XDM marker.
+        src = (
+            "[MODEL: dataset=acme_badge_raw]\n"
+            "filter\n    _raw_log != null\n"
+            "| alter\n"
+            '    xdm.event.original_event_type = "badge.login",\n'
+            '    xdm.event.operation_sub_type = "retina_scan"\n;\n'
+        )
+        self.assertEqual(len(self._w(src)), 1)
+
+    def test_the_target_host_has_no_stated_list_and_is_not_judged(self):
+        src = self._auth("xdm.target.host.device_category", '"Workstation"')
+        self.assertEqual(self._w(src), [])
+
+    def test_the_last_assignment_before_the_next_statement_is_judged(self):
+        # The assignment window runs past a ';' into the next statement's
+        # first line; the value must be cut at the ';' or it is never read.
+        src = (
+            "[MODEL: dataset=acme_badge_raw]\n"
+            "filter\n    _raw_log != null\n"
+            "| alter\n"
+            "    xdm.event.tags = arraycreate(XDM_CONST.EVENT_TAG_AUTHENTICATION),\n"
+            '    xdm.source.host.device_category = if(tmp_m = "k", "Workstation", null);\n'
+            "\n"
+            "filter\n    _raw_log = null\n"
+            "| alter\n"
+            '    xdm.event.original_event_type = "GOCORTEX_UNMODELLED";\n'
+        )
+        found = self._w(src)
+        self.assertEqual(len(found), 1, found)
+        self.assertEqual(found[0]["line"], 6)
+
+    def test_the_lists_match_the_reference(self):
+        # The linter's sets are a SECOND COPY of the lists on the
+        # authentication page; the operation_sub_type list is stated twice
+        # there, in the optional table and in the access-channel note.
+        page = (bundle_root() / "references" / "authentication-mapping.md").read_text(
+            encoding="utf-8")
+
+        def members(segment):
+            return tuple(t.strip('"') for t in re.findall(r"`([^`]+)`", segment))
+
+        # The method list ends in a bare `null`, which the page reads as the
+        # field left null; the linter's set holds only the string members,
+        # so the page's `null` is set aside before comparing.
+        def strings(found):
+            return tuple(m for m in found if m != "null")
+
+        for field, expected in _lint_mod._AUTH_OPTIONAL_VOCAB.items():
+            row = next(ln for ln in page.splitlines() if ln.startswith(f"| `{field}` |"))
+            segment = row.split("CLOSED list:", 1)[1].split(". ", 1)[0]
+            with self.subTest(field=field, where="optional table"):
+                self.assertEqual(strings(members(segment)), expected)
+        sub_row = next(ln for ln in page.splitlines() if ln.startswith(f"| `{self._SUB}` |"))
+        self.assertIn("`null`", sub_row.split("CLOSED list:", 1)[1].split(". ", 1)[0])
+        self.assertIn('not the string `"null"`', sub_row)
+        note = page.split("Its vocabulary on an authentication event is the closed", 1)[1]
+        with self.subTest(where="access-channel note"):
+            self.assertEqual(strings(members(note.split(";", 1)[0])),
+                             _lint_mod._AUTH_OPTIONAL_VOCAB[self._SUB])
+
+    def test_the_string_null_is_not_a_null(self):
+        # The documented `null` is the field left null. The four-character
+        # string is a value, so it is reported, and the message says why;
+        # a bare null and a chain with no default branch are not.
+        self.assertNotIn("null", _lint_mod._AUTH_OPTIONAL_VOCAB[self._SUB])
+        for field in (self._SUB, self._DEV):
+            for value in ('"null"', '"NULL"', 'if(tmp_m = "x", "password", "null")'):
+                with self.subTest(field=field, value=value):
+                    found = self._w(self._auth(field, value.replace("password", "Mobile")
+                                               if field == self._DEV else value))
+                    self.assertEqual(len(found), 1, found)
+                    self.assertIn('The string "null" is not a null', found[0]["message"])
+            for value in ("null", 'if(tmp_m = "x", "password")', 'if(tmp_m = "x", "password", null)'):
+                with self.subTest(field=field, value=value):
+                    value = value.replace("password", "Mobile") if field == self._DEV else value
+                    self.assertEqual(self._w(self._auth(field, value)), [])
+
+    def test_a_statement_classifying_several_record_kinds_is_judged_as_a_whole(self):
+        # The limit the page, the README and the finding state. One
+        # statement classifies command and login records through if()
+        # chains keyed on the same conditions, the per-record shape the
+        # bundle prescribes. The command branch writes the command
+        # record's own labels, which the list does not govern, and they
+        # are still reported: the marker makes the statement an
+        # authentication statement, and the branches are not followed.
+        src = (
+            "[MODEL: dataset=acme_aaa_raw]\n"
+            "alter\n"
+            '    tmp_cmd = json_extract_scalar(_raw_log, "$.cmd"),\n'
+            '    tmp_login = json_extract_scalar(_raw_log, "$.login")\n'
+            "| alter\n"
+            "    xdm.event.type = if(\n"
+            '        tmp_cmd != null, "process",\n'
+            '        tmp_login != null, "authentication",\n'
+            '        "GOCORTEX_UNMODELLED"),\n'
+            "    xdm.event.tags = if(\n"
+            "        tmp_cmd != null, null,\n"
+            "        tmp_login != null, arraycreate(XDM_CONST.EVENT_TAG_AUTHENTICATION),\n"
+            "        null),\n"
+            "    xdm.event.operation_sub_type = if(\n"
+            '        tmp_cmd != null, "command_accounting",\n'
+            '        tmp_login != null, "password"),\n'
+            '    xdm.source.host.device_category = if(tmp_cmd != null, "Router", "Computer");\n'
+        )
+        found = self._w(src)
+        self.assertEqual([v["line"] for v in found], [14, 17], found)
+        self.assertIn('"command_accounting"', found[0]["message"])
+        self.assertIn('"Router"', found[1]["message"])
+        for v in found:
+            self.assertIn("carries an authentication marker", v["message"])
+            self.assertIn("is judged as a whole", v["message"])
+            self.assertIn("it can be left alone", v["message"])
+
+    def test_the_whole_statement_limit_is_stated_where_the_check_is_described(self):
+        page = (bundle_root() / "references" / "authentication-mapping.md").read_text(
+            encoding="utf-8")
+        section = page.split("### Closed lists on optional fields", 1)[1].split("\n## ", 1)[0]
+        readme = (bundle_root() / "README.md").read_text(encoding="utf-8")
+        docstring = _lint_mod.__doc__
+        for where, text in (("page", section), ("README", readme), ("docstring", docstring)):
+            with self.subTest(where=where):
+                flat = " ".join(text.split())
+                self.assertIn("judged as a whole", flat)
+                self.assertIn("left alone", flat)
+                self.assertIn('"null"', flat)
+
+    def test_a_bisect_that_never_restored_stitching_is_not_read_as_proof(self):
+        # The session corrected both fields on a dataset that stayed
+        # unstitched throughout for a reason not identified: every step
+        # failed the same way, so the test cannot say whether these values
+        # affect stitching. Neither the page nor the changelog may read it
+        # as showing they do not.
+        page = " ".join((bundle_root() / "references" / "authentication-mapping.md")
+                        .read_text(encoding="utf-8").split())
+        log = " ".join((bundle_root() / "CHANGELOG.md").read_text(encoding="utf-8").split())
+        self.assertNotIn("Nothing shows that a value outside either list keeps", page)
+        self.assertIn("cannot show whether a value outside either list affects stitching", page)
+        self.assertNotIn("WARN-059 is not a stitching fix", log)
+        self.assertIn("WARN-059 is not shown to be a stitching fix", log)
+
+    def test_registered_where_codes_are_registered(self):
+        self.assertIn("WARN-059", {e["code"] for e in _lint_mod.code_table()})
+
+
 def test_the_event_tag_enum_matches_the_reference():
     """WARN-045's member set is a SECOND COPY of the list in references/xdm-const.md, and the two
     have already disagreed once.
@@ -3014,7 +3569,7 @@ def test_the_register_entry_for_the_bare_string_tag_is_present():
     docstrings and test_doc_consistency.py's allowlist cites it as the justification for
     permitting the token bundle-wide -- four claims that the register exists and zero assertions
     that open it. That is the defect shape this project keeps finding: a claim about a control is
-    not a control (LAW A56).
+    not a control.
 
     Pins the load-bearing content, not the prose: the four-part structure, the tenant bisect, the
     upstream citation that sources the spelling, and the retirement condition.
@@ -3057,3 +3612,1092 @@ def test_the_warn045_message_is_derived_from_the_set():
     assert "_VALID_EVENT_TAGS" in body, "WARN-045 must build its advice from the set"
     for member in ("EVENT_TAG_CLOUD", "EVENT_TAG_SAAS", "EVENT_TAG_ONPREM"):
         assert member not in body, f"{member} is retyped in WARN-045 rather than derived"
+
+
+# --- 2.17.2: a value ends at its statement's ';' -----------------------------------------
+#
+# The assignment window kept a ';' that shares a line with the statement's last assignment, so
+# `xdm.source.user.upn = "";` was not the literal `""` and every value check missed the last
+# field of every statement written that way. The suite's own pad tests put the ';' on a line of
+# its own, which is why it went unseen. The window could also run on into the next statement.
+
+_LAST_HEAD = (
+    '[MODEL: dataset = "vend_auth_raw"]\n'
+    "alter\n"
+    '    xdm.event.type = "authentication",\n'
+    '    xdm.observer.vendor = "vend",\n'
+    '    xdm.observer.product = "prod",\n'
+    "    xdm.event.outcome = XDM_CONST.OUTCOME_SUCCESS,\n"
+    "    xdm.target.ipv4 = dst,\n"
+)
+
+
+def _value_findings(source: str, code: str, needle: str) -> list:
+    return [v for v in lint(source)
+            if v["rule_id"] == code and needle in v["message"]]
+
+
+def test_a_value_check_reads_the_statements_last_assignment():
+    cases = [
+        ('    xdm.auth.service = "sshd",\n    xdm.source.user.upn = "";\n',
+         "WARN-042", "xdm.source.user.upn is assigned a static literal"),
+        ('    xdm.auth.service = "sshd",\n    xdm.source.user.upn = upn,\n'
+         '    xdm.source.ipv4 = "";\n',
+         "WARN-042", "xdm.source.ipv4"),
+        ('    xdm.auth.service = "sshd",\n    xdm.source.user.upn = user_name;\n',
+         "WARN-042", "bare identifier 'user_name'"),
+        ('    xdm.auth.service = "sshd",\n    xdm.source.user.upn = upn,\n'
+         '    xdm.target.resource.name = "";\n',
+         "WARN-055", ""),
+    ]
+    for tail, code, needle in cases:
+        last = _value_findings(_LAST_HEAD + tail, code, needle)
+        # The same assignment on a line of its own before the ';' was always read.
+        split = _value_findings(_LAST_HEAD + tail.rstrip("\n").rstrip(";") + "\n;\n", code, needle)
+        assert len(last) == 1 and len(split) == 1, (tail, last, split)
+
+
+def test_a_value_does_not_run_on_into_the_next_statement():
+    """OktaOAG_1_3, upstream: `xdm.event.description = description;` followed by a filter reading
+    `_raw_log` drew WARN-039, the whole payload in the description, from the NEXT statement."""
+    rule = (
+        '[MODEL: dataset = "okta_oag_raw"]\n'
+        "alter description = arrayindex(regextract(_raw_log, \"x(.*)\"), 0)\n"
+        "| alter xdm.event.operation = event,\n"
+        "xdm.event.description = description;\n"
+        "\n"
+        'filter (_raw_log contains "GET")\n'
+        '| alter url = arrayindex(regextract(_raw_log, "y(.*)"), 0);\n'
+    )
+    assert not [v for v in lint(rule) if v["rule_id"] == "WARN-039"], lint(rule)
+
+
+_TAGGED_AUTH = (
+    "[MODEL: dataset = acme_raw]\nalter\n"
+    "    xdm.event.tags = arraycreate(XDM_CONST.EVENT_TAG_AUTHENTICATION),\n"
+    "    xdm.source.user.upn = upn,\n"
+)
+
+
+def test_the_cut_is_at_the_first_semicolon_outside_a_literal():
+    """Three wrong fixes passed the first tests: cutting at the LAST ';', cutting without masking
+    literals and comments, and cutting only on the value's first line. Each case below fails one
+    of them, and the fourth pins a raw-literal enum field in last position."""
+    cases = [
+        # A ';' inside a literal is not the statement's.
+        (_TAGGED_AUTH + '    xdm.auth.service = if(p = "a;b", "SSH", "Telnet");\n',
+         "WARN-042", 'assigned "SSH", "Telnet"', 1),
+        # A value spanning lines ends at the ';' on its last line.
+        (_TAGGED_AUTH + '    xdm.auth.service = if(p = "22",\n        "SSH", "Telnet");\n',
+         "WARN-042", 'assigned "SSH", "Telnet"', 1),
+        (_TAGGED_AUTH + '    xdm.source.user.identity_type = "user";\n',
+         "WARN-042", "identity_type is assigned a raw literal", 1),
+        # The FIRST ';' ends the value: cutting at the last reads a later statement's _raw_log.
+        ("[MODEL: dataset = acme_raw]\n[RULE: a]\nalter\n    xdm.event.description = d;\n"
+         "[RULE: b]\nfilter x = 1;\n[RULE: c]\nalter tmp = _raw_log;\n",
+         "WARN-039", "", 0),
+    ]
+    for source, code, needle, want in cases:
+        got = [v for v in lint(source) if v["rule_id"] == code and needle in v["message"]]
+        assert len(got) == want, (source, got)
+
+
+def test_a_last_position_pad_no_longer_misleads_the_pairing_checks():
+    """The trailing ';' also hid a last-position pad from WARN-038's exemption, and made WARN-057
+    read one column as two derivations."""
+    pad = ('[MODEL: dataset = acme_raw]\nalter\n    xdm.observer.name = obs,\n'
+           '    xdm.source.host.hostname = h,\n    xdm.source.ipv4 = "";\n')
+    mirror = ('[MODEL: dataset = acme_raw]\nalter\n    xdm.source.user.username = tmp_u,\n'
+              '    xdm.source.identity.username = tmp_u;\n')
+    assert not [v for v in lint(pad) if v["rule_id"] == "WARN-038"], lint(pad)
+    assert not [v for v in lint(mirror) if v["rule_id"] == "WARN-057"], lint(mirror)
+
+
+class TestErr013EveryConditionDepthZero(unittest.TestCase):
+    """ERR-013 reads every condition of an if(), and each condition's and /
+    or operands at paren depth zero (2.18.0). Reported by the
+    pack-building session, 2026-10-31: the regex it replaced could not
+    cross a comma or a ')' in an operand and was anchored on `if(`, so the
+    first three cases below linted clean."""
+
+    _HEAD = ("[MODEL: dataset=acme_demo_raw]\nfilter _raw_log != null\n"
+             "| alter\n    xdm.event.id = ")
+
+    def _lines(self, expr: str) -> list:
+        return [v["line"] for v in lint(self._HEAD + expr + ";\n")
+                if v["rule_id"] == "ERR-013"]
+
+    def test_function_call_operands_and_later_branches_fire(self):
+        for expr in (
+            'if(arrayindex(x, 0) = null and y = null, "a", "b")',
+            'if(lowercase(x) = null and y = null, "a", "b")',
+            "if(c = 1, x, a = null and b = null, y, z)",
+            "if(c = 1, x, a = null and b = 1 and lowercase(d) = null, y, z)",
+        ):
+            with self.subTest(expr=expr):
+                self.assertEqual(self._lines(expr), [4])
+
+    def test_null_tests_inside_a_group_are_not_counted(self):
+        # Narrowed in the 2.18.0 review: L20 asked for function-call
+        # operands and later branches, not a reach into parenthesised
+        # groups, `not (...)` included, which the old regex never had and
+        # which would rest on the same unrecorded premise.
+        for expr in (
+            "if((a = null) and (b = null), y, z)",
+            "if(not (a = null or b = null), y, z)",
+            'if((a not in ("x") or a = null) and (b not in ("x") or b = null), y, z)',
+        ):
+            with self.subTest(expr=expr):
+                self.assertEqual(self._lines(expr), [])
+
+    def test_a_null_test_under_a_bare_not_still_counts(self):
+        # `not a = null` ends in `= null`, so it is a null test as written,
+        # as it was under 2.17.4; only a parenthesised `not (...)` is not
+        # looked into.
+        for expr in ("if(not a = null and b = null, y, z)",
+                     "if(a = null and not b = null, y, z)"):
+            with self.subTest(expr=expr):
+                self.assertEqual(self._lines(expr), [4])
+
+    def test_the_message_does_not_assert_the_refusal(self):
+        v = [v for v in lint(self._HEAD + "if(a = null and b = null, y, z);\n")
+             if v["rule_id"] == "ERR-013"][0]
+        self.assertEqual(v["severity"], "error")
+        self.assertIn("not established", v["message"])
+        self.assertNotIn("is rejected by the Cortex parser", v["message"])
+
+    def test_the_finding_names_the_line_of_the_condition(self):
+        expr = ('if(c = 1, x,\n        arrayindex(split(q, ","), 0) = null\n'
+                "        and b = null, y, z)")
+        self.assertEqual(self._lines(expr), [5])
+
+    def test_one_null_test_per_condition_is_not_flagged(self):
+        # if() with one null test per branch was seen to work.
+        for expr in (
+            "if(a = null, x, b = null, y, z)",
+            "if(tmp_a != null, if(tmp_b != null, subtract(tmp_b, tmp_a), null), null)",
+            'if(a = null and b = "x", y, z)',
+            'if(a = "p = null and q = null", y, z)',
+            "if(a = 1, x, b = null and c = null)",
+        ):
+            with self.subTest(expr=expr):
+                self.assertEqual(self._lines(expr), [])
+
+    def test_a_url_in_a_block_comment_does_not_hide_a_later_guard(self):
+        # A '//' inside a block comment must not cut the line it sits on:
+        # 2.17.4 stripped `// ...` per line first, so a guard written after
+        # the comment on the SAME line was lost. That case fails on 2.17.4;
+        # the two-line case is kept as a guard.
+        same_line = ("[MODEL: dataset=acme_demo_raw]\nfilter _raw_log != null\n| alter\n"
+                     "    xdm.event.id = /* http://a.example/ */ if(a = null and b = null, y, z);\n")
+        self.assertEqual(
+            [v["line"] for v in lint(same_line) if v["rule_id"] == "ERR-013"], [4])
+        src = ("[MODEL: dataset=acme_demo_raw]\n/* see\n   (https://example.com/x) */\n"
+               "filter _raw_log != null\n| alter\n"
+               "    xdm.event.id = if(a = null and b = null, y, z);\n")
+        self.assertEqual([v["line"] for v in lint(src) if v["rule_id"] == "ERR-013"], [6])
+
+
+class TestErr036ContainsDollar(unittest.TestCase):
+    """ERR-036 (2.18.0): `contains "$"`, a bare one-character dollar
+    literal as the right operand of contains. Reported by the
+    pack-building session, 2026-11-08 (K60): two packs' modelling rules
+    raised "unable to resolve operator CONTAINS ... right operator must be
+    string", and replacing the test with `~= "\\$$"` stopped it."""
+
+    _HEAD = ("[MODEL: dataset=acme_demo_raw]\nfilter _raw_log != null\n"
+             "| alter\n    xdm.source.user.user_type = ")
+
+    def _ids(self, expr: str) -> list:
+        return [(v["rule_id"], v["severity"]) for v in lint(self._HEAD + expr + ";\n")
+                if v["rule_id"] == "ERR-036"]
+
+    def test_the_bare_literal_is_an_error(self):
+        for expr in ('if(u contains "$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT, null)',
+                     "if(u contains '$', XDM_CONST.USER_TYPE_MACHINE_ACCOUNT, null)",
+                     'if(u CONTAINS  "$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT, null)'):
+            with self.subTest(expr=expr):
+                self.assertEqual(self._ids(expr), [("ERR-036", "error")])
+
+    def test_the_regex_form_and_longer_literals_are_not_linted(self):
+        for expr in ('if(u ~= "\\$$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT, null)',
+                     'if(u contains "$@", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT, null)',
+                     'if(u contains "@", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT, null)',
+                     'if(u = "contains \\"$\\"", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT, null)',
+                     'if(u ~= "\\$$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT, null) // contains "$"'):
+            with self.subTest(expr=expr):
+                self.assertEqual(self._ids(expr), [])
+
+    def test_only_a_model_rule_is_judged(self):
+        # The evidence is for modelling rules; ad hoc queries accept it.
+        for src in ('[INGEST:vendor="a", product="b", target_dataset="a_b_raw", no_hit=keep]\n'
+                    'alter x = if(u contains "$", "a", null);\n',
+                    'dataset = x\n| filter u contains "$"\n'):
+            with self.subTest(src=src):
+                self.assertEqual([v for v in lint(src) if v["rule_id"] == "ERR-036"], [])
+
+    def test_no_reference_page_teaches_the_bare_literal(self):
+        # The bundle taught the failing form at fourteen sites, all inside
+        # code blocks, until 2.18.0. Prose may still NAME it, and a code
+        # block may show it under a `// WRONG` comment.
+        hits = []
+        for page in sorted((bundle_root() / "references").rglob("*.md")):
+            in_code = wrong = False
+            for n, line in enumerate(page.read_text(encoding="utf-8").splitlines(), 1):
+                if line.lstrip().startswith("```"):
+                    in_code = not in_code
+                    wrong = False
+                    continue
+                if "// WRONG" in line:
+                    wrong = True
+                elif "// RIGHT" in line:
+                    wrong = False
+                if in_code and not wrong and _lint_mod._ERR036_RE.search(line):
+                    hits.append(f"{page.name}:{n}")
+        self.assertEqual(hits, [], "a reference page teaches `contains \"$\"`")
+
+
+class TestWarn060EmptyItem(unittest.TestCase):
+    """WARN-060 (2.18.1, T1, 2026-11-11 note): an empty item between two
+    top-level commas. A stray `,,` mid-alter linted exit 0 with no code.
+    Shipped at WARNING because the platform's refusal of it is REASONED,
+    not observed -- the ERR-013 lesson."""
+
+    _HEAD = "[MODEL: dataset=acme_demo_raw]\nfilter _raw_log != null\n| alter\n"
+
+    def _hits(self, src: str) -> list:
+        return [(v["line"], v["severity"]) for v in lint(src)
+                if v["rule_id"] == "WARN-060"]
+
+    def test_the_fixture_warns_and_exits_zero(self):
+        src = (FIXTURES / "warn060_empty_item.xql").read_text(encoding="utf-8")
+        self.assertEqual(self._hits(src), [(15, "warning")])
+        cp = subprocess.run(
+            [sys.executable, str(LINT_SCRIPT), str(FIXTURES / "warn060_empty_item.xql")],
+            capture_output=True, text=True, check=False)
+        self.assertEqual(cp.returncode, 0, cp.stdout)
+
+    def test_the_premise_is_stated_as_reasoned(self):
+        desc = next(e["description"] for e in _lint_mod.code_table()
+                    if e["code"] == "WARN-060")
+        self.assertIn("REASONED, not observed", desc)
+        self.assertIn("ERR-013", desc)
+        msg = next(v["message"] for v in lint(self._HEAD + "    a = 1,, b = 2\n;\n")
+                   if v["rule_id"] == "WARN-060")
+        self.assertIn("REASONED, not observed", msg)
+
+    def test_empty_items_are_named_on_the_closing_comma(self):
+        cases = [
+            ("    a = 1,, b = 2\n;\n", [(4, "warning")]),
+            ("    a = 1, ,\n    b = 2\n;\n", [(4, "warning")]),
+            ("    a = 1,\n    // removed\n    ,\n    b = 2\n;\n", [(6, "warning")]),
+            ("    a = 1,\n    /* removed */,\n    b = 2\n;\n", [(5, "warning")]),
+            ("    a = 1,,, b = 2\n;\n", [(4, "warning"), (4, "warning")]),
+        ]
+        for body, want in cases:
+            with self.subTest(body=body):
+                self.assertEqual(self._hits(self._HEAD + body), want)
+
+    def test_any_stage_is_judged(self):
+        src = self._HEAD + "    a = 1\n| fields a,, b\n;\n"
+        self.assertEqual(self._hits(src), [(5, "warning")])
+
+    def test_commas_inside_literals_comments_and_calls_are_silent(self):
+        for body in ('    a = "x,,y", b = 2\n;\n',
+                     "    a = 'x,,y', b = 2\n;\n",
+                     "    a = `x,,y`, b = 2\n;\n",
+                     "    a = 1, // x,,y\n    b = 2\n;\n",
+                     "    a = 1, /* x,,y */ b = 2\n;\n",
+                     "    a = coalesce(x,, y), b = 2\n;\n",
+                     "    a = arraycreate(x,, y)\n;\n",
+                     "    a = 1,\n    b = 2\n;\n"):
+            with self.subTest(body=body):
+                self.assertEqual(self._hits(self._HEAD + body), [])
+
+    def test_a_comma_after_the_keyword_or_before_the_next_pipe(self):
+        # 2.18.1 review (F11, F16): neither reached ERR-010 or WARN-060.
+        self.assertEqual(self._hits(self._HEAD + "    a = 1,\n    b = 2,\n| alter\n    c = a\n;\n"),
+                         [(5, "warning")])
+        self.assertEqual(self._hits(self._HEAD + "    , a = 1,\n    b = 2\n| alter\n    c = a\n;\n"),
+                         [(4, "warning")])
+        self.assertEqual(self._hits("[MODEL: dataset=a_raw]\nfilter _raw_log != null\n| alter , a = 1\n;\n"),
+                         [(3, "warning")])
+        # A string holding ',|' is not a comma before a pipe.
+        self.assertEqual(self._hits(self._HEAD + '    a = "x,|y"\n| alter\n    c = a\n;\n'), [])
+
+    def test_a_comma_after_a_first_stage_with_no_pipe(self):
+        # 2.18.1 re-review (F11): a block's first stage has no '|' before
+        # its keyword, and the pipe-only form never saw its leading comma.
+        for src, want in [
+            ("[MODEL: dataset=a_raw]\nalter\n    , xdm.observer.vendor = \"Acme\",\n"
+             "    xdm.observer.product = \"Demo\"\n;\n", [(3, "warning")]),
+            ("[MODEL: dataset=a_raw]\nalter,\n    xdm.observer.vendor = \"Acme\"\n;\n",
+             [(2, "warning")]),
+            ("[MODEL: dataset=a_raw] alter , tmp_a = 1\n| alter\n    xdm.observer.name = tmp_a\n;\n",
+             [(1, "warning")]),
+            ("alter\n    , xdm.observer.vendor = \"Acme\"\n;\n", [(2, "warning")]),
+            ("[MODEL: dataset=a_raw]\nalter\n    xdm.observer.vendor = \"Acme\"\n;\n", []),
+            # A list line that ends on a comma is not a keyword.
+            ("[MODEL: dataset=a_raw]\nalter\n    a = 1\n| fields\n    a,\n    b\n;\n", []),
+        ]:
+            with self.subTest(src=src):
+                self.assertEqual(self._hits(src), want)
+
+    def test_a_trailing_comma_is_err010_not_this(self):
+        src = self._HEAD + "    a = 1,\n;\n"
+        ids = [v["rule_id"] for v in lint(src)]
+        self.assertIn("ERR-010", ids)
+        self.assertNotIn("WARN-060", ids)
+
+    def test_the_model_header_is_not_judged(self):
+        self.assertEqual(self._hits(
+            "[MODEL: dataset=a_raw,, model=b]\nfilter _raw_log != null\n"
+            "| alter\n    a = 1\n;\n"), [])
+
+    def test_a_lexically_doubtful_stretch_abstains(self):
+        # The three backslash readings disagree on this literal, so a ',,'
+        # beside it may be inside it; the linter abstains, as ERR-035 does.
+        src = self._HEAD + '    a = regextract(_raw_log, "a\\\\",, "b")\n;\n'
+        self.assertEqual(self._hits(src), [])
+
+    def test_agrees_with_the_verifier_on_alter_stages(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "verify_rule", bundle_root() / "scripts" / "verify_rule.py")
+        vmod = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        spec.loader.exec_module(vmod)
+        vectors = [
+            "    a = 1,, b = 2\n;\n",
+            "    a = 1,\n    // removed\n    ,\n    b = 2\n;\n",
+            "    a = 1,\n    /* removed */,\n    b = 2\n;\n",
+            '    a = "x,,y", b = 2\n;\n',
+            "    a = 1, // x,,y\n    b = 2\n;\n",
+            "    a = 1,\n    b = 2\n| alter\n    c = a,,\n    d = b\n;\n",
+            "    a = 1,\n    b = 2,\n| alter\n    c = a\n;\n",
+            "    , a = 1,\n    b = 2\n| alter\n    c = a\n;\n",
+            "    a = 1,\n    b = 2\n;\n",
+        ]
+        first_stage = [
+            "[MODEL: dataset=a_raw]\nalter\n    , a = 1,\n    b = 2\n;\n",
+            "[MODEL: dataset=a_raw]\nalter,\n    a = 1\n;\n",
+            "[MODEL: dataset=a_raw]\nalter\n    a = 1\n;\n",
+        ]
+        fired = 0
+        for src in [self._HEAD + body for body in vectors] + first_stage:
+            with self.subTest(src=src):
+                lines = [ln for ln, _sev in self._hits(src)]
+                self.assertEqual(lines, vmod.empty_item_findings(src))
+                fired += bool(lines)
+        self.assertGreaterEqual(fired, 6)
+        self.assertGreaterEqual(len(vectors) + len(first_stage) - fired, 3)
+
+    def test_no_other_fixture_or_reference_model_block_fires(self):
+        for path in sorted(FIXTURES.glob("*.xql")):
+            if path.name.startswith("warn060_"):
+                continue
+            with self.subTest(fixture=path.name):
+                self.assertEqual(self._hits(path.read_text(encoding="utf-8")), [])
+        for md in sorted((bundle_root() / "references").rglob("*.md")):
+            with self.subTest(reference=md.name):
+                for block in re.findall(r"```[^\n]*\n(.*?)```",
+                                        md.read_text(encoding="utf-8"), re.S):
+                    if "[MODEL:" in block:
+                        self.assertEqual(self._hits(block), [])
+
+
+class TestWarn061TimestampClassWithoutZ(unittest.TestCase):
+    """WARN-061 (2.18.1, T3, 2026-11-11 note): a regex literal whose ISO
+    8601 timestamp class after `\\d{2}T` admits no Z. RFC 5424 allows a
+    timestamp stamped in UTC with a trailing Z, and the class
+    references/syslog-envelope.md taught stopped before it, so every
+    capture keyed past the timestamp came back null."""
+
+    _HEAD = ("[MODEL: dataset=acme_demo_raw]\nfilter _raw_log != null\n"
+             "| alter\n    tmp_h = arrayindex(regextract(_raw_log, \"")
+    _TAIL = "\"), 0)\n| alter\n    xdm.observer.name = tmp_h\n;\n"
+
+    def _hits(self, pattern: str) -> list:
+        return [(v["line"], v["severity"]) for v in lint(self._HEAD + pattern + self._TAIL)
+                if v["rule_id"] == "WARN-061"]
+
+    def test_the_fixture_warns_and_exits_zero(self):
+        ids = _rule_ids("warn061_timestamp_without_z.xql")
+        self.assertIn("WARN-061", ids)
+        cp = subprocess.run(
+            [sys.executable, str(LINT_SCRIPT),
+             str(FIXTURES / "warn061_timestamp_without_z.xql")],
+            capture_output=True, text=True, check=False)
+        self.assertEqual(cp.returncode, 0, cp.stdout)
+
+    def test_the_old_reference_class_warns(self):
+        for pattern in (r"<\d{1,3}>\d\s+\d{4}-\d{2}-\d{2}T[\d:.+\-]+\s+(\S+)",
+                        r"\d{4}-\d{2}-\d{2}T[\d:.]+\s+(\S+)",
+                        r"\d\dT[0-9:.]*\s(\S+)",
+                        r"[0-9]{2}T[\d:]{8}\s(\S+)"):
+            with self.subTest(pattern=pattern):
+                self.assertEqual(self._hits(pattern), [(4, "warning")])
+
+    def test_the_corrected_form_and_other_z_admitting_forms_pass(self):
+        for pattern in (r"\d{2}T[\d:.]+\S*\s+(\S+)",
+                        r"\d{2}T[\d:]+.*?\s(\S+)",
+                        r"\d{2}T[\d:.]+[^\s]*\s+(\S+)",
+                        r"\d{2}T[\d:.]+(\S*)\s+(\S+)",
+                        r"\d{4}-\d{2}-\d{2}T[\d:.]+",
+                        r"(\d{4}-\d{2}-\d{2}T[\d:.+\-]+)",
+                        r"<\d{1,3}>\d\s+\d{4}-\d{2}-\d{2}T[\d:.+\-]+Z?\s+(\S+)",
+                        r"\d{2}T[\d:.+\-]+Z\s+(\S+)",
+                        r"\d{2}T[\d:.+\-Z]+\s+(\S+)",
+                        r"\d{2}T[\S]+\s+(\S+)",
+                        r"\d{2}T[^\s]+\s+(\S+)",
+                        r"\d{2}T\S+\s+(\S+)",
+                        r"\d{2}T[\d:.]+(?:Z|[+\-]\d{2}:\d{2})\s+(\S+)",
+                        r"\d{2}T[\d:.]+[Z+\-]\S*\s+(\S+)",
+                        r"<(\d{1,3})>\d\s+\d{4}-\d{2}-\d{2}T"):
+            with self.subTest(pattern=pattern):
+                self.assertEqual(self._hits(pattern), [])
+
+    def test_a_following_class_that_refuses_z_warns(self):
+        # 2.18.1 review (F18): the token after the class is judged as the
+        # class is, so a negated class that excludes Z is caught.
+        self.assertEqual(self._hits(r"\d{2}T[\d:.+\-]+[^Z]\s"), [(4, "warning")])
+
+    def test_a_comment_is_not_judged(self):
+        src = (self._HEAD + r"\S+" + self._TAIL).replace(
+            ";\n", '// was "\\d{2}T[\\d:.+\\-]+\\s+"\n;\n')
+        self.assertEqual([v for v in lint(src) if v["rule_id"] == "WARN-061"], [])
+
+    def test_the_bundle_teaches_no_such_class(self):
+        # The sweep T3 asked for, made permanent: every page, walkthrough,
+        # asset and script string in the bundle, with no literal exempt.
+        # CHANGELOG.md records the old class as history and tests/ holds it
+        # on purpose.
+        root = bundle_root()
+        paths = ([root / "SKILL.md", root / "README.md"]
+                 + sorted((root / "references").rglob("*.md"))
+                 + sorted((root / "assets").iterdir())
+                 + sorted((root / "scripts").glob("*.py")))
+        hits = []
+        for path in paths:
+            text = path.read_text(encoding="utf-8")
+            for n, line in enumerate(text.splitlines(), 1):
+                if _lint_mod.timestamp_class_without_z(line):
+                    hits.append(f"{path.name}:{n}")
+        self.assertEqual(hits, [])
+
+    def test_the_page_stage0_lints_clean_with_no_exemption(self):
+        # The T3 fix is in the page's own text, so its Stage 0 block lints
+        # with no WARN-061 and no error, and the linter carries no literal
+        # it declines to judge.
+        page = (bundle_root() / "references" / "syslog-envelope.md").read_text(encoding="utf-8")
+        block = next(b for b in re.findall(r"```[^\n]*\n(.*?)```", page, re.S)
+                     if b.startswith("filter") and "tmp_syslog_host_raw" in b)
+        src = ("[MODEL: dataset=acme_demo_raw]\n" + block
+               + "| alter\n    tmp_pri_facility = to_integer(divide(tmp_pri, 8))\n"
+               "| alter\n    tmp_pri_severity = to_integer(subtract(tmp_pri, "
+               "multiply(tmp_pri_facility, 8)))\n"
+               "| alter\n    xdm.observer.name = tmp_syslog_host,\n"
+               "    xdm.alert.severity = to_string(tmp_pri_severity),\n"
+               "    xdm.event.log_level = if(tmp_pri_severity <= 3, "
+               "XDM_CONST.LOG_LEVEL_ERROR, XDM_CONST.LOG_LEVEL_INFORMATIONAL)\n;\n")
+        found = lint(src)
+        self.assertEqual([v for v in found if v["rule_id"] == "WARN-061"], [])
+        self.assertEqual([v["rule_id"] for v in found if v["severity"] == "error"], [])
+        # Without the fix the same block is reported, so the check is live.
+        fixed = r"[\d:.+\-]+Z?\s+(\S+)"
+        self.assertIn(fixed, block)
+        old = src.replace(fixed, r"[\d:.+\-]+\s+(\S+)", 1)
+        self.assertEqual(len([v for v in lint(old) if v["rule_id"] == "WARN-061"]), 1)
+        source = (bundle_root() / "scripts" / "lint_rule.py").read_text(encoding="utf-8")
+        self.assertNotIn("_STAGE0_", source)
+
+    def test_groups_at_the_t_and_sibling_alternatives(self):
+        # 2.18.1 third review (F14).
+        for pattern in (r"\d{4}-\d{2}-\d{2}T([\d:.+\-]+)\s+(\S+)",
+                        r"(\d{4}-\d{2}-\d{2})T([\d:.+\-]+)\s+(\S+)",
+                        r"(\d{4}-\d{2}-\d{2})T[\d:.+\-]+\s+(\S+)",
+                        r"\d{2}T(?:[\d:.+\-]+)\s+(\S+)"):
+            with self.subTest(pattern=pattern):
+                self.assertEqual(self._hits(pattern), [(4, "warning")])
+        for pattern in (r"(?:\d{2}T[\d:.+\-]+|\d{2}T[\d:.+\-]+Z)\s+(\S+)",
+                        r"(?:\d{2}T[\d:.+\-]+Z|\d{2}T[\d:.+\-]+)\s+(\S+)"):
+            with self.subTest(pattern=pattern):
+                self.assertEqual(self._hits(pattern), [])
+        # A sibling that cannot take the Z does not excuse the class.
+        self.assertEqual(self._hits(r"(?:-|\d{4}-\d{2}-\d{2}T[\d:.+\-]+)\s+(\S+)"), [(4, "warning")])
+
+    def test_a_sibling_counts_only_if_it_can_match_a_z_stamped_timestamp(self):
+        # 2.18.1 fourth review (F14): a month-name sibling's class holds the
+        # letter Z, and that alone switched the check off for the RFC 5424 |
+        # RFC 3164 alternation, which loses the host on a UTC record.
+        # Split review (F1): an unanchored search let a sibling that matches
+        # a digit or word run excuse the class by matching "1 x", "24Z h1" or
+        # "Z h1" rather than the timestamp. The sibling's own match must now
+        # begin where the class's alternative can and run through the Z.
+        # Split re-review (F2): fixed start offsets let a sibling begin
+        # inside the date, so `[\w:]+`, `[A-Za-z0-9:]+`, `[^\s-]+` and
+        # `\d+T\S+` still excused it; the start is now derived from the
+        # pattern.
+        for sibling in (r"[A-Za-z]{3}\s+\d+\s+[\d:]+", r"[A-Z]{3}\s+\d+\s+[\d:]+",
+                        r"\w+\s+\d+\s+[\d:]+", r"\d+", r"\w+", r"[A-Za-z]+",
+                        r"[\w:]+", r"[A-Za-z0-9:]+", r"[^\s-]+", r"\d+T\S+"):
+            for pattern in (r"^<\d{1,3}>\d?\s*(?:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|" + sibling + r")\s+(\S+)",
+                            r"^<\d{1,3}>\d?\s*(?:" + sibling + r"|\d{4}-\d{2}-\d{2}T[\d:.+\-]+)\s+(\S+)"):
+                with self.subTest(pattern=pattern):
+                    self.assertEqual(self._hits(pattern), [(4, "warning")])
+        # A sibling that does match the Z-stamped timestamp still excuses it,
+        # inside a nested group too.
+        self.assertEqual(self._hits(
+            r"<\d{1,3}>\d\s+((?:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\d{4}-\d{2}-\d{2}T[\d:.+\-]+Z))\s+(\S+)"), [])
+
+    def test_a_sibling_begins_where_the_alternative_holding_the_class_begins(self):
+        # Split re-review (F2): where a sibling may begin is derived from the
+        # pattern, the text before the class's group and the alternative's own
+        # text up to the T. An alternative that opens after the T, or on the
+        # whitespace before the date, is stood in for there, and each of these
+        # reads the host on a Z, a Z with milliseconds and an offset record.
+        for pattern in (
+                r"<\d{1,3}>\d\s+\d{4}-\d{2}-\d{2}T(?:[\d:.+\-]+|\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\s+(\S+)",
+                r"<\d{1,3}>\d\s+\d{4}-\d{2}-\d{2}T(?P<t>[\d:.+\-]+|[\d:.]+Z)\s+(\S+)",
+                r"<\d{1,3}>\d(?:\s+\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\s+\S+)\s+(\S+)"):
+            with self.subTest(pattern=pattern):
+                self.assertEqual(self._hits(pattern), [])
+                for record in ("<13>1 2026-06-18T07:12:09Z originhost a - - - m",
+                               "<13>1 2026-06-18T07:12:09.512Z originhost a - - - m",
+                               "<13>1 2026-06-18T07:12:09+02:00 originhost a - - - m"):
+                    self.assertEqual(re.search(pattern, record).group(
+                        re.compile(pattern).groups), "originhost")
+
+    def test_a_sibling_that_takes_the_whole_timestamp_still_excuses(self):
+        for sibling in (r"\S+", r"\d{4}-\d{2}-\d{2}T\S+", r"[\d:.+\-TZ]+"):
+            for pattern in (r"<\d{1,3}>\d\s+(?:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|" + sibling + r")\s+(\S+)",
+                            r"<\d{1,3}>\d\s+(?:" + sibling + r"|\d{4}-\d{2}-\d{2}T[\d:.+\-]+)\s+(\S+)"):
+                with self.subTest(pattern=pattern):
+                    self.assertEqual(self._hits(pattern), [])
+
+    def test_other_spellings_of_the_day_and_the_t(self):
+        # Split review (F12): the anchor read only `\d{2}T`, `\d\dT` and
+        # `[0-9]{2}T`. regextract folds case, so a lower-case t is the T.
+        for pattern in (r"\d{1,2}T[\d:.+\-]+\s+(\S+)", r"\d+T[\d:.+\-]+\s+(\S+)",
+                        r"[0-9][0-9]T[\d:.+\-]+\s+(\S+)", r"\d{2}t[\d:.+\-]+\s+(\S+)",
+                        r"\d{2}[Tt][\d:.+\-]+\s+(\S+)", r"\d{2}T(?:[\d:.+\-])+\s+(\S+)",
+                        r"\d{4}-\d{2}-\d{2}t(?:[\d:.+\-])+\s+(\S+)",
+                        # Split re-review (F6): a class or a group holding the
+                        # T, and whitespace after it.
+                        r"\d{2}[T ][\d:.+\-]+\s+(\S+)", r"\d{2}T\s*[\d:.+\-]+\s+(\S+)",
+                        r"\d{2}[T][\d:.+\-]+\s+(\S+)", r"\d{2}(?:T)[\d:.+\-]+\s+(\S+)",
+                        r"\d{2}[Tt ][\d:.+\-]+\s+(\S+)", r"\d{2}(T)[\d:.+\-]+\s+(\S+)"):
+            with self.subTest(pattern=pattern):
+                self.assertEqual(self._hits(pattern), [(4, "warning")])
+        for pattern in (r"\d{1,2}T[\d:.+\-]+Z?\s+(\S+)", r"\d{2}t[\d:.+\-]+z?\s+(\S+)",
+                        r"\d{2}[Tt][\d:.+\-]+Z?\s+(\S+)", r"\d{2}T(?:[\d:.+\-])+Z?\s+(\S+)",
+                        r"\d{2}[T ][\d:.+\-]+Z?\s+(\S+)", r"\d{2}T\s*[\d:.+\-]+Z?\s+(\S+)",
+                        r"\d{2}(?:T)[\d:.+\-]+Z?\s+(\S+)"):
+            with self.subTest(pattern=pattern):
+                self.assertEqual(self._hits(pattern), [])
+
+    # Every WARN-061 probe shape the reviews gathered (the final check's 34,
+    # its scoped-flag shapes, and the last verification's batches), with the
+    # verdict this release gives. That is 2.18.1's sibling and T logic as
+    # first reviewed, plus the scoped-flag opener (final check, F5), so the
+    # suite fails if the heuristic moves in EITHER direction. A note names
+    # the known-limit family a shape belongs to (see the WARN-061 code list
+    # at the top of scripts/lint_rule.py): "FN" warns on nothing that loses
+    # the host on a Z-stamped record, "FP" warns on a pattern that reads it.
+    # "unjudged" shapes had no single-host reading to judge them by. Each
+    # shape was read through verify_rule on invented Z, Z with milliseconds,
+    # z, t...z and offset records.
+    _PINNED = (
+        (r"<\d{1,3}>\d\s+\d{4}-\d{2}-\d{2}T[\d:.+\-]+Z?\s+(\S+)", "silent", ""),  # w061_probe:L1
+        (r"\d{2}T[\d:.+\-zZ]+\s+(\S+)", "silent", ""),  # w061_probe:L2
+        (r"\d{2}T[\d:.+\-]+[zZ]?\s+(\S+)", "silent", ""),  # w061_probe:L3
+        (r"\d{2}T[\d:.]+(?:Z|[+\-]\d{2}:\d{2})?\s+(\S+)", "silent", ""),  # w061_probe:L4
+        (r"\d{2}[Tt ][\d:.+\-]+\S*\s+(\S+)", "silent", ""),  # w061_probe:L5
+        (r"^<\d+>1 (?P<ts>\d{4}-\d{2}-\d{2}T[\d:.+\-]+)(?:Z)?\s(?P<h>\S+)", "silent", "unjudged"),  # w061_probe:L6
+        (r"<\d+>\d\s+(?:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|.+?)\s+(\S+)", "silent", ""),  # w061_probe:L7
+        (r"<\d+>\d\s+(?:\S+Z|\d{4}-\d{2}-\d{2}T[\d:.+\-]+)\s+(\S+)", "silent", ""),  # w061_probe:L8
+        (r"<\d+>\d\s+(?:(?:\d{4}-\d{2}-\d{2})T(?:[\d:.+\-]+)|\S+)\s+(\S+)", "silent", ""),  # w061_probe:L9
+        (r"ts=(?:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\S+)\s+(\S+)", "silent", ""),  # w061_probe:L10
+        (r"(?:ts=\d{4}-\d{2}-\d{2}T[\d:.+\-]+|ts=\S+)\s+(\S+)", "warn", "FP sibling with the same prefix"),  # w061_probe:L11
+        (r"\d{2}[T ][\d:.+\-]+Z?\s+(\S+)", "silent", ""),  # w061_probe:L12
+        (r"\d{2}T\s?[\d:.+\-]+Z?\s+(\S+)", "silent", ""),  # w061_probe:L13
+        (r"\d{2}T(?:[\d:.+\-]+|[\d:.]+[zZ])\s+(\S+)", "silent", ""),  # w061_probe:L14
+        (r"\d\dT[\d:.+-]+\s(\S+)", "warn", ""),  # w061_probe:Z1
+        (r"\d{2}[tT][0-9:.+\-]+\s+(\S+)", "warn", ""),  # w061_probe:Z2
+        (r"\d{2}(?:T)\s?[\d:.+\-]+\s+(\S+)", "warn", ""),  # w061_probe:Z3
+        (r"\d{2}T(?P<time>[\d:.]+)(?P<off>[+\-]\d{2}:\d{2})\s+(\S+)", "warn", "unjudged"),  # w061_probe:Z4
+        (r"\d{2}T[\d:.+\-]{8,}\s+(\S+)", "warn", ""),  # w061_probe:Z5
+        (r"\d+T[\d:]+(?:\.\d+)?[+\-]\d{2}:?\d{2}\s(\S+)", "warn", ""),  # w061_probe:Z6
+        (r"<\d+>\d\s+(?:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|[\d:]+)\s+(\S+)", "warn", ""),  # w061_probe:Z7
+        (r"\d{2}T[\d:.+\-]+ (\S+)", "warn", ""),  # w061_probe:Z8
+        (r"\d{2}T ?[\d:.+\-]+\s+(\S+)", "warn", ""),  # w061_probe:Z9
+        (r"^<\d+>1 (?:(?P<ts>\d{4}-\d{2}-\d{2}T[\d:.+\-]+)|(?P<nil>-))\s+(\S+)", "warn", "unjudged"),  # w061_probe:Z10
+        (r"<\d{1,3}>\d\s+(?:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\d{2}:\d{2}:\d{2}Z)\s+(\S+)", "warn", ""),  # w061_probe:Z11
+        (r"<\d+>\d\s+(?:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\s+(\S+)", "silent", "FN sibling on some Z only"),  # w061_probe:Z12
+        (r"\d{2}[T\s][\d:.+\-]+\s+(\S+)", "silent", "FN T spelling"),  # w061_probe:Z13
+        (r"\d{4}-\d{2}-\d{2}.[\d:.+\-]+\s+(\S+)", "silent", "FN T spelling"),  # w061_probe:Z14
+        (r"\d{2}(?:T|\s)[\d:.+\-]+\s+(\S+)", "silent", "FN T spelling"),  # w061_probe:Z15
+        (r"\d{2}[T ]?[\d:.+\-]+\s+(\S+)", "silent", "FN T spelling"),  # w061_probe:Z16
+        (r"\d{2}T{1}[\d:.+\-]+\s+(\S+)", "silent", "FN T spelling"),  # w061_probe:Z17
+        (r"\d{2}\x54[\d:.+\-]+\s+(\S+)", "silent", "FN T spelling"),  # w061_probe:Z18
+        (r"[0-3]\dT[\d:.+\-]+\s+(\S+)", "warn", ""),  # w061_probe:Z19
+        (r"\d{2}T[\d:.+\-]+\s*(\S+)", "silent", "FN Z taken after skippable whitespace"),  # w061_probe:Z20
+        (r"<\d+>\d\s+(?i:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\d+)\s+(\S+)", "warn", ""),  # final-F5:F5.1
+        (r"<\d+>\d\s+(?i-s:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\d+)\s+(\S+)", "warn", ""),  # final-F5:F5.2
+        (r"<\d+>\d\s+(?i:\d+|\d{4}-\d{2}-\d{2}T[\d:.+\-]+)\s+(\S+)", "warn", ""),  # final-F5:F5.3
+        (r"<\d+>\d\s+(?i:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\S+)\s+(\S+)", "silent", ""),  # final-F5:F5.4
+        (r"<\d+>\d\s+(?i-s:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\S+Z)\s+(\S+)", "silent", ""),  # final-F5:F5.5
+        (r"\d{2}T(?i:[\d:.+\-]+)\s+(\S+)", "silent", "FN scoped-flag group after the T"),  # final-F5:F5.6
+        (r"<\d+>\d\s+\d{4}-\d{2}-\d{2}T(?i:[\d:.+\-]+)\s+(\S+)", "silent", "FN scoped-flag group after the T"),  # lastfix/fresh:A1
+        (r"<\d+>\d\s+\d{4}-\d{2}-\d{2}T(?i:[\d:.+\-]+Z?)\s+(\S+)", "silent", ""),  # lastfix/fresh:A2
+        (r"\d{4}-\d{2}-\d{2}T(?s:[\d:.]+)(?:Z|[+\-]\d{2}:\d{2})\s+(\S+)", "silent", ""),  # lastfix/fresh:A3
+        (r"(?i-s:\d{4}-\d{2}-\d{2}t[\d:.+\-]+)\s+(\S+)", "warn", ""),  # lastfix/fresh:A4
+        (r"\d{2}T(?m:[\d:.+\-]{8,})\s+(\S+)", "silent", "FN scoped-flag group after the T"),  # lastfix/fresh:A5
+        (r"<\d+>\d\s+(?i:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\S+Z)\s+(\S+)", "silent", ""),  # lastfix/fresh:A6
+        (r"<\d+>\d\s+(?i:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|[a-z]{3}\s+\d+)\s+(\S+)", "warn", ""),  # lastfix/fresh:A7
+        (r"\d{2}T(?-i:(?s:[\d:.+\-]+))\s+(\S+)", "silent", "FN scoped-flag group after the T"),  # lastfix/fresh:A8
+        (r"\d{2}T(?P<t>(?i:[\d:.+\-]+))\s+(?:\S+\s+)?app", "silent", "unjudged"),  # lastfix/fresh:A9
+        (r"(?:\d{4}-\d{2}-\d{2}T[\d:+\-]+|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z)\s+(\S+)", "silent", "FN sibling on some Z only"),  # lastfix/fresh:B1
+        (r"(?:\d{4}-\d{2}-\d{2}T[\d:+\-]+|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\s+(\S+)", "silent", ""),  # lastfix/fresh:B2
+        (r"<\d+>\d\s+(?:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\S+Z)\s+(\S+)", "silent", ""),  # lastfix/fresh:B3
+        (r"(?:<\d+>\d\s+\d{4}-\d{2}-\d{2}T[\d:.+\-]+|<\d+>\d\s+\S+Z)\s+(\S+)", "silent", ""),  # lastfix/fresh:B4
+        (r"(?:<\d+>\d\s+\d{4}-\d{2}-\d{2}T[\d:.+\-]+|<\d+>\d\s+\S+:\d{2}Z)\s+(\S+)", "silent", "FN sibling on some Z only"),  # lastfix/fresh:B5
+        (r"(?:\d{4}-\d{2}-\d{2}T[\d:+\-]+|[\d\-]+T[\d:]+\.\d{3}Z|[\d\-]+T[\d:]+Z)\s+(\S+)", "silent", "FN sibling on some Z only"),  # lastfix/fresh:B6
+        (r"\d{2}(?:\s|T)[\d:.+\-]+\s+(\S+)", "silent", "FN T spelling"),  # lastfix/fresh:C3
+        (r"\d{2}(?: |T|t)[\d:.]+\s+(\S+)", "silent", "unjudged"),  # lastfix/fresh:C4
+        (r"\d{2}[Tt]?[\d:.+\-]+\s+(\S+)", "silent", "FN T spelling"),  # lastfix/fresh:C6
+        (r"\d{2}T{1,1}[\d:.+\-]+\s+(\S+)", "silent", "FN T spelling"),  # lastfix/fresh:C8
+        (r"\d{2}T{0,1}[\d:.+\-]+\s+(\S+)", "silent", "FN T spelling"),  # lastfix/fresh:C9
+        (r"\d{2}[T\s]?[\d:.]+Z?\s+(\S+)", "silent", ""),  # lastfix/fresh:C10
+        (r"\d{2}(?:T|\s)[\d:.+\-]+Z?\s+(\S+)", "silent", ""),  # lastfix/fresh:C11
+        (r"\d{2}\x54[\d:.+\-]+(?:Z|z)?\s+(\S+)", "silent", ""),  # lastfix/fresh:C12
+        (r"\d{2}[\sT][\d:.+\-]+\s+(\S+)", "silent", "FN T spelling"),  # lastfix/fresh:C13
+        (r"\d{2}(T)[\d:.+\-]+\s+(?:\S+)", "warn", "unjudged"),  # lastfix/fresh:C14
+        (r"\d{2}\x74[\d:.+\-]+\s+(\S+)", "silent", "FN T spelling"),  # lastfix/fresh:C15
+        (r"\d{4}-\d{2}-\d{2}.[\d:.+\-]+Z?\s+(\S+)", "silent", ""),  # lastfix/fresh:D2
+        (r"\d{4}-\d\d-\d\d.[0-9:.]+\s+(\S+)", "silent", "unjudged"),  # lastfix/fresh:D3
+        (r"\d{4}-[0-9]{2}-[0-9]{2}.(?:[\d:.+\-]+)\s+(\S+)", "silent", "FN T spelling"),  # lastfix/fresh:D4
+        (r"\d{4}-\d{1,2}-\d{1,2}.[\d:.+\-]+\s+(\S+)", "silent", "FN T spelling"),  # lastfix/fresh:D5
+        (r"\d{4}-\d{2}-\d+.[\d:.+\-]+\s+(\S+)", "silent", "FN T spelling"),  # lastfix/fresh:D6
+        (r"(?:time=\d{4}-\d{2}-\d{2}T[\d:.+\-]+|time=\S+)\s+(\S+)", "warn", "FP sibling with the same prefix"),  # lastfix/fresh:E2
+        (r"(?:time=\d{4}-\d{2}-\d{2}T[\d:.+\-]+|time=\d{4}-\d{2}-\d{2}T[\d:]+)\s+(\S+)", "warn", ""),  # lastfix/fresh:E3
+        (r"(?:time=\d{4}-\d{2}-\d{2}T[\d:.+\-]+|time=[\d\-]+T[\d:.]+Z)\s+(\S+)", "warn", "FP sibling with the same prefix"),  # lastfix/fresh:E4
+        (r"(?:ts\[\d{4}-\d{2}-\d{2}T[\d:.+\-]+|ts\[\S+?)\]\s+(\S+)", "warn", "FP tail opening on a literal"),  # lastfix/fresh:E5
+        (r"(?:id=\w{3}:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|id=\w{3}:\S+)\s+(\S+)", "warn", "FP sibling with the same prefix"),  # lastfix/fresh:E6
+        (r"(?:CEF:\d\|\d{4}-\d{2}-\d{2}T[\d:.+\-]+|CEF:\d\|\S+)\s+(\S+)", "warn", "FP sibling with the same prefix"),  # lastfix/fresh:E7
+        (r"(?:seq=\d+ \d{4}-\d{2}-\d{2}T[\d:.+\-]+|seq=\d+ \S+)\s+(\S+)", "warn", "FP sibling with the same prefix"),  # lastfix/fresh:E8
+        (r"(?:at\s+\d{4}-\d{2}-\d{2}T[\d:.+\-]+|at\s+\S+)\s+(\S+)", "warn", "FP sibling with the same prefix"),  # lastfix/fresh:E9
+        (r"(?:v\d{2}\s\d{4}-\d{2}-\d{2}T[\d:.+\-]+|v\d{2}\s\S+)\s+(\S+)", "warn", "FP sibling with the same prefix"),  # lastfix/fresh:E10
+        (r"(?:\[\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\[\S+?)\]\s+(\S+)", "warn", "FP tail opening on a literal"),  # lastfix/fresh:E11
+        (r"(?:ts=\d{4}-\d{2}-\d{2}T[\d:.+\-]+|tm=\S+)\s+(\S+)", "warn", ""),  # lastfix/fresh:E12
+        (r"\d{2}T[\d:.+\-]+\s*(\S*)", "silent", "FN Z taken after skippable whitespace"),  # lastfix/fresh:F2
+        (r"\d{2}T[\d:.+\-]+ ?(\S+)", "silent", "FN Z taken after skippable whitespace"),  # lastfix/fresh:F3
+        (r"\d{2}T[\d:.+\-]+\s*(?P<host>\S+)", "silent", "FN Z taken after skippable whitespace"),  # lastfix/fresh:F4
+        (r"\d{2}T[\d:.+\-]+[\sZ]*(\S+)", "silent", ""),  # lastfix/fresh:F5
+        (r"\d{2}T[\d:.+\-]+Z?\s*(\S+)", "silent", ""),  # lastfix/fresh:F6
+        (r"\d{2}T[\d:.+\-]+\s*?(\S+)", "silent", "FN Z taken after skippable whitespace"),  # lastfix/fresh:F7
+        (r"\d{2}T[\d:.+\-]+(?:\s*)(\S+)", "warn", ""),  # lastfix/fresh:F8
+        (r"\d{2}T[\d:.+\-]+\s*(\S+?)\s", "silent", "FN Z taken after skippable whitespace"),  # lastfix/fresh:F9
+        (r"\d{2}T[\d:.+\-]+\s*([\w.-]+)", "silent", "FN Z taken after skippable whitespace"),  # lastfix/fresh:F10
+        (r"\d{2}T[\d:.+\-]+\s*([a-z0-9.-]+)", "silent", "FN Z taken after skippable whitespace"),  # lastfix/fresh:F11
+        (r"\d{2}T[\d:.+\-]+\s{0,2}(\S+)", "silent", "FN Z taken after skippable whitespace"),  # lastfix/fresh:F12
+        (r"\d{2}T[\d:.+\-]+[ \t]*(\S+)", "silent", "FN Z taken after skippable whitespace"),  # lastfix/fresh:F13
+        (r"\d{2}T[\d:.+\-]+\s*\b(\S+)", "warn", ""),  # lastfix/fresh:F14
+        (r"\d{2}T[\d:.+\-]+z?\s*(\S+)", "silent", ""),  # lastfix/fresh:F15
+        (r"\d{2}T[\d:.+\-]+z?\s+(\S+)", "silent", ""),  # lastfix/fresh:G1
+        (r"\d{2}T[\d:.]+[+\-]\d{2}:\d{2}\s+(\S+)", "warn", ""),  # lastfix/fresh:G2
+        (r"\d{2}T[\d:.]+(?:Z|[+\-]\d{2}:?\d{2})\s+(\S+)", "silent", ""),  # lastfix/fresh:G3
+        (r"\d{2}(?:T|\s)(?i:[\d:.+\-]+)\s+(\S+)", "silent", "FN T spelling"),  # lastfix/fresh:G4
+        (r"\d{2}[T\s]?(?:[\d:.+\-])+\s+(\S+)", "silent", "FN T spelling"),  # lastfix/fresh:G5
+        (r"\d{2}(?:T|t)[\d:.]+(?:[+\-][\d:]+)?\s+(\S+)", "silent", "FN T spelling"),  # lastfix/fresh:G6
+        (r"\d{2}T(?i:[\d:.+\-]+)\s*(\S+)", "silent", "FN Z taken after skippable whitespace"),  # lastfix/fresh2:H1
+        (r"(?:\d{4}-\d{2}-\d{2}T[\d:.+\-]+)\s*(\S+)", "silent", "FN Z taken after skippable whitespace"),  # lastfix/fresh2:H2
+        (r"\d{2}T(?:[\d:.+\-]+)\s*(\S+)", "silent", "FN Z taken after skippable whitespace"),  # lastfix/fresh2:H3
+        (r"\d{2}T(?:[\d:.+\-])+\s*(\S+)", "silent", "FN Z taken after skippable whitespace"),  # lastfix/fresh2:H4
+        (r"<\d+>\d\s+(?:\d{4}-\d{2}-\d{2}T[\d:.+\-]+)\s*(\S+)", "silent", "FN Z taken after skippable whitespace"),  # lastfix/fresh2:H5
+        (r"(?:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|-)\s*(\S+)", "silent", "FN Z taken after skippable whitespace"),  # lastfix/fresh2:H6
+        (r"\d{2}T(?:[\d:.+\-]+)(?:\s*)(\S+)", "warn", ""),  # lastfix/fresh2:H7
+        (r"\[(?:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|[^\]]+)\]\s+(\S+)", "warn", "FP tail opening on a literal"),  # lastfix/fresh2:J1
+        (r"\[(?:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\S+?)\]\s+(\S+)", "warn", "FP tail opening on a literal"),  # lastfix/fresh2:J2
+        (r"(?:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\S+?),\s*(\S+)", "warn", "unjudged"),  # lastfix/fresh2:J3
+        (r"\[\d{4}-\d{2}-\d{2}T[\d:.+\-]+Z?\]\s+(\S+)", "silent", ""),  # lastfix/fresh2:J4
+        (r"\[\d{4}-\d{2}-\d{2}T[\d:.+\-]+\]\s+(\S+)", "warn", ""),  # lastfix/fresh2:J5
+        (r"(?<=\s)(?:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\S+)\s+(\S+)", "silent", ""),  # lastfix/fresh2:K1
+        (r"(?i-s:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\S+Z)\s+(\S+)", "silent", ""),  # lastfix/fresh2:K2
+        (r"(?s:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\d{4}-\d{2}-\d{2}T[\d:]+)\s+(\S+)", "warn", ""),  # lastfix/fresh2:K3
+        (r"(?i:\d{2}T[\d:.+\-]+|\d{2}T[\d:]+Z)\s+(\S+)", "silent", "FN sibling on some Z only"),  # lastfix/fresh2:K4
+        (r"(?i:\d{2}T[\d:.+\-]+|\d{2}T[\d:.]+Z)\s+(\S+)", "silent", ""),  # lastfix/fresh2:K5
+        (r"(?:[A-Z]{3}\s\d{4}-\d{2}-\d{2}T[\d:.+\-]+|[A-Z]{3}\s\S+)\s+(\S+)", "warn", "FP sibling with the same prefix"),  # lastfix/fresh2:M1
+        (r"(?:\d{2}\|\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\d{2}\|\S+)\s+(\S+)", "warn", "FP sibling with the same prefix"),  # lastfix/fresh2:M2
+        (r"(?:\w+=\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\w+=\S+)\s+(\S+)", "warn", "FP sibling with the same prefix"),  # lastfix/fresh2:M3
+        (r"(?:[a-z]+:\s\d{4}-\d{2}-\d{2}T[\d:.+\-]+|[a-z]+:\s\S+)\s+(\S+)", "warn", "FP sibling with the same prefix"),  # lastfix/fresh2:M4
+        (r"v\d+\.\d+-\d{2}.[0-9]+\s+(\S+)", "silent", ""),  # lastfix/fresh2:N1
+        (r"\d+-\d{2}.[0-9]{2}\s+(\S+)", "silent", ""),  # lastfix/fresh2:N2
+        (r"\d+.\d+.\d+.[0-9]+\s+(\S+)", "silent", ""),  # lastfix/fresh2:N3
+        (r"\d{2}T[\d:.+\-]+(.*)", "silent", "unjudged"),  # lastfix/fresh2:P1
+        (r"\d{2}T[\d:.+\-]+\s*(.+)", "silent", "unjudged"),  # lastfix/fresh2:P2
+        (r"\d{2}T[\d:.+\-]+(Z?)\s+\S+", "silent", "unjudged"),  # lastfix/fresh2:P3
+        (r"\d{2}T[\d:.+\-]+(\S*)\s+\S+", "silent", "unjudged"),  # lastfix/fresh2:P4
+        (r"\d{2}T[\d:.+\-]+([Zz]?)", "silent", "unjudged"),  # lastfix/fresh2:P5
+        (r"\d{2}T[\d:.+\-]+\s*(?:(\S+))", "silent", "FN Z taken after skippable whitespace"),  # lastfix/fresh2:P6
+        (r"(?:ts=\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\d{4}-\d{2}-\d{2}T\S+)\s+(\S+)", "silent", ""),  # lastfix/fresh3:Q1
+        (r"(?:ts=\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\d{4}-\d{2}-\d{2}T[\d:.]+Z)\s+(\S+)", "silent", ""),  # lastfix/fresh3:Q2
+        (r"(?:time=\x22\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\d{4}-\d{2}-\d{2}T\S+?)\x22?\s+(\S+)", "silent", ""),  # lastfix/fresh3:Q3
+        (r"(?:\s\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\d{4}-\d{2}-\d{2}T\S+)\s+(\S+)", "silent", ""),  # lastfix/fresh3:Q4
+        (r"(?:\s+\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\S+Z)\s+(\S+)", "silent", ""),  # lastfix/fresh3:Q5
+        (r"(?:<\d+>1 \d{4}-\d{2}-\d{2}T[\d:.+\-]+|\d{4}-\d{2}-\d{2}T\S+)\s+(\S+)", "silent", ""),  # lastfix/fresh3:Q6
+        (r"^(?:ts=\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\d{4}-\d{2}-\d{2}T\S+)\s+(\S+)", "silent", "FN anchored prefix, sibling without the literal"),  # lastfix/fresh3:Q7
+        (r"(?:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\d{4}-\d{2}-\d{2}T[\d:.]+Z)\s+(\S+)", "silent", ""),  # lastfix/f0:C3
+        (r"<\d+>1 (?:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\d{4}-\d{2}-\d{2}T[\d:.]+Z)\s+(\S+)", "silent", ""),  # lastfix/f0:C4
+        (r"<\d+>1 (?P<ts>\d{4}-\d{2}-\d{2}T[\d:.+\-]+)\s*(?P<h>\S+)", "silent", "unjudged"),  # lastfix/f1:G3
+        (r"<\d+>1 (\d{4}-\d{2}-\d{2}T[\d:.+\-]+)\s*(\S+)", "silent", "unjudged"),  # lastfix/f1:G4
+        (r"kernel \d+\.\d+\.\d+-\d{2}.[0-9]+-generic\s+(\S+)", "silent", ""),  # lastfix/f2:V1
+        (r"\d+-\d\d.[0-9]+\s+(\S+)", "silent", ""),  # lastfix/f2:V4
+        (r"\d{4}-\d{2}-[0-9]{2}.[\d:.+\-]+\s+(\S+)", "silent", "FN T spelling"),  # lastfix/f2:D4
+        (r"\d{4}-\d{2}-\d\d.[\d:.+\-]+\s+(\S+)", "silent", "FN T spelling"),  # lastfix/f2:D5
+        (r"\d{4}-\d{2}-\d.[\d:.+\-]+\s+(\S+)", "silent", "unjudged"),  # lastfix/f2:D6
+        (r"\d{1,3}.[\d.]+\s+(\S+)", "silent", ""),  # round-tests:dot1
+        (r"\d+.\d+.[\d.]+\s+(\S+)", "silent", ""),  # round-tests:dot2
+    )
+
+    def test_the_heuristic_is_pinned_over_every_probe_shape(self):
+        self.assertEqual(len(self._PINNED), 150)
+        for pattern, want, _note in self._PINNED:
+            with self.subTest(pattern=pattern):
+                self.assertEqual("warn" if self._hits(pattern) else "silent", want)
+        # The scoped-flag opener (final check, F5) is read where a sibling
+        # group opens: these were excused unjudged before.
+        for pattern in (r"<\d+>\d\s+(?i:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\d+)\s+(\S+)",
+                        r"<\d+>\d\s+(?i-s:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\d+)\s+(\S+)"):
+            with self.subTest(pattern=pattern):
+                self.assertEqual(self._hits(pattern), [(4, "warning")])
+        self.assertEqual(self._hits(r"<\d+>\d\s+(?i:\d{4}-\d{2}-\d{2}T[\d:.+\-]+|\S+)\s+(\S+)"), [])
+
+    def test_a_named_or_nested_group_after_the_t(self):
+        # 2.18.1 fourth review (F19).
+        for pattern in (r"\d{4}-\d{2}-\d{2}T(?P<t>[\d:.+\-]+)\s+(\S+)",
+                        r"\d{4}-\d{2}-\d{2}T(?<t>[\d:.+\-]+)\s+(\S+)",
+                        r"\d{4}-\d{2}-\d{2}T((?:[\d:.+\-]+))\s+(\S+)"):
+            with self.subTest(pattern=pattern):
+                self.assertEqual(self._hits(pattern), [(4, "warning")])
+
+
+class TestWarn064RefusedParsingTarget(unittest.TestCase):
+    """WARN-064 (2.19.1, owner approved 2026-11-21): a parsing rule whose
+    target_dataset is a platform-native Palo Alto Networks NGFW dataset
+    name, panw_ngfw_<type>_raw. A pack-building session found these names
+    not permitted as a target, relayed by the owner with the console
+    message NOT CAPTURED, so it ships as a WARNING, as WARN-060 did, and
+    matches only the family seen."""
+
+    _INGEST = ("[INGEST:vendor=\"acme\", product=\"edge\", target_dataset={t}, "
+               "no_hit=keep]\nalter tmp_x = 1;\n")
+    _MODEL = ("[MODEL: dataset={d}]\nfilter _raw_log != null\n| alter\n"
+              "    xdm.observer.vendor = \"Acme\"\n;\n")
+
+    def _hits(self, src: str) -> list:
+        return [(v["line"], v["severity"]) for v in lint(src)
+                if v["rule_id"] == "WARN-064"]
+
+    def test_it_fires_on_the_native_traffic_and_threat_targets(self):
+        for name in ("panw_ngfw_traffic_raw", "panw_ngfw_threat_raw"):
+            for spelt in (f'"{name}"', f"'{name}'", name):
+                with self.subTest(target=spelt):
+                    self.assertEqual(self._hits(self._INGEST.format(t=spelt)),
+                                     [(1, "warning")])
+
+    def test_it_reads_the_header_shapes_upstream_writes(self):
+        # Spaces around '=', the key last before ']', a space before a
+        # comma: each is an upstream header shape (demisto/content at
+        # 0e5f21b0b6).
+        for header in (
+            '[INGEST:vendor = "acme", product = "edge", '
+            'target_dataset = "panw_ngfw_traffic_raw", no_hit = keep]',
+            '[INGEST:vendor="acme", product="edge", target_dataset="panw_ngfw_threat_raw"]',
+            '[INGEST:vendor="acme", product="edge", target_dataset="panw_ngfw_threat_raw" , no_hit=drop]',
+            '  [INGEST:vendor="acme", product="edge",\n'
+            '    target_dataset="panw_ngfw_traffic_raw", no_hit=keep]',
+        ):
+            with self.subTest(header=header):
+                line = header.count("\n") + 1
+                self.assertEqual(self._hits(header + "\nalter tmp_x = 1;\n"),
+                                 [(line, "warning")])
+
+    def test_it_is_silent_on_a_pack_owned_target(self):
+        for src in (self._INGEST.format(t='"acme_edge_raw"'),
+                    self._INGEST.format(t="acme_edge_raw"),
+                    # The vendor and product may name the NGFW; only the
+                    # target is judged.
+                    '[INGEST:vendor="panw", product="ngfw_traffic", '
+                    'target_dataset="acme_ngfw_relay_raw", no_hit=keep]\nalter tmp_x = 1;\n'):
+            with self.subTest(src=src):
+                self.assertEqual(self._hits(src), [])
+
+    def test_a_model_rule_that_reads_the_dataset_is_not_judged(self):
+        for src in (self._MODEL.format(d="panw_ngfw_traffic_raw"),
+                    self._MODEL.format(d="panw_ngfw_threat_raw"),
+                    "[MODEL: dataset = panw_ngfw_traffic_raw, content_id=\"x\"]\n"
+                    "filter _raw_log != null\n| alter\n    xdm.observer.vendor = \"Acme\"\n;\n",
+                    "dataset = panw_ngfw_traffic_raw\n| filter action = \"deny\"\n"):
+            with self.subTest(src=src):
+                self.assertEqual(self._hits(src), [])
+
+    def test_a_header_in_a_comment_is_not_judged(self):
+        header = ('[INGEST:vendor="acme", product="edge", '
+                  'target_dataset="panw_ngfw_traffic_raw", no_hit=keep]')
+        for src in ("// " + header + "\n" + self._MODEL.format(d="acme_edge_raw"),
+                    "/* " + header + " */\n" + self._MODEL.format(d="acme_edge_raw"),
+                    "/*\n" + header + "\n*/\nalter tmp_x = 1;\n"):
+            with self.subTest(src=src):
+                self.assertEqual(self._hits(src), [])
+
+    def test_a_target_in_a_comment_or_a_literal_is_not_judged(self):
+        # 2.19.1 review (X5): the target is read outside comments and
+        # literals, as the header is. Commenting out the native target
+        # beside a pack-owned one is the edit the warning asks for.
+        for src in (
+            '[INGEST:vendor="acme", product="edge",\n'
+            '    // target_dataset="panw_ngfw_traffic_raw",\n'
+            '    target_dataset="acme_edge_raw", no_hit=keep]\nalter tmp_x = 1;\n',
+            '[INGEST:vendor="acme", product="edge", '
+            '/* target_dataset="panw_ngfw_traffic_raw", */ '
+            'target_dataset="acme_edge_raw", no_hit=keep]\nalter tmp_x = 1;\n',
+            '[INGEST:vendor="target_dataset=panw_ngfw_traffic_raw,", product="edge", '
+            'target_dataset="acme_edge_raw", no_hit=keep]\nalter tmp_x = 1;\n',
+        ):
+            with self.subTest(src=src):
+                self.assertEqual(self._hits(src), [])
+
+    def test_a_comment_after_the_target_does_not_hide_it(self):
+        # 2.19.1 review (X5): a comment between the target and its ',' or
+        # ']' reads as spaces.
+        for src, line in (
+            ('[INGEST:vendor="acme", product="edge", '
+             'target_dataset="panw_ngfw_traffic_raw" // native\n]\nalter tmp_x = 1;\n', 1),
+            ('[INGEST:vendor="acme", product="edge", '
+             'target_dataset="panw_ngfw_traffic_raw" /* native */, no_hit=keep]\n'
+             'alter tmp_x = 1;\n', 1),
+            ('[INGEST:vendor="acme", product="edge",\n'
+             '    target_dataset=panw_ngfw_threat_raw /* native\n    */\n]\n'
+             'alter tmp_x = 1;\n', 2),
+        ):
+            with self.subTest(src=src):
+                self.assertEqual(self._hits(src), [(line, "warning")])
+
+    def test_the_whole_file_is_read_once(self):
+        # An [INGEST:] header sits outside every [MODEL:] block: before the
+        # first, or on a line of its own after a block's ';'. Each is
+        # reported once, on the file's own line, and carries no dataset.
+        src = (self._INGEST.format(t='"panw_ngfw_traffic_raw"') + "\n"
+               + self._MODEL.format(d="acme_a_raw") + "\n"
+               + self._INGEST.format(t='"panw_ngfw_threat_raw"') + "\n"
+               + self._MODEL.format(d="acme_b_raw"))
+        found = [v for v in lint(src) if v["rule_id"] == "WARN-064"]
+        # Header, alter, blank, five lines of block, blank: the second
+        # header is the file's line 10.
+        self.assertEqual([(v["line"], v["severity"]) for v in found],
+                         [(1, "warning"), (10, "warning")])
+        self.assertEqual([v.get("dataset") for v in found], [None, None])
+        self.assertIn("panw_ngfw_threat_raw", found[1]["message"])
+
+    def test_a_header_after_a_semicolon_on_the_same_line_is_not_read(self):
+        # Only a header starting its own line is matched, as a [MODEL:]
+        # header is; all 169 upstream headers start their own line
+        # (demisto/content at 0e5f21b0b6).
+        header = ('[INGEST:vendor="acme", product="edge", '
+                  'target_dataset="panw_ngfw_traffic_raw", no_hit=keep]\n')
+        self.assertEqual(self._hits("alter tmp_x = 1;" + header), [])
+        self.assertEqual(self._hits("alter tmp_x = 1;\n" + header), [(2, "warning")])
+
+    def test_the_limits_are_pinned_silent(self):
+        # Lower case and a one-word type are this bundle's narrowing of
+        # the family the report names, not an observation. Whether the
+        # platform refuses any of these is NOT ESTABLISHED.
+        for name in ('"PANW_NGFW_TRAFFIC_RAW"', '"panw_ngfw_global_protect_raw"',
+                     '"panw_ngfw_traffic_raw_copy"', '"panw_ngfw_raw"'):
+            with self.subTest(target=name):
+                self.assertEqual(self._hits(self._INGEST.format(t=name)), [])
+
+    def test_it_warns_and_does_not_block(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "probe_ParsingRules.xif"
+            path.write_text(self._INGEST.format(t='"panw_ngfw_traffic_raw"'),
+                            encoding="utf-8")
+            cp = subprocess.run([sys.executable, str(LINT_SCRIPT), str(path)],
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(cp.returncode, 0, cp.stdout)
+        self.assertEqual([v["rule_id"] for v in json.loads(cp.stdout)], ["WARN-064"])
+
+    def test_what_is_known_is_stated_as_known(self):
+        desc = next(e["description"] for e in _lint_mod.code_table()
+                    if e["code"] == "WARN-064")
+        for phrase in ("OBSERVED", "2026-11-21", "NOT CAPTURED", "NOT ESTABLISHED",
+                       "<vendor>_<product>_raw", "WARN-060", "ERR-013",
+                       "not an observation"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, desc)
+        msg = self._hits_full(self._INGEST.format(t='"panw_ngfw_traffic_raw"'))[0]
+        self.assertIn("not captured", msg["message"])
+        self.assertIn("not established", msg["message"])
+        self.assertIn("<vendor>_<product>_raw", msg["recommendation"])
+
+    def _hits_full(self, src: str) -> list:
+        return [v for v in lint(src) if v["rule_id"] == "WARN-064"]
+
+    def test_the_fact_is_recorded_where_an_author_reads_it(self):
+        page = (bundle_root() / "references" / "install-blockers.md").read_text(encoding="utf-8")
+        self.assertIn("## WARN-064", page)
+        section = page.split("## WARN-064", 1)[1].split("\n## ", 1)[0]
+        section = " ".join(section.split())
+        for phrase in ("OBSERVED", "2026-11-21", "NOT CAPTURED", "NOT ESTABLISHED",
+                       "`panw_ngfw_<type>_raw`", "`<vendor>_<product>_raw`",
+                       "not an observation"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+        for rel in ("SKILL.md", "references/modeling-rules.md"):
+            with self.subTest(file=rel):
+                text = (bundle_root() / rel).read_text(encoding="utf-8")
+                self.assertIn("WARN-064", text)
+                self.assertIn("install-blockers.md", text)
+
+    def test_the_author_is_told_to_lint_the_parsing_rule(self):
+        # 2.19.1 review (X9): a pack's target_dataset lives only in its
+        # ParsingRules .xif, which neither the modelling-rule run nor a
+        # release gate that lints only ModelingRules hands to the linter, so
+        # the pages say to run it there.
+        page = (bundle_root() / "references" / "install-blockers.md").read_text(encoding="utf-8")
+        section = " ".join(page.split("## WARN-064", 1)[1].split("\n## ", 1)[0].split())
+        header = (bundle_root() / "references" / "modeling-rules.md").read_text(encoding="utf-8")
+        header = " ".join(header.split("## Header", 1)[1].split("\n## ", 1)[0].split())
+        for where, text in (("install-blockers.md", section), ("modeling-rules.md", header)):
+            for phrase in ("python3 scripts/lint_rule.py", "ParsingRules", "gate"):
+                with self.subTest(file=where, phrase=phrase):
+                    self.assertIn(phrase, text)
+
+
+def test_the_alter_preference_is_registered_as_the_owners():
+    """2.19.1 (owner's preference, 2026-11-21): split an alter only where a
+    dependency requires it. The entry is a preference, enforced by
+    nothing, and it must point at idiom (xi), the one reason to split."""
+    text = (bundle_root() / "references" / "house-conventions.md").read_text(encoding="utf-8")
+    title = "### One alter for independent assignments"
+    assert title in text, "the register entry for the owner's alter preference is gone"
+    entry = text.split(title, 1)[1].split("\n### ", 1)[0]
+    flat = " ".join(entry.split())
+    for phrase in ("the owner's preference", "2026-11-21", "Enforced by nothing",
+                   "comma-separated", "(xi)", "parser-idioms.md", "ERR-024",
+                   "predate this preference", "scripts/scaffold_rule.py"):
+        assert phrase in flat, f"the alter preference entry no longer says {phrase!r}"
+    idioms = (bundle_root() / "references" / "parser-idioms.md").read_text(encoding="utf-8")
+    xi = idioms.split("## (xi)", 1)[1].split("\n## ", 1)[0]
+    assert "house-conventions.md" in xi, "idiom (xi) no longer points at the preference"
+    # 2.19.1 review (n3): the register's preamble said the linter enforces
+    # every entry; this one, and the VIRTUALIZATION tag, are enforced by
+    # nothing, so the preamble says so.
+    preamble = " ".join(text.split("## Register", 1)[0].split())
+    for phrase in ("except the entries that say they are enforced by nothing",
+                   "owner's preference"):
+        assert phrase in preamble, f"the register's preamble no longer says {phrase!r}"
+
+
+
+class TestErr030QuoteScanExemption(unittest.TestCase):
+    """2.20.0: Recipe 17's quote-aware scan from the line start assumes no
+    offset, so followed by a key token it is anchored on the key and
+    ERR-030 lets it through. Anything else ^-anchored still fires."""
+
+    _STAGE0_HINT = '    tmp_pri = arrayindex(regextract(_raw_log, "^<(\\d{1,3})>"), 0),\n'
+
+    def _rule(self, pattern: str) -> str:
+        return (
+            "[MODEL: dataset=acme_demo_raw]\nfilter\n    _raw_log != null\n| alter\n"
+            + self._STAGE0_HINT
+            + f'    tmp_x = arrayindex(regextract(_raw_log, "{pattern}"), 0)\n'
+            "| alter\n    xdm.observer.name = to_string(tmp_pri),\n"
+            "    xdm.source.ipv4 = tmp_x\n;\n"
+        )
+
+    def test_every_shape_the_scaffold_writes_is_exempt(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "scaffold_rule", bundle_root() / "scripts" / "scaffold_rule.py")
+        scaffold = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(scaffold)
+        for shape in ({"pair": "=", "delimiter": " "},
+                      {"pair": "=", "delimiter": ";"},
+                      {"pair": "=", "delimiter": ",", "closer": ")"},
+                      {"pair": ":", "delimiter": ";", "closer": "]"},
+                      {"pair": "=", "delimiter": ",", "closers": ")]"}):
+            for key in ("src", "src.ip", "User-Name", "Device IP Address"):
+                if " " in key and shape["delimiter"] == " ":
+                    continue
+                pattern = scaffold._kv_regex(key, shape)
+                ids = [v["rule_id"] for v in lint(self._rule(pattern))]
+                self.assertNotIn("ERR-030", ids, (shape, key))
+
+    def test_a_trailing_alternation_is_not_exempt(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "scaffold_rule", bundle_root() / "scripts" / "scaffold_rule.py")
+        scaffold = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(scaffold)
+        pattern = scaffold._kv_regex("src", {"pair": "=", "delimiter": ";"})
+        cut = pattern.index("src=")
+        forged = pattern[:cut] + r"src=(x)|^\S+\s+(\S+)"
+        self.assertIn("ERR-030", [v["rule_id"] for v in lint(self._rule(forged))])
+
+    def test_the_old_scan_spelling_is_not_exempt(self):
+        # Only the shapes Recipe 17 writes are exempt, not any quote scan.
+        ids = [v["rule_id"] for v in lint(self._rule(r'^(?:\"[^\"]*\"|[^\"])*?(?:^|[^\w.\"-])src=([^;]*)'))]
+        self.assertIn("ERR-030", ids)
+
+    _SCAN = r'(?:[=:]\s*\"(?:[^\"]|\"\")*\"(?:\s*\"(?:[^\"]|\"\")*\")*|[^\"]|[^=:\s\"]\s*\"+|^\"+)*?'
+
+    def test_scan_then_a_bare_capture_still_fires(self):
+        ids = [v["rule_id"] for v in lint(self._rule("^" + self._SCAN + r'(?:^|[\s(\[{<>|:])([^;]*)'))]
+        self.assertIn("ERR-030", ids)
+
+    def test_scan_then_rest_of_line_still_fires(self):
+        ids = [v["rule_id"] for v in lint(self._rule("^" + self._SCAN + r'(?:^|[\s(\[{<>|:])msg=(.*)'))]
+        self.assertIn("ERR-030", ids)
+
+    def test_plain_caret_still_fires(self):
+        ids = [v["rule_id"] for v in lint(self._rule(r'^\S+\s+src=(\S+)'))]
+        self.assertIn("ERR-030", ids)
+
+
+class TestWarn065LegacyRecipe17(unittest.TestCase):
+    """WARN-065 (2.21.1): a Recipe 17 key capture in the shape 2.20.0's
+    scaffold wrote. ERR-030 still exempts it; the advisory asks for the
+    rule to be scaffolded again."""
+
+    _LEGACY = r'''trim(replace(arrayindex(regextract(_raw_log, "^(?:(?:[=:]\s*\"(?:[^\"]|\"\")*\"(?:\s+\"(?:[^\"]|\"\")*\")*|[=:]\s*[^\"\s]|[^\"=:]|[^=:\s\"]\s*\"+|^\"+)*?;\s*|(?:\"?(?:[^=\"]|\[[^\]=]*(?:=\"[^\"]*\"[^\]=]*)+\])*?[^\w.-])?)src=((?:\"(?:[^\"]|\"\")*\")?.*?)(?:(?:;\s*)+[A-Za-z_][\w.-]*(?: [A-Za-z_][\w.-]*)*=|;?\s*$)"), 0), "\"", ""))'''
+
+    def _rule(self, expr):
+        return ("[MODEL: dataset=acme_demo_raw]\nfilter\n    _raw_log != null\n"
+                "| alter\n    tmp_pri = arrayindex(regextract(_raw_log, \"^<(\\d{1,3})>\"), 0),\n"
+                "    tmp_src = " + expr + "\n| alter\n    xdm.source.ipv4 = tmp_src,\n"
+                "    xdm.observer.vendor = \"Acme\"\n;\n")
+
+    def test_a_2200_capture_warns_and_is_still_exempt_from_err030(self):
+        ids = [v["rule_id"] for v in lint(self._rule(self._LEGACY))]
+        self.assertIn("WARN-065", ids)
+        self.assertNotIn("ERR-030", ids)
+
+    def test_the_current_scaffolds_capture_draws_neither(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "scaffold_rule", str(Path(__file__).resolve().parent.parent / "scripts" / "scaffold_rule.py"))
+        sc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sc)
+        for shape in ({"pair": "=", "delimiter": ";"}, {"pair": ":", "delimiter": ";", "closer": "]"},
+                      {"pair": "=", "delimiter": " "}, {"pair": "=", "delimiter": ","},
+                      {"pair": ":", "delimiter": ","}):
+            for key in ("src", "Rule Name", "Name"):
+                for pin in (False, True):
+                    with self.subTest(shape=shape, key=key, pin=pin):
+                        ids = [v["rule_id"] for v in lint(self._rule(sc._unquote(sc._kv_regex(key, shape, pin))))]
+                        self.assertNotIn("WARN-065", ids)
+                        self.assertNotIn("ERR-030", ids)

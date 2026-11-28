@@ -7,19 +7,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 Vendor / product / dataset: Cisco / Secure Web Appliance (WSA) / `cisco_websecurityappliance_raw`.
 
-What the rule does: maps each WSA forward-proxy access-log entry (one HTTP transaction) to the XDM schema. Each row records the proxy's caching decision, scanning verdict, and policy decision for a single client request.
+What the rule does: maps each WSA forward-proxy access-log entry (one HTTP transaction) to the XDM schema. Each row records the proxy's caching decision, scanning verdict, and policy decision for a single client request, and names the host the client asked for, which the rule writes where Extended Threat Intelligence reads it.
 
 ## Synthesised raw log sample
 
 WSA emits Squid-style positional text wrapped in an RFC 3164 syslog header. The body starts with an epoch timestamp at position 0 and runs ~25 space-delimited fields.
 
 ```
-<142>Apr 15 10:32:18 wsa01.acme.local accesslogs: Info: 1744720338.142 87 10.0.10.42 TCP_MISS/200 14523 GET http://updates.example.com/firmware.bin "ACME\\alice" DIRECT/198.51.100.10 application/octet-stream - ALLOW_WBRS-DefaultGroup-DefaultGroup-NONE-NONE-NONE-DefaultGroup-NONE <"IW_comp",-,-,"-",-,-,-,-,"-","-",-,-,"-","-",-,-,"-","-","-","-",-,-,"IW_comp",-,"-","-","-","-",-,"-",-,"-","-",-,-,-> -
-<142>Apr 15 10:32:19 wsa01.acme.local accesslogs: Info: 1744720339.881 4 10.0.10.42 TCP_DENIED/403 0 GET http://malware-c2.example.com/beacon "ACME\\alice" NONE/- - - BLOCK_AMW_RESP-DefaultGroup-DefaultGroup-NONE-NONE-NONE-DefaultGroup-NONE <"IW_mlw",-,4.6,"-",-,-,-,-,"-","-",-,-,"-","-",-,-,"-","-","-","-",-,-,"IW_mlw",-,"-","-","-","-",-,"-",-,"-","-",-,-,-> -
+<142>Apr 15 10:32:18 wsa01.acme.local accesslogs: Info: 1744720338.142 87 10.0.10.42 TCP_MISS/200 14523 GET http://updates.example.com/firmware.bin "ACME\alice" DIRECT/198.51.100.10 application/octet-stream - ALLOW_WBRS-DefaultGroup-DefaultGroup-NONE-NONE-NONE-DefaultGroup-NONE <"IW_comp",-,-,"-",-,-,-,-,"-","-",-,-,"-","-",-,-,"-","-","-","-",-,-,"IW_comp",-,"-","-","-","-",-,"-",-,"-","-",-,-,-> -
+<142>Apr 15 10:32:19 wsa01.acme.local accesslogs: Info: 1744720339.881 4 10.0.10.42 TCP_DENIED/403 0 GET http://malware-c2.example.com/beacon "ACME\alice" NONE/- - - BLOCK_AMW_RESP-DefaultGroup-DefaultGroup-NONE-NONE-NONE-DefaultGroup-NONE <"IW_mlw",-,4.6,"-",-,-,-,-,"-","-",-,-,"-","-",-,-,"-","-","-","-",-,-,"IW_mlw",-,"-","-","-","-",-,"-",-,"-","-",-,-,-> -
 <142>Apr 15 10:32:20 wsa01.acme.local accesslogs: Info: 1744720340.005 12 10.0.10.99 TCP_MISS/407 0 CONNECT proxy.example.com:443 - DIRECT/- - - DEFAULT_CASE-DefaultGroup-DefaultGroup-NONE-NONE-NONE-DefaultGroup-NONE <-,-,-,"-",-,-,-,-,"-","-",-,-,"-","-",-,-,"-","-","-","-",-,-,"-",-,"-","-","-","-",-,"-",-,"-","-",-,-,-> -
+<142>Apr 15 10:32:21 wsa01.acme.local accesslogs: Info: 1744720341.310 41 10.0.10.42 TCP_MISS/200 512 GET http://203.0.113.5/status "ACME\alice" FIRSTUP_PARENT/192.0.2.30 text/plain - ALLOW_WBRS-DefaultGroup-DefaultGroup-NONE-NONE-NONE-DefaultGroup-NONE <"IW_comp",-,-,"-",-,-,-,-,"-","-",-,-,"-","-",-,-,"-","-","-","-",-,-,"IW_comp",-,"-","-","-","-",-,"-",-,"-","-",-,-,-> -
 ```
 
-Note the syslog hostname `wsa01.acme.local` (acme.local marks synthesised data). The empty-field placeholder is `-`. The user field encodes domain and username separated by `\\`.
+Note the syslog hostname `wsa01.acme.local` (acme.local marks synthesised data). The empty-field placeholder is `-`. The user field encodes domain and username separated by one backslash, `DOMAIN\user`, as WSA writes it; the username capture below takes one or more, so a value that arrives with the backslash doubled reads the same.
 
 ## Field inventory
 
@@ -34,7 +35,7 @@ Positional indices after `Info: ` (zero-indexed, space-delimited):
 | 4 | bytes sent to client | integer | `14523` |
 | 5 | HTTP method | enum string | `GET` |
 | 6 | URL | string | `http://updates.example.com/...` |
-| 7 | user (`"DOMAIN\\user"` or `-`) | string | `"ACME\\alice"` |
+| 7 | user (`"DOMAIN\user"` or `-`) | string | `"ACME\alice"` |
 | 8 | hierarchy/peer (`code/host`) | string | `DIRECT/198.51.100.10` |
 | 9 | MIME content-type | string | `application/octet-stream` |
 | 12 (in ACL tag) | policy decision string | hyphenated | `ALLOW_WBRS-...` |
@@ -122,32 +123,47 @@ alter
 | alter
     tmp_cache_result = arrayindex(split(to_string(tmp_result_status), "/"), 0),
     tmp_http_status_str = arrayindex(split(to_string(tmp_result_status), "/"), 1),
+    tmp_peer_code = arrayindex(split(to_string(tmp_hierarchy_raw), "/"), 0),
     tmp_peer_host = arrayindex(split(to_string(tmp_hierarchy_raw), "/"), 1),
     tmp_user_username = if(
         tmp_user_raw != "-" and tmp_user_raw != null,
-        arrayindex(regextract(to_string(tmp_user_raw), "\\\\([^\"]+)"), 0),
+        arrayindex(regextract(to_string(tmp_user_raw), "\\+([^\\\"]+)"), 0),
         null),
     tmp_user_domain = if(
         tmp_user_raw != "-" and tmp_user_raw != null,
-        arrayindex(regextract(to_string(tmp_user_raw), "\"?([^\\\\\"]+)\\\\"), 0),
+        arrayindex(regextract(to_string(tmp_user_raw), "\"?([^\\\"]+)\\"), 0),
         null),
-    tmp_url_host = coalesce(
-        arrayindex(regextract(to_string(tmp_url), "://([^:/]+)"), 0),
-        arrayindex(regextract(to_string(tmp_url), "^([^:/]+)"), 0)),
+    // The requested host and port (Recipe 16): a CONNECT's host:port, on a
+    // CONNECT only, else the authority of the absolute URL, after any
+    // userinfo. A bracketed IPv6 literal keeps its brackets until Stage 3.5.
+    tmp_req_raw = coalesce(
+        if(tmp_http_method = "CONNECT", arrayindex(regextract(to_string(tmp_url), "^(\[[0-9A-Fa-f:.]+\]|[^\[\]:/?#@\s]+):\d+$"), 0)),
+        arrayindex(regextract(to_string(tmp_url), "^[A-Za-z][A-Za-z0-9+.\-]*://(?:[^/?#\s]*@)?(\[[0-9A-Fa-f:.]+\]|[^\[\]:/?#@\s]+)"), 0)),
     tmp_url_port_str = coalesce(
-        arrayindex(regextract(to_string(tmp_url), "://[^:/]+:(\d+)"), 0),
-        arrayindex(regextract(to_string(tmp_url), "^[^:/]+:(\d+)"), 0)),
-    tmp_acl_tag = arrayindex(regextract(tmp_wsa_log, "ERR:\d+\s+(\S+)\s"), 0),
-    tmp_syslog_short = arrayindex(split(to_string(tmp_syslog_fqdn), "."), 0)
+        if(tmp_http_method = "CONNECT", arrayindex(regextract(to_string(tmp_url), "^(?:\[[0-9A-Fa-f:.]+\]|[^\[\]:/?#@\s]+):(\d+)$"), 0)),
+        arrayindex(regextract(to_string(tmp_url), "^[A-Za-z][A-Za-z0-9+.\-]*://(?:[^/?#\s]*@)?(?:\[[0-9A-Fa-f:.]+\]|[^\[\]:/?#@\s]+):(\d+)"), 0)),
+    tmp_acl_tag = arrayindex(regextract(tmp_wsa_log, "ERR:\d+\s+(\S+)\s"), 0)
 
-// -- Stage 3.5: Derive the W3C ACL decision tag + cast the status ----------
+// -- Stage 3.5: Derive the W3C ACL decision tag, cast the status, and ------
+// --            classify the requested host and the hierarchy peer ---------
 // `wsa_acl_decision` is derived in full from `tmp_acl_tag`. It is NOT lifted
 // from a parser-stamped `tmp_wsa_decision` anchor (ERR-027). `tmp_http_status`
 // casts the status string to an integer in a stage AFTER tmp_http_status_str
 // is defined (a same-stage sibling reference would be ERR-024).
 | alter
     wsa_acl_decision = arrayindex(split(to_string(tmp_acl_tag), "-"), 0),
-    tmp_http_status = to_integer(to_number(tmp_http_status_str))
+    tmp_http_status = to_integer(to_number(tmp_http_status_str)),
+    tmp_req_bare = ltrim(rtrim(tmp_req_raw, "]"), "["),
+    tmp_peer_ipv4 = if(tmp_peer_host ~= "^\d{1,3}(?:\.\d{1,3}){3}$", tmp_peer_host),
+    tmp_peer_ipv6 = if(tmp_peer_host ~= ":", tmp_peer_host)
+
+// -- Stage 3.6: One spelling of the host (O10): no trailing root dot ---------
+| alter
+    tmp_req_host = if(tmp_req_bare = ".", tmp_req_bare, rtrim(tmp_req_bare, "."))
+
+// -- Stage 3.7: A name is ASCII, holds a letter, and is no address form ----
+| alter
+    tmp_req_name = if(tmp_req_host ~= "^[A-Za-z0-9._-]*[A-Za-z][A-Za-z0-9._-]*$" and tmp_req_host !~= "(?:^|\.)(?:[0-9]+|0[xX][0-9A-Fa-f]*)$", tmp_req_host)
 
 // -- Stage 4: Map to XDM fields ---------------------------------------------
 | alter
@@ -181,11 +197,26 @@ alter
     xdm.source.user.username = tmp_user_username,
     xdm.source.user.domain = tmp_user_domain,
 
-    // Target -- the upstream destination server
-    xdm.target.host.hostname = if(tmp_peer_host != "-" and tmp_peer_host != null, tmp_peer_host, null),
+    // Target -- the destination the client asked for. The host goes to
+    // xdm.target.host.fqdn from the same temp as xdm.network.http.domain,
+    // a dotted name only. The address the WSA connected to (DIRECT/<address>)
+    // is the destination address, ahead of an address literal in the URL;
+    // a parent proxy's address never is.
+    xdm.target.host.fqdn = if(tmp_req_name ~= "[A-Za-z0-9_-]\.[A-Za-z0-9_-]", tmp_req_name),
+    xdm.target.ipv4 = coalesce(
+        if(tmp_peer_code ~= "DIRECT", tmp_peer_ipv4),
+        if(tmp_req_host ~= "^\d{1,3}(?:\.\d{1,3}){3}$", tmp_req_host)),
+    xdm.target.ipv6 = coalesce(
+        if(tmp_peer_code ~= "DIRECT", tmp_peer_ipv6),
+        if(tmp_req_host ~= ":", tmp_req_host)),
     xdm.target.url = tmp_url,
     xdm.target.port = if(tmp_url_port_str != null, to_integer(to_number(tmp_url_port_str)), null),
     xdm.target.sent_bytes = to_integer(to_number(tmp_sc_bytes)),
+
+    // Intermediate -- a parent proxy the hierarchy field names is a different
+    // hop (O7); the WSA itself never is
+    xdm.intermediate.ipv4 = if(tmp_peer_code ~= "PARENT", tmp_peer_ipv4),
+    xdm.intermediate.ipv6 = if(tmp_peer_code ~= "PARENT", tmp_peer_ipv6),
 
     // Network -- HTTP transaction details
     xdm.network.http.method = tmp_http_method,
@@ -256,12 +287,8 @@ alter
         tmp_http_status = 511, XDM_CONST.HTTP_RSP_CODE_NETWORK_AUTHENTICATION_REQUIRED),
     xdm.network.http.content_type = if(tmp_mime_type != "-" and tmp_mime_type != null, tmp_mime_type, null),
     xdm.network.http.url = tmp_url,
-    xdm.network.http.domain = tmp_url_host,
-    xdm.network.rule = tmp_acl_tag,
-
-    // Intermediate -- the proxy appliance (same device as the observer)
-    xdm.intermediate.host.hostname = tmp_syslog_short,
-    xdm.intermediate.host.fqdn = tmp_syslog_fqdn;
+    xdm.network.http.domain = tmp_req_name,
+    xdm.network.rule = tmp_acl_tag;
 ```
 
 ## Key decisions called out
@@ -270,5 +297,7 @@ alter
 - `to_string()` wrap before `split`/`regextract`. Every `arrayindex` output is wrapped before being passed to a downstream string function. Missing the cast produces a generic parser error with no useful line number -- see ERR-018 in [parser-idioms.md](../parser-idioms.md).
 - Cache-result + W3C-decision two-tier outcome. `xdm.event.outcome` first tries to match the cache-result token (`TCP_MISS`, `TCP_DENIED`, etc.); if that doesn't match, it falls back to the W3C ACL decision prefix (`BLOCK_*`, `ALLOW_*`, `MONITOR*`). This is defence-in-depth for the unfamiliar-token case.
 - Complete HTTP response-code map. `xdm.network.http.response_code` is const-typed over the full status set, so the rule casts the status string to an integer (`tmp_http_status`) and maps EVERY code via the crosswalk chain rendered by `scripts/http_status_map.py`, not just the codes this sample happened to show. A proxy sees the full range in production; a partial hand-written chain silently drops the rest (WARN-048). Never assign the raw status string straight to the const field.
-- `xdm.intermediate.*` for the proxy. The WSA appliance is BOTH the observer AND the network intermediate (it sits between source client and target server). Both are mapped from `tmp_syslog_fqdn` / `tmp_syslog_short`.
+- The appliance is the observer, and only the observer. The WSA writes this record about its own traffic, so its name goes to `xdm.observer.name` and nowhere else: never to `xdm.intermediate.*`, and never to `xdm.intermediate.host.fqdn`, which Extended Threat Intelligence matches, where it would make the proxy the subject of an indicator match on every record (the observer law in [hard-rules.md](../hard-rules.md); ERR-037 refuses it). Until 2.19.0 this walkthrough mapped the appliance to both `xdm.intermediate.host.hostname` and `xdm.intermediate.host.fqdn`. A DIFFERENT hop the record names, a parent proxy in the hierarchy field, is a party and may take `xdm.intermediate.*` (below).
+- The requested host reaches XTI. XTI sees a requested host only in `xdm.target.host.fqdn`, so the host goes there AND to `xdm.network.http.domain`, from one temp, `tmp_req_name` (Recipe 16 in [extraction-recipes.md](../extraction-recipes.md); the web and proxy section of [xti-mapping.md](../xti-mapping.md)). It is a CONNECT's `host:port` on a CONNECT, else the absolute URL's authority after any userinfo, with the brackets, the port and a trailing root dot removed and the letter case kept (O10). The FQDN takes a dotted name only; an address literal goes to `xdm.target.ipv4` or `.ipv6` instead (row 4), and nothing goes to `xdm.network.dns.dns_question.name`, because the record is an HTTP request, not a DNS query. A blocked request (row 2) and a refused CONNECT (row 3) still name the host they asked for. Until 2.19.0 the host was `"://([^:/]+)"` with the fallback `"^([^:/]+)"` and went to `xdm.network.http.domain` alone; it read `user` from a URL with userinfo, `[2001` from an IPv6 literal and `evil.example.net?x=1` from a query with no path, took any bare path for a host, and put a CONNECT's or a URL's address in `xdm.network.http.domain`. The port capture missed the port behind userinfo or an IPv6 literal and read one out of a query (`?x=1:80` gave 80); it is hardened the same way.
+- The destination address. `DIRECT/<address>` in the hierarchy field is the address the WSA connected to for the client, so it is the destination: `xdm.target.ipv4` or `.ipv6`, ahead of an address literal in the URL (row 1). Until 2.19.0 it went to `xdm.target.host.hostname`, an address in a hostname field that XTI never reads. A parent proxy (`FIRSTUP_PARENT/<address>`, row 4) is a different hop: its address goes to `xdm.intermediate.ipv4`, gated on the hierarchy code, never to the target, and the destination there is the URL's address literal. The FQDN and the address are not derived from each other: under domain fronting they name different hosts.
 - NOT MAPPED (implicit -- would go in the MAPPED-header block of a fresh rule): the rest of the ACL tag's seven hyphen-components beyond the decision prefix; the AVC/AMW verdict columns; the W3C free-form audit columns inside `<...>`. They're vendor-specific and have no XDM home.

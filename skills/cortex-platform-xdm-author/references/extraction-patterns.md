@@ -21,7 +21,7 @@ _raw_log is null, fields are top-level columns   -> Pattern D
 
 Critical: calling `json_extract_scalar` on a null `_raw_log` returns null for EVERY field. If `_raw_log` is null, use Pattern D (arrow operator on top-level columns).
 
-The bundled `scripts/profile_log.py` reports a `detected_format` field on its worksheet that maps onto the decision tree above (`json`, `jsonl` -> Pattern A or C depending on the column shape; `cef`, `leef`, `syslog-3164`, `syslog-5424` -> Pattern B; `kv` -> Pattern A applied to a parsed top-level column). When the worksheet's `object_arrays` section names a discriminator key (`phase`, `role`, `type`, etc.), Pattern D' applies and the projection must filter on that discriminator value before reading the inner scalars.
+The bundled `scripts/profile_log.py` reports a `detected_format` field on its worksheet that maps onto the decision tree above (`json`, `jsonl` -> Pattern A or C depending on the column shape; `cef`, `leef`, `syslog-3164`, `syslog-5424` -> Pattern B; `kv` -> Pattern A applied to a parsed top-level column; `kv-comma`, `kv-semicolon`, `kv-colon` and the positional `ssv` -> Pattern B with one quote-aware regextract per field, Recipe 17 in [extraction-recipes.md](extraction-recipes.md); `kv-dash` and the positional `hsv` and `psv` -> Pattern B with Recipe 18's captures). A key/value body inside a syslog envelope is reported in the worksheet's `kv_shape`: its pair separator, its delimiter and the bracket that closes the list, if any. Its `style` names a vendor shape Recipe 18 reads (`field-id` for `Name(1003)=value;` and dash-glued `-Key=value` runs, `tight` for `KEY:value;` with no space after the colon), and `json_body` a key whose value is a JSON object; a pipe table relayed over syslog carries `pipe_table`. When the worksheet's `object_arrays` section names a discriminator key (`phase`, `role`, `type`, etc.), Pattern D' applies and the projection must filter on that discriminator value before reading the inner scalars.
 
 ## Pattern A -- JSON field extraction (`json_extract_scalar`)
 
@@ -46,7 +46,7 @@ tmp_field = json_extract_scalar(to_string(<column>), "$.<path>")
 
 When: `_raw_log` is a single string with positional, delimiter-separated fields (Squid-style, CSV, etc.).
 
-For the recurring text shapes -- key=value pairs, a `src=IP:port dst=IP:port` transport tuple, CEF and LEEF headers, relay-stripped RFC 3164 syslog, and clean scalar capture (IP / MAC / email) from free text -- start from a verified recipe in [extraction-recipes.md](extraction-recipes.md) and adapt it to the sample, rather than composing the regex from scratch. Each recipe is a lint-clean rule proven end-to-end by the test suite, so it raises confidence in the field location and gives well-formed extraction. The recipes are starting points, not a substitute for reading the actual log.
+For the recurring text shapes -- key=value pairs (space-, comma- or semicolon-delimited), `key: value;` pairs, positional semicolon data, a `src=IP:port dst=IP:port` transport tuple, CEF and LEEF headers, relay-stripped RFC 3164 syslog, and clean scalar capture (IP / MAC / email) from free text -- start from a verified recipe in [extraction-recipes.md](extraction-recipes.md) and adapt it to the sample, rather than composing the regex from scratch. Each recipe is a lint-clean rule proven end-to-end by the test suite, so it raises confidence in the field location and gives well-formed extraction. The recipes are starting points, not a substitute for reading the actual log.
 
 For a syslog source (a `<NNN>` priority token at the start of `_raw_log`), parse the envelope first with the one canonical idiom in [syslog-envelope.md](syslog-envelope.md) -- it captures the host and decodes the priority once, the same way for every vendor -- then apply Pattern B to the payload body. Do not hand-roll a header regex anchored on a vendor literal; the linter flags that as WARN-040.
 
@@ -65,7 +65,7 @@ Rules:
 
 - Always wrap `arrayindex()` output in `to_string()` before passing to `split()` or `regextract()`. Without the cast, you get a generic parse error.
 - Hyphen `"-"` means empty in Squid format. Check `field != "-"` before assigning to XDM.
-- The syslog hostname gives the observer / intermediary device identity.
+- The syslog hostname gives the observer identity, `xdm.observer.name`, and nothing else. It is never an intermediary: a device reporting its own traffic does not go into `xdm.intermediate.*` (the observer law in [hard-rules.md](hard-rules.md); ERR-037).
 
 ## Pattern C -- Label/value array extraction (`regextract` on key/value)
 

@@ -84,27 +84,29 @@ filter
     xdm.source.user.domain = tmp_domain,
     xdm.source.identity.domain = tmp_domain,
     xdm.source.user.upn = if(
+        tmp_user = null, null,
         tmp_user contains "@", tmp_user,
-        tmp_user != null and tmp_domain != null, concat(tmp_user, "@", tmp_domain),
-        tmp_user != null, concat(tmp_user, "@localhost")),
+        tmp_domain != null, concat(tmp_user, "@", tmp_domain),
+        concat(tmp_user, "@localhost")),
     xdm.source.identity.upn = if(
+        tmp_user = null, null,
         tmp_user contains "@", tmp_user,
-        tmp_user != null and tmp_domain != null, concat(tmp_user, "@", tmp_domain),
-        tmp_user != null, concat(tmp_user, "@localhost")),
+        tmp_domain != null, concat(tmp_user, "@", tmp_domain),
+        concat(tmp_user, "@localhost")),
     xdm.source.user.identity_type = if(
-        tmp_user contains "$", XDM_CONST.IDENTITY_TYPE_MACHINE,
+        tmp_user ~= "\$$", XDM_CONST.IDENTITY_TYPE_MACHINE,
         tmp_user != null, XDM_CONST.IDENTITY_TYPE_USER,
         XDM_CONST.IDENTITY_TYPE_UNKNOWN),
     xdm.source.identity.identity_type = if(
-        tmp_user contains "$", XDM_CONST.IDENTITY_TYPE_MACHINE,
+        tmp_user ~= "\$$", XDM_CONST.IDENTITY_TYPE_MACHINE,
         tmp_user != null, XDM_CONST.IDENTITY_TYPE_USER,
         XDM_CONST.IDENTITY_TYPE_UNKNOWN),
     xdm.source.user.user_type = if(
-        tmp_user contains "$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
+        tmp_user ~= "\$$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
         lowercase(to_string(tmp_user)) ~= "^svc[-_.]|service", XDM_CONST.USER_TYPE_SERVICE_ACCOUNT,
         XDM_CONST.USER_TYPE_REGULAR),
     xdm.source.identity.user_type = if(
-        tmp_user contains "$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
+        tmp_user ~= "\$$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
         lowercase(to_string(tmp_user)) ~= "^svc[-_.]|service", XDM_CONST.USER_TYPE_SERVICE_ACCOUNT,
         XDM_CONST.USER_TYPE_REGULAR),
     xdm.logon.type = if(

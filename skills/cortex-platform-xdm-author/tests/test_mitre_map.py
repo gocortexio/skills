@@ -5,7 +5,9 @@
 The helper maps MITRE technique / tactic IDs or names to the
 XDM_CONST.MITRE_* constants. The contract: every emitted constant exists
 in the bundle's documented MITRE lists, unmapped inputs are reported and
-omitted (never invented), and the emitted snippet embeds lint-clean.
+omitted by default (never invented), a sub-technique with no constant is
+emitted as its parent's constant only on request (--parent-fallback),
+and the emitted snippet embeds lint-clean.
 """
 
 from __future__ import annotations
@@ -45,7 +47,9 @@ def _embed(snippet: str) -> str:
         "[MODEL: dataset=acme_demo_raw]\n"
         "filter\n    _raw_log != null\n"
         "| alter\n"
-        '    tmp_mitre_ids = json_extract_array(_raw_log, "$.t")\n'
+        # Bare ids: json_extract_array would keep each id's JSON quotes,
+        # so "@element" = "T1078" would never match on a tenant.
+        '    tmp_mitre_ids = json_extract_scalar_array(_raw_log, "$.t")\n'
         "| alter\n"
         '    xdm.observer.vendor = "Acme",\n'
         '    xdm.event.type = "ALERT",\n'
@@ -136,6 +140,67 @@ class TestCli(unittest.TestCase):
 
     def test_cli_all_unmapped_exits_one(self):
         cp = self._run("--kind", "technique", "--ids", "T9999")
+        self.assertEqual(cp.returncode, 1)
+
+
+class TestNoConstant(unittest.TestCase):
+    """2.18.0 (K64, 2026-11-08 note): T1053.005, T1098.005, T1098.007 and
+    T1556.006 have no constant while their parents do; T1621 has neither;
+    T0859 is an ICS technique. Reproduced by the routing reply on a copy."""
+
+    _IDS = ["T1053.005", "T1053", "T1098.005", "T1098.007", "T1098",
+            "T1556.006", "T1556", "T1621", "T0859", "T1078"]
+
+    def test_omission_stays_the_default(self):
+        pairs, unmapped = _m.resolve_ids("technique", self._IDS)
+        self.assertEqual(
+            unmapped, ["T1053.005", "T1098.005", "T1098.007", "T1556.006", "T1621", "T0859"])
+        self.assertNotIn("T1053.005", [k for k, _ in pairs])
+
+    def test_the_unmapped_line_names_the_parent(self):
+        pairs, unmapped = _m.resolve_ids("technique", self._IDS)
+        snippet = _m.render("xdm.alert.mitre_techniques", pairs, "tmp_t", True, unmapped)
+        line = [ln for ln in snippet.splitlines() if ln.startswith("// unmapped")][0]
+        self.assertIn("T1053.005 (parent T1053 is XDM_CONST.MITRE_TECHNIQUE_SCHEDULED_TASK", line)
+        self.assertIn("T1621 (no constant, and no parent to fall back to)", line)
+        self.assertIn("T0859 (ICS matrix; no Enterprise constant)", line)
+        self.assertNotIn("arraydistinct", snippet)
+
+    def test_parent_fallback_is_opt_in_and_distinct(self):
+        pairs, unmapped = _m.resolve_ids("technique", self._IDS, parent_fallback=True)
+        self.assertIn(("T1098.005", "XDM_CONST.MITRE_TECHNIQUE_ACCOUNT_MANIPULATION"), pairs)
+        self.assertIn(("T1556.006", "XDM_CONST.MITRE_TECHNIQUE_MODIFY_AUTHENTICATION_PROCESS"), pairs)
+        # No parent, and the cross-matrix case, are never emitted.
+        self.assertEqual(unmapped, ["T1621", "T0859"])
+        snippet = _m.render("xdm.alert.mitre_techniques", pairs, "tmp_mitre_ids", True,
+                            unmapped)
+        self.assertTrue(snippet.startswith(
+            "xdm.alert.mitre_techniques = arraydistinct(arraymap(tmp_mitre_ids, if("))
+        self.assertIn("// parent fallback: T1098.007 -> T1098", snippet)
+        errors = [v for v in _lint.lint(_embed(snippet)) if v["severity"] == "error"]
+        self.assertEqual(errors, [], errors)
+
+    def test_the_fallback_chain_evaluates_without_duplicates(self):
+        verify = _load("verify_rule")
+        pairs, unmapped = _m.resolve_ids("technique", ["T1098.005", "T1098"],
+                                         parent_fallback=True)
+        snippet = _m.render("xdm.alert.mitre_techniques", pairs, "tmp_mitre_ids", True,
+                            unmapped)
+        out = verify.evaluate_rule(_embed(snippet), {"t": ["T1098.005", "T1098"]})
+        self.assertEqual(out["xdm.alert.mitre_techniques"],
+                         ["XDM_CONST.MITRE_TECHNIQUE_ACCOUNT_MANIPULATION"])
+
+    def test_cli_flag(self):
+        cp = subprocess.run(
+            [sys.executable, str(SCRIPTS / "mitre_map.py"), "--kind", "technique",
+             "--ids", "T1053.005", "--parent-fallback"],
+            capture_output=True, text=True, check=False)
+        self.assertEqual(cp.returncode, 0, cp.stderr)
+        self.assertIn("XDM_CONST.MITRE_TECHNIQUE_SCHEDULED_TASK", cp.stdout)
+        cp = subprocess.run(
+            [sys.executable, str(SCRIPTS / "mitre_map.py"), "--kind", "technique",
+             "--ids", "T1053.005"],
+            capture_output=True, text=True, check=False)
         self.assertEqual(cp.returncode, 1)
 
 

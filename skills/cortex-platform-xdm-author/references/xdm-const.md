@@ -140,7 +140,7 @@ XDM_CONST.MITRE_TECHNIQUE_WEB_SERVICE
 
 ### MITRE sub-technique pattern
 
-`XDM_CONST.MITRE_TECHNIQUE_{PARENT}_{SUB}` -- use only when the vendor data specifies the sub-technique. Worked examples:
+`XDM_CONST.MITRE_TECHNIQUE_{PARENT}_{SUB}` -- use only when the vendor data specifies the sub-technique. Not every sub-technique has a member: for one that does not, see "No constant" in [mitre-mapping.md](mitre-mapping.md). Worked examples:
 
 ```
 XDM_CONST.MITRE_TECHNIQUE_VALID_ACCOUNTS_CLOUD_ACCOUNTS
@@ -528,6 +528,11 @@ constant to the list on the reasoning that the other six are constants. The
 reason and the evidence are in
 [house-conventions.md](house-conventions.md); the mapping is in
 [virtualization-mapping.md](virtualization-mapping.md).
+
+There is no XTI tag either, and none is needed. Extended Threat Intelligence
+reads the fifteen fields it matches on every record, tagged or not, so a record
+is never tagged for it: invent no `EVENT_TAG` member for it and write no
+bare-string `"XTI"` tag ([xti-mapping.md](xti-mapping.md)).
 
 WHAT IS CLOSED IS THIS GROUP, NOT THE FIELD. `xdm.event.tags` is an ordinary
 array of strings; upstream packs assign vendor tag arrays, policy labels and

@@ -1,0 +1,3 @@
+time;src;dst;user;action;msg
+2026-11-27T10:00:00;192.0.2.10;198.51.100.20;alice;allow;"Session opened; policy web"
+2026-11-27T10:00:05;192.0.2.11;198.51.100.21;bob;deny;Blocked by policy

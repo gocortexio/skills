@@ -3,7 +3,7 @@
     "Per-version field impact for cortex-platform-xdm-author, so a consumer can answer",
     "'did version X change the MEANING of field F' in one step instead of reading prose.",
     "",
-    "Built for the cortex-content-pack-go-again phase 900 STEP ZERO precondition: a",
+    "Built for a pack migration's precondition, checked before it measures: a",
     "migration check that measures a SECOND field against the still-installed old model",
     "is only valid if the migration did not change that field. The distinction that makes",
     "this worth having is mentioned_only -- four packs once 'touched xdm.event.type' in a",
@@ -1163,7 +1163,7 @@
         },
         {
           "field": "xdm.event.duration",
-          "note": "Lost the corpus artefact synonym `time`, which had ranked it top for a bare clock reading. A `time=14:16:41` now resolves to no candidate, which is correct -- the event time belongs in the dataset's _time, not an xdm path. Ranking only; values stay comparable."
+          "note": "Lost the corpus artefact synonym `time`, which had ranked it top for a bare clock reading. A `time=09:41:27` now resolves to no candidate, which is correct -- the event time belongs in the dataset's _time, not an xdm path. Ranking only; values stay comparable."
         },
         {
           "field": "xdm.intermediate.is_nat",
@@ -1219,7 +1219,7 @@
       "mandatory_changed": [],
       "banned": [],
       "mentioned_only": [],
-      "note": "Fixture redaction under the maestro's phase 902. Two test fixtures and two illustrative samples carried a timezone abbreviation, city-named hosts and a +1000 UTC offset that together placed the source geographically; they now carry UTC, site-a / site-b and +0000. No field meaning, mandatory set or banned entry changed, and the suite is 646 passing before and after."
+      "note": "Fixture redaction found by a bundle-publication sweep. Two test fixtures and two illustrative samples carried a timezone abbreviation, city-named hosts and the tenant's local UTC offset that together placed the source geographically; they now carry UTC, site-a / site-b and +0000. No field meaning, mandatory set or banned entry changed, and the suite is 646 passing before and after."
     },
     {
       "version": "2.7.2",
@@ -1422,6 +1422,622 @@
       "mandatory_changed": [],
       "banned": [],
       "mentioned_only": []
+    },
+    {
+      "version": "2.16.0",
+      "complete": true,
+      "meaning_changed": [],
+      "mandatory_changed": [],
+      "banned": [],
+      "mentioned_only": [
+        {
+          "field": "xdm.target.resource.value",
+          "note": "Named as the example home for an LLM request's user turns in the new rule for fields a detection matches. Type, legality and required-ness are unchanged. The rule constrains what an author puts into a matched field, not what the field means, so values stay comparable across this version. No house convention is registered for prompt text: the home remains the author's choice, recorded in the MAPPED header."
+        },
+        {
+          "field": "xdm.email.data",
+          "note": "Named only as an email body, one of the multi-author values in the same section. Type, legality and required-ness are unchanged."
+        },
+        {
+          "field": "xdm.event.description",
+          "note": "Named as a search target with several authors by design, which the new rule for fields a detection matches does not change: the description default and its concat() shape stand, and a detection matching the description anchors on text only its party writes. Type, legality, required-ness and meaning are unchanged."
+        },
+        {
+          "field": "xdm.event.operation_sub_type",
+          "note": "WARN-059 now warns on a string literal outside the closed authentication-method list this bundle already documented, judged in a statement that carries an authentication marker (a statement classifying several record kinds is judged as a whole). The list's null is now stated to be the field left null, not the string \"null\", which WARN-059 reports. The list, the field's meaning, type and required-ness are unchanged (it stays optional), so values stay comparable across this version. Outside the authentication story the field still takes the source's own label."
+        },
+        {
+          "field": "xdm.source.host.device_category",
+          "note": "Its row now calls the client-class list (Computer, Mobile, Tablet, IOT) closed, the vendor's supported values, and WARN-059 warns on a string literal outside it, judged in a statement that carries an authentication marker (a statement classifying several record kinds is judged as a whole). The members are the ones the row already listed; meaning, type and required-ness are unchanged (it stays optional), so values stay comparable across this version. No list is stated for the target or intermediate host's device_category."
+        }
+      ]
+    },
+    {
+      "version": "2.17.0",
+      "complete": true,
+      "meaning_changed": [],
+      "mandatory_changed": [],
+      "banned": [
+        {
+          "field": "xdm.target.user.group",
+          "reason": "Refused by the tenant's data model rule editor as 'not part of the selected data model' (reported 2026-10-27); through a pack install, a 101704 naming nothing and about an hour of 'Installing'. Lint ERR-029. Removed from references/xdm-schema.md."
+        }
+      ],
+      "mentioned_only": [
+        {
+          "field": "xdm.source.user.group",
+          "note": "Named in references/banned-fields.md as an untested suspect: the same Boolean shape as the banned target field, and no upstream modelling rule assigns it. NOT banned, still in xdm-schema.md; its meaning and legality are unchanged by this version."
+        },
+        {
+          "field": "xdm.intermediate.user.group",
+          "note": "Named beside xdm.source.user.group as an untested suspect, for the same reasons. NOT banned; unchanged."
+        },
+        {
+          "field": "xdm.target.user.groups",
+          "note": "Named as the home for a group's name in the alternative to the banned Boolean. Type, legality and meaning unchanged."
+        }
+      ]
+    },
+    {
+      "version": "2.17.1",
+      "complete": true,
+      "meaning_changed": [],
+      "mandatory_changed": [],
+      "banned": [],
+      "mentioned_only": [
+        {
+          "field": "xdm.logon.logon_guid",
+          "note": "Recorded in references/banned-fields.md as accepted by the tenant's data model rule editor (2026-10-27), so it is not re-tested. Type, legality, required-ness and meaning are unchanged."
+        },
+        {
+          "field": "xdm.source.application.name",
+          "note": "Recorded in references/banned-fields.md as accepted by the tenant's data model rule editor (2026-10-27), so it is not re-tested. Type, legality, required-ness and meaning are unchanged."
+        },
+        {
+          "field": "xdm.source.process.executable.directory",
+          "note": "Recorded in references/banned-fields.md as accepted by the tenant's data model rule editor (2026-10-27), so it is not re-tested. Type, legality, required-ness and meaning are unchanged."
+        },
+        {
+          "field": "xdm.source.user.identity_type",
+          "note": "Recorded in references/banned-fields.md as accepted by the tenant's data model rule editor (2026-10-27), so it is not re-tested. Type, legality, required-ness and meaning are unchanged."
+        },
+        {
+          "field": "xdm.source.user.user_type",
+          "note": "Recorded in references/banned-fields.md as accepted by the tenant's data model rule editor (2026-10-27), so it is not re-tested. Type, legality, required-ness and meaning are unchanged."
+        },
+        {
+          "field": "xdm.target.file.directory",
+          "note": "Recorded in references/banned-fields.md as accepted by the tenant's data model rule editor (2026-10-27), so it is not re-tested. Type, legality, required-ness and meaning are unchanged."
+        },
+        {
+          "field": "xdm.target.user.groups",
+          "note": "Recorded in references/banned-fields.md as accepted by the tenant's data model rule editor (2026-10-27), so it is not re-tested. Type, legality, required-ness and meaning are unchanged."
+        }
+      ]
+    },
+    {
+      "version": "2.17.2",
+      "complete": true,
+      "meaning_changed": [],
+      "mandatory_changed": [],
+      "banned": [],
+      "mentioned_only": [
+        {
+          "field": "xdm.source.user.upn",
+          "note": "Named as a field whose whole-value check missed the last assignment of a statement; the check is unchanged and now reads that position. Type, legality, required-ness and meaning are unchanged."
+        },
+        {
+          "field": "xdm.source.ipv4",
+          "note": "Named as a field whose whole-value check missed the last assignment of a statement, and WARN-038's pad exemption with it. Type, legality, required-ness and meaning are unchanged."
+        },
+        {
+          "field": "xdm.network.ip_protocol",
+          "note": "Named as a field whose raw-literal check missed the last assignment of a statement. Type, legality, required-ness and meaning are unchanged."
+        },
+        {
+          "field": "xdm.source.user.identity_type",
+          "note": "Named as a field whose raw-literal check missed the last assignment of a statement. Type, legality, required-ness and meaning are unchanged."
+        },
+        {
+          "field": "xdm.source.user.user_type",
+          "note": "Named as a field whose raw-literal check missed the last assignment of a statement. Type, legality, required-ness and meaning are unchanged."
+        },
+        {
+          "field": "xdm.auth.service",
+          "note": "Named as a field whose service-name check missed the last assignment of a statement, and in the page's corrected list. Type, legality, required-ness and meaning are unchanged."
+        },
+        {
+          "field": "xdm.target.resource.name",
+          "note": "Named for WARN-055's pad check, which missed the last assignment of a statement and now reads it. Type, legality, required-ness and meaning are unchanged."
+        },
+        {
+          "field": "xdm.event.type",
+          "note": "Named among the checks the fix did not affect, and in the page's corrected list. Type, legality, required-ness and meaning are unchanged."
+        },
+        {
+          "field": "xdm.target.ipv4",
+          "note": "Named among the checks the fix did not affect, and as a pad caught by nothing. Type, legality, required-ness and meaning are unchanged."
+        },
+        {
+          "field": "xdm.event.description",
+          "note": "Named in the upstream false positive the fix removes (WARN-039 read the next statement's _raw_log). Type, legality, required-ness and meaning are unchanged."
+        },
+        {
+          "field": "xdm.event.outcome",
+          "note": "Named in the page's corrected list of what the value check judges, and as a pad caught by nothing. Type, legality, required-ness and meaning are unchanged."
+        },
+        {
+          "field": "xdm.event.operation",
+          "note": "Named in the page's corrected list of what the value check judges, and as a pad caught by nothing. Type, legality, required-ness and meaning are unchanged."
+        },
+        {
+          "field": "xdm.event.tags",
+          "note": "Named in the page's corrected list of what the value check judges. Type, legality, required-ness and meaning are unchanged."
+        },
+        {
+          "field": "xdm.event.original_event_type",
+          "note": "Named as a pad caught by nothing. Type, legality, required-ness and meaning are unchanged."
+        }
+      ]
+    },
+    {
+      "version": "2.17.3",
+      "complete": true,
+      "meaning_changed": [],
+      "mandatory_changed": [],
+      "banned": [],
+      "mentioned_only": []
+    },
+    {
+      "version": "2.17.4",
+      "complete": true,
+      "meaning_changed": [],
+      "mandatory_changed": [],
+      "banned": [],
+      "mentioned_only": []
+    },
+    {
+      "version": "2.18.0",
+      "complete": true,
+      "meaning_changed": [
+        {
+          "field": "xdm.source.host.device_id",
+          "was": "in references/authentication-mapping.md's optional tier, a stable per-device id, falling back to the source IP when the record carries none",
+          "now": "the device id only, left null when the record carries none; never the source address",
+          "migration": "A rule that followed the fallback wrote an address into this field on every record without a device id, so for such a rule values are NOT comparable across this version, and a 'same device' comparison over its values was partly a 'same address' comparison. Re-read device identity from the device column itself. The field's schema meaning never changed; the shipped guidance was wrong and is corrected here (K79, 2026-11-08 note)."
+        },
+        {
+          "field": "xdm.source.user.user_type",
+          "was": "under the examples, MACHINE_ACCOUNT for any principal containing a dollar",
+          "now": "MACHINE_ACCOUNT only for a principal ENDING in a dollar",
+          "migration": "Until 2.17.4 the bundle's machine-account test was `contains \"$\"`, a dollar anywhere in the principal; from 2.18.0 it is `~= \"\\$$\"`, a TRAILING dollar (K60). A principal whose dollar is not trailing now falls through to the next branch, usually REGULAR or a service-account match. For a rule that followed the examples, values are NOT comparable across this version on records whose principal carries a dollar that is not trailing -- a UPN-shaped machine principal, HOST$@REALM, is the case the pages name -- and every other record classifies as before. The pages say a UPN-keyed test needs the `\\$@` case too, which has not been compiled in a model rule. The field's schema meaning never changed; the shipped guidance moved."
+        },
+        {
+          "field": "xdm.source.identity.user_type",
+          "was": "the mirror of xdm.source.user.user_type, so MACHINE_ACCOUNT for any principal containing a dollar",
+          "now": "MACHINE_ACCOUNT only for a principal ENDING in a dollar",
+          "migration": "Until 2.17.4 the bundle's machine-account test was `contains \"$\"`, a dollar anywhere in the principal; from 2.18.0 it is `~= \"\\$$\"`, a TRAILING dollar (K60). The mirror moves with its twin. For a rule that followed the examples, values are NOT comparable across this version on records whose principal carries a dollar that is not trailing -- a UPN-shaped machine principal, HOST$@REALM, is the case the pages name -- and every other record classifies as before. The pages say a UPN-keyed test needs the `\\$@` case too, which has not been compiled in a model rule. The field's schema meaning never changed; the shipped guidance moved."
+        },
+        {
+          "field": "xdm.source.user.identity_type",
+          "was": "under the examples (authentication-mapping.md's chain, walkthrough 12), IDENTITY_TYPE_MACHINE for any principal containing a dollar",
+          "now": "IDENTITY_TYPE_MACHINE only for a principal ENDING in a dollar",
+          "migration": "Until 2.17.4 the bundle's machine-account test was `contains \"$\"`, a dollar anywhere in the principal; from 2.18.0 it is `~= \"\\$$\"`, a TRAILING dollar (K60). A principal whose dollar is not trailing now falls through to the next branch, usually IDENTITY_TYPE_USER. Separately, reading-modelled-data.md now says the platform shows \"unknown\" here when a rule leaves it null; that is the platform, not a change to what a rule writes. For a rule that followed the examples, values are NOT comparable across this version on records whose principal carries a dollar that is not trailing -- a UPN-shaped machine principal, HOST$@REALM, is the case the pages name -- and every other record classifies as before. The pages say a UPN-keyed test needs the `\\$@` case too, which has not been compiled in a model rule. The field's schema meaning never changed; the shipped guidance moved."
+        },
+        {
+          "field": "xdm.source.identity.identity_type",
+          "was": "the mirror of xdm.source.user.identity_type, so IDENTITY_TYPE_MACHINE for any principal containing a dollar",
+          "now": "IDENTITY_TYPE_MACHINE only for a principal ENDING in a dollar",
+          "migration": "Until 2.17.4 the bundle's machine-account test was `contains \"$\"`, a dollar anywhere in the principal; from 2.18.0 it is `~= \"\\$$\"`, a TRAILING dollar (K60). The mirror moves with its twin. For a rule that followed the examples, values are NOT comparable across this version on records whose principal carries a dollar that is not trailing -- a UPN-shaped machine principal, HOST$@REALM, is the case the pages name -- and every other record classifies as before. The pages say a UPN-keyed test needs the `\\$@` case too, which has not been compiled in a model rule. The field's schema meaning never changed; the shipped guidance moved."
+        },
+        {
+          "field": "xdm.event.outcome_reason",
+          "was": "per authentication-mapping.md's optional tier, a provider error string normalised into one supported reason value (user_does_not_exist, bad_credentials, account_locked, mfa_failure, and similar), with no exception for a code-valued source",
+          "now": "for a source whose reason is a documented per-code value, such as Entra's status.errorCode, the code as written (50126, 50074, ...); a free-text error string is still normalised",
+          "migration": "A rule that followed the old row for Entra normalised the code -- 50126 to bad_credentials, and possibly the 50074 MFA interrupt to mfa_failure, which reads as a failed MFA. For such a rule values are NOT comparable across this version: the new guidance writes the raw code, as walkthrough 14 and cloud-mapping.md now do. A rule over a free-text source is unaffected. The field's schema meaning, type and required-ness (optional) never changed; the shipped guidance moved (K76, 2026-11-08 note)."
+        }
+      ],
+      "mandatory_changed": [],
+      "banned": [],
+      "mentioned_only": [
+        {
+          "field": "xdm.event.outcome",
+          "note": "Walkthrough 14 and cloud-mapping.md now say a non-zero Entra status.errorCode fails that record and not always the attempt (50074 the MFA interrupt, 53003 a Conditional Access block). The outcome mapping itself is unchanged: a non-zero code is still FAILED, so values stay comparable across this version."
+        },
+        {
+          "field": "xdm.target.user.upn",
+          "note": "Named in reading-modelled-data.md as an open question: a live value where the rule's expression yields null, on a few records of one pack. No rule guidance changed."
+        },
+        {
+          "field": "xdm.session_context_id",
+          "note": "Named in reading-modelled-data.md's new paragraph on joins across two modelled datasets, as the field two public Entra ID routes AGREE on (both write correlationId) while an alert model can write the alert's session id there. No guidance for assigning it changed."
+        },
+        {
+          "field": "xdm.event.id",
+          "note": "Named in the same paragraph as the field the two public Entra ID routes write differently (originalRequestId first, or coalesce(id, originalRequestId)). No guidance for assigning it changed."
+        },
+        {
+          "field": "xdm.auth.is_mfa_needed",
+          "note": "Recorded in banned-fields.md as accepted by the data model rule editor (2026-11-01). Not banned; meaning, type and required-ness unchanged."
+        },
+        {
+          "field": "xdm.auth.mfa.method",
+          "note": "Recorded in banned-fields.md as accepted by the data model rule editor (2026-11-01). Not banned; meaning, type and required-ness unchanged."
+        },
+        {
+          "field": "xdm.source.asn.as_number",
+          "note": "Recorded in banned-fields.md as accepted by the data model rule editor (2026-11-01), assigned through to_integer(). Not banned; meaning, type and required-ness unchanged."
+        },
+        {
+          "field": "xdm.source.asn.as_name",
+          "note": "Recorded in banned-fields.md as accepted by the data model rule editor (2026-11-01). Not banned; meaning, type and required-ness unchanged."
+        },
+        {
+          "field": "xdm.source.identity.identifier",
+          "note": "Recorded in banned-fields.md as accepted by the data model rule editor (2026-11-01). Not banned; it stays the recommended mirror of xdm.source.user.identifier, unchanged."
+        }
+      ]
+    },
+    {
+      "version": "2.18.1",
+      "complete": true,
+      "meaning_changed": [
+        {
+          "field": "xdm.observer.name",
+          "was": "under references/syslog-envelope.md's Stage 0, whose RFC 5424 host capture admitted no Z after the timestamp: null on a direct RFC 5424 record stamped with Z, or the host of a BSD or offset-stamped RFC 5424 header in its message; the RELAY's host on a Z-stamped RFC 5424 origin behind a BSD relay; the origin's host on a BSD line whose message carries a Z-stamped RFC 5424 header, and null on a line with no RFC 3164 header -- a PRI-only key=value or CEF line, a JSON record -- whose text carries one; behind a relay that prepends a Z-stamped RFC 5424 header, whatever Stage 0 read: the origin's host on a BSD origin, by the RFC 3164 capture, or on an offset-stamped RFC 5424 one, by the RFC 5424 capture past the relay's Z-stamped header, an outer BSD relay's host where a BSD relay stands in front of the Z-stamped one, a wrong token (the time, a zone, the year, or a hostless header's tag) on a hostless or year-bearing origin header, and null on a Z-stamped RFC 5424 origin and on an origin with no header Stage 0 reads (a PRI-only line such as FortiOS's default format, a Z-stamped RFC 3339 header with no VERSION, fractional seconds, a NILVALUE timestamp, a multi-digit VERSION), where null is the truth only on an origin with no syslog HOSTNAME at all, such as a PRI-only line, so the RELAY's host there now is a regression, and on the origins that carry a HOSTNAME, whose truth is the origin's host, null was already wrong and the relay's host is wrong too; and, where the first Z-stamped RFC 5424 header in the line carries the NILVALUE host, the host the 3164 capture read. Each of these for a timestamp ending in a lower-case z too, since regextract folds case",
+          "now": "the origin's host on a Z-stamped RFC 5424 record, direct, behind a BSD relay, or with a header in its message; the host of the Z-stamped RFC 5424 header in the text of any line that has no RFC 5424 header of its own before it -- a BSD line's message, a PRI-only key=value or CEF line, a JSON record -- which a field can forge, as 2.18.0 already read an offset-stamped one; the RELAY's host behind a relay that prepends a Z-stamped RFC 5424 header, over any origin, as 2.18.0 already read behind an offset-stamped one; and null where the first Z-stamped RFC 5424 header in the line carries the NILVALUE host. 'Z-stamped' means a timestamp ending in Z or z, as regextract folds case (OBSERVED 2026-11-11). Equal to 2.18.0 on every record that carries no such header.",
+          "migration": "Only the page's Stage 0 changed, by `Z?` after its RFC 5424 timestamp class (T3, 2026-11-11 note). The scaffold, extraction-recipes.md Recipes 5 and 11, walkthroughs 07, 08 and 16 and both fixtures carry no such class and are unchanged. For a rule that followed the page, values are NOT comparable across this version on records that carry a Z-stamped RFC 5424 header, in either case, and equal on every other record; any field the rule derives from tmp_syslog_host moves with it (see xdm.target.host.hostname, xdm.target.ipv4 and xdm.target.host.ipv4_addresses). Measured offline with verify_rule.py, not run on a tenant: on the 15,383 content-pack sample syslog lines the page gains 75 hosts and loses or changes none, and on the upstream Syslogv2 test lines it gains 5 (2 distinct). tests/test_stage0_against_2180.py pins every copy against its own 2.18.0 text and asserts that a host or priority, a priority decode, or a copy's own log level or alert severity derived from the priority, moves only on a line carrying a Z-stamped RFC 5424 header. An anchored Stage 0 redesign is deferred to 2.18.2, pending a tenant probe; until then `--prepend-check` reports its RFC 5424 relay form as advisory. The field's schema meaning never changed; the shipped guidance moved."
+        },
+        {
+          "field": "xdm.target.host.hostname",
+          "was": "for a rule that derives it from Stage 0's host, pitfall-traps.md maps xdm.target.host.hostname = tmp_syslog_host: whatever xdm.observer.name's 2.18.0 reading was on a record that carries a Z-stamped RFC 5424 header",
+          "now": "whatever xdm.observer.name's 2.18.1 reading is on such a record: it moves with the host, in every class xdm.observer.name lists",
+          "migration": "The bundle teaches deriving this field from tmp_syslog_host (pitfall-traps.md maps xdm.target.host.hostname = tmp_syslog_host), so it moves wherever the Stage 0 host moves, and only there. For a rule that derives it that way, values are NOT comparable across this version on records that carry a Z-stamped RFC 5424 header, in either case; a rule that reads it from the payload is unaffected. The field's schema meaning never changed; the shipped guidance moved (split review, F20)."
+        },
+        {
+          "field": "xdm.target.ipv4",
+          "was": "for a rule that derives it from Stage 0's host, syslog-envelope.md maps the HOSTNAME slot's address to xdm.target.ipv4 when the slot holds one: whatever xdm.observer.name's 2.18.0 reading was on a record that carries a Z-stamped RFC 5424 header",
+          "now": "whatever xdm.observer.name's 2.18.1 reading is on such a record: it moves with the host, in every class xdm.observer.name lists",
+          "migration": "The bundle teaches deriving this field from tmp_syslog_host (syslog-envelope.md maps the HOSTNAME slot's address to xdm.target.ipv4 when the slot holds one), so it moves wherever the Stage 0 host moves, and only there. For a rule that derives it that way, values are NOT comparable across this version on records that carry a Z-stamped RFC 5424 header, in either case; a rule that reads it from the payload is unaffected. The field's schema meaning never changed; the shipped guidance moved (split review, F20)."
+        },
+        {
+          "field": "xdm.target.host.ipv4_addresses",
+          "was": "for a rule that derives it from Stage 0's host, syslog-envelope.md maps the HOSTNAME slot's address to xdm.target.host.ipv4_addresses when the slot holds one: whatever xdm.observer.name's 2.18.0 reading was on a record that carries a Z-stamped RFC 5424 header",
+          "now": "whatever xdm.observer.name's 2.18.1 reading is on such a record: it moves with the host, in every class xdm.observer.name lists",
+          "migration": "The bundle teaches deriving this field from tmp_syslog_host (syslog-envelope.md maps the HOSTNAME slot's address to xdm.target.host.ipv4_addresses when the slot holds one), so it moves wherever the Stage 0 host moves, and only there. For a rule that derives it that way, values are NOT comparable across this version on records that carry a Z-stamped RFC 5424 header, in either case; a rule that reads it from the payload is unaffected. The field's schema meaning never changed; the shipped guidance moved (split review, F20)."
+        },
+        {
+          "field": "xdm.source.user.username",
+          "was": "under the examples (process-mapping.md, walkthroughs 01 and 09), null on a DOMAIN\\user value written with one backslash, read as the tenant reads a double-quoted string: the four-backslash split reached the regex engine as two backslashes and matched only a doubled one",
+          "now": "the user part of a DOMAIN\\user value; walkthrough 01's capture reads it with one backslash or two",
+          "migration": "Until 2.18.1 the examples wrote the username split `\\\\\\\\([^\\\\\\\\]+)$`. The offline verifier collapsed a doubled backslash and so read it as one backslash, while the tenant, which processes no escapes in a double-quoted string, reads it as two. From 2.18.1 the examples write `\\\\([^\\\\]+)$`, as upstream rules do, and walkthrough 01 writes `\\\\+([^\\\\\\\"]+)`. For a rule copied from the 2.18.0 examples the field was null on a one-backslash value; a rule copied from 2.18.1 writes the user: null before, value after. No shipped content-pack rule writes the four-backslash form. The field's schema meaning never changed; the shipped guidance moved."
+        },
+        {
+          "field": "xdm.source.user.domain",
+          "was": "under the examples (process-mapping.md, walkthroughs 01 and 09), null on a DOMAIN\\user value written with one backslash, read as the tenant reads a double-quoted string",
+          "now": "the domain part of a DOMAIN\\user value",
+          "migration": "Until 2.18.1 the examples wrote the domain split `^([^\\\\\\\\]+)\\\\\\\\`, and walkthrough 01 its own four-backslash form; the tenant reads the doubled pair as two backslashes, so it matched only a doubled one. From 2.18.1 they write `^([^\\\\]+)\\\\` and the two-backslash form. For a rule copied from the 2.18.0 examples the field was null on a one-backslash value; a rule copied from 2.18.1 writes the domain: null before, value after. No shipped content-pack rule writes the four-backslash form. The field's schema meaning never changed; the shipped guidance moved."
+        },
+        {
+          "field": "xdm.event.description",
+          "was": "under walkthrough 01, the transaction summary without its ' | User: ' clause on a record whose user is a DOMAIN\\user value written with one backslash, because the username capture it reads was null there under the tenant's reading",
+          "now": "the summary with ' | User: <user>' on such a record",
+          "migration": "Walkthrough 01 builds xdm.event.description with concat() and adds the user clause only when its username capture is not null, so the backslash fix above reaches the description too. For a rule copied from walkthrough 01, values are NOT comparable across this version on records with a DOMAIN\\user value. No other example builds a description from the split. The field's schema meaning never changed; the shipped guidance moved."
+        }
+      ],
+      "mandatory_changed": [],
+      "banned": [],
+      "mentioned_only": [
+        {
+          "field": "xdm.event.log_level",
+          "note": "Stage 0's priority captures are 2.18.0's text byte for byte, and tests/test_stage0_against_2180.py pins that no priority reading, no reading of the priority decode where a copy carries one (walkthrough 16's and the Nokia fixture's tmp_pri_sev included), and no copy's own xdm.event.log_level or xdm.alert.severity where its mapping derives them from the priority, moves in any copy, so the decode this field falls back to is unchanged. The verifier now decodes PRI 0 (divide reads a zero numerator), which changes offline output only, not what a rule writes on a tenant."
+        },
+        {
+          "field": "xdm.alert.severity",
+          "note": "As xdm.event.log_level: Stage 0's priority is unchanged in every copy, so the band this field falls back to is unchanged. The PRI 0 fix in the verifier is offline only."
+        },
+        {
+          "field": "xdm.source.process.name",
+          "note": "The path-basename captures in process-mapping.md and walkthroughs 09 and 10 were left as written: a repeated backslash in a character class is redundant, so they read the same under either backslash reading. Unchanged."
+        }
+      ]
+    },
+    {
+      "version": "2.19.0",
+      "complete": true,
+      "meaning_changed": [
+        {
+          "field": "xdm.target.ipv4",
+          "was": "target OR observer: references/syslog-envelope.md put the reporting device's own address here on every record of a syslog source whose HOSTNAME slot held an address (the workaround for the observer's missing address field), and the device-local login in references/authentication-mapping.md put the device's address here on a login INTO the device",
+          "now": "the target party only. The reporting device's address never: on a login, command or configuration change INTO the device the field is \"\" and the device is named in xdm.target.resource.name (O6); the device appears here only as a payload-named interface on a flow or tunnel record, gated and declared (G3)",
+          "migration": "Values are NOT comparable for a rule that followed the 2.18.1 syslog-envelope or device-local guidance: there the device's address was on every record, and a 2.19.0 rule leaves it out. Measure the device through xdm.observer.name and, on device-local logins, xdm.target.resource.name. Two shipped content-pack rules (NokiaSROS, CiscoIOSXR) are refused by ERR-037 until they move; the pack session was told 2026-11-11. the observer law of references/hard-rules.md (ERR-037). Stage 2 (the XTI tier, WARN-063): a rule that kept the party's address only in the side's host address array now writes it here as well, beside the array, so population can rise; the values mean the same. Stage 3 (O9, web and proxy): walkthrough 01 writes the address a proxy connected to (DIRECT/<address>), where it used to write it to xdm.target.host.hostname, and an IPv4 literal from the requested URL or CONNECT, where it used to write it to xdm.network.http.domain; population rises on proxy records, and the values are the destination address, as the field always meant."
+        },
+        {
+          "field": "xdm.target.host.ipv4_addresses",
+          "was": "the target's addresses OR the reporting device's own address, which the retired syslog-envelope workaround wrote here beside xdm.target.ipv4",
+          "now": "the target party's addresses only; never the device that wrote the record, and never a configured value (a resolver, gateway or NTP address set by a configuration change)",
+          "migration": "Not comparable for a rule that followed the 2.18.1 workaround; equal otherwise. the observer law of references/hard-rules.md (ERR-037)."
+        },
+        {
+          "field": "xdm.source.ipv4",
+          "was": "for a rule that followed walkthrough 04, the agent's endpoint address ahead of the record's own src on every detection; for a rule scaffolded from a CEF sample, the CEF dvc (the reporting device), with the real src listed as a duplicate; for Recipe 6 on a syslog line, possibly the envelope host's address; on a client-less authentication record, under advisory pressure, the device's own address",
+          "now": "the source party: the record's own src on a network detection, the resident agent's endpoint only on a host-scoped one, the CEF src, and unmapped with a NOT MAPPED reason on a record with no client",
+          "migration": "Not comparable for rules derived from walkthrough 04, the 2.18.1 CEF scaffold or Recipe 6 on syslog; equal for a rule that already mapped a payload client. WARN-042 and WARN-043 no longer count a device value as satisfying the story. the observer law of references/hard-rules.md (ERR-037). Stage 2 (the XTI tier, WARN-063): a rule that kept the party's address only in the side's host address array now writes it here as well, beside the array, so population can rise; the values mean the same."
+        },
+        {
+          "field": "xdm.source.ipv6",
+          "was": "for a rule scaffolded from a CEF sample, the CEF dvchost (the reporting device's name)",
+          "now": "the source party's IPv6 address; the scaffold sends dvchost to xdm.observer.name",
+          "migration": "Not comparable for a rule kept from the 2.18.1 CEF scaffold; equal otherwise. Stage 2 (the XTI tier, WARN-063): a rule that kept the party's address only in the side's host address array now writes it here as well, beside the array, so population can rise; the values mean the same."
+        },
+        {
+          "field": "xdm.intermediate.host.fqdn",
+          "was": "in walkthrough 01, the reporting proxy's own syslog FQDN on every record (the WSA as both observer and intermediate)",
+          "now": "a DIFFERENT hop the record names, never the device that wrote it (O7); walkthrough 01 leaves it unset; written without a trailing root dot (O10), and required by the XTI tier wherever the record carries a party's FQDN, never padded",
+          "migration": "Not comparable for a rule that followed walkthrough 01, where the field held the proxy itself on every record. the observer law of references/hard-rules.md (ERR-037). Stage 2 (O10): a rule following this bundle strips a trailing root dot, rtrim(<value>, \".\"), so a value can differ from an earlier rule's by that dot alone; compare after stripping it."
+        },
+        {
+          "field": "xdm.intermediate.host.hostname",
+          "was": "in walkthrough 01, the reporting proxy's short hostname on every record",
+          "now": "a DIFFERENT hop the record names, never the device that wrote it (O7); walkthrough 01 leaves it unset",
+          "migration": "Not comparable for a rule that followed walkthrough 01. The field is not XTI-matched; it moves with xdm.intermediate.host.fqdn under O7."
+        },
+        {
+          "field": "xdm.intermediate.host.device_id",
+          "was": "in walkthrough 03, the RevealX appliance id, the sensor that reported the detection",
+          "now": "a hop's device id only; walkthrough 03 sends the appliance id to xdm.observer.unique_identifier",
+          "migration": "Not comparable for a rule that followed walkthrough 03. The field is not XTI-matched."
+        },
+        {
+          "field": "xdm.intermediate.ipv4",
+          "was": "for a rule scaffolded from a FortiGate sample, tranip, whatever side trandisp said was rewritten, so on a source-NAT record possibly the firewall's own egress interface; and, per workflow.md and modeling-rules.md, the reporting proxy or gateway itself",
+          "now": "a DIFFERENT hop the record names; tranip and tranport are NOT MAPPED until trandisp decides the side, and a source-NAT address that is the device's own interface is never mapped (O7)",
+          "migration": "Not comparable for a rule kept from the 2.18.1 FortiGate scaffold or one that put the reporting device here. Upstream CiscoCatalyst_1_3.xif, HPESwitch.xif, CiscoNexusModelingRules_1_3.xif, CyberArkEPV.xif, F5ASMModelingRules_1_3.xif, ForcepointSWG_1_3.xif and UbiquitiUnifi.xif write the device's own address here and are refused by ERR-037 (O7; owner ruling 2026-11-14: any observer-rooted value in any xdm.intermediate.* field). Stage 3 (O9, web and proxy): walkthrough 01 writes the address of a parent proxy its hierarchy field names (FIRSTUP_PARENT/<address> and the other PARENT codes) here, gated on the code, a different hop the record names; population rises, values mean the same."
+        },
+        {
+          "field": "xdm.target.host.hostname",
+          "was": "per references/pitfall-traps.md, the syslog envelope host on a flow record, as 'the target of the LOG RECORD', beside the flow's destination address",
+          "now": "the target party's host only; the device that emitted a flow record goes to xdm.observer.name, and is a target only on a login, command or configuration change INTO it, gated on that class",
+          "migration": "Not comparable for a rule that followed the 2.18.1 pitfall-traps example. The field is not XTI-matched; the example was one companion step from xdm.target.host.fqdn. Stage 3 (O9, web and proxy): walkthrough 01 no longer writes its hierarchy peer here: the DIRECT/<address> it wrote was an address, now in xdm.target.ipv4, and on a parent-proxy record it was the parent, a different hop, now in xdm.intermediate.ipv4. A rule following walkthrough 01 sees this field fall to null on every record; compare the destination through xdm.target.ipv4 and xdm.target.host.fqdn."
+        },
+        {
+          "field": "xdm.target.host.fqdn",
+          "was": "the hostname / FQDN companion mirror took any dotted hostname, so a rule combining it with the pitfall-traps example could write the reporting device's FQDN here",
+          "now": "the target party's FQDN only; an observer-derived name never, gated or not; written without a trailing root dot (O10), and required by the XTI tier wherever the record carries a party's FQDN, never padded; on an egress web, proxy or firewall URL record, also the host the client requested, from the temp xdm.network.http.domain takes (the vendor's host field, else a CONNECT's authority, else the absolute URL's host, else the client's SNI, never a certificate's name), a dotted name only and never an address literal",
+          "migration": "Not comparable for a rule that mirrored an observer-derived hostname; equal for every rule that did not. the observer law of references/hard-rules.md (ERR-037). Stage 2 (O10): a rule following this bundle strips a trailing root dot, rtrim(<value>, \".\"), so a value can differ from an earlier rule's by that dot alone; compare after stripping it. Stage 3 (O9, web and proxy): a rule following walkthrough 01 or Recipe 16 now writes a forward proxy's, gateway's or firewall URL filter's requested host here as well as to xdm.network.http.domain, so population rises on egress web records; values mean the same, the remote host the client asked for, as the 7 upstream rules that already wrote the destination host here meant. An ingress rule (a WAF, reverse proxy, load balancer or web server) may leave it unmapped under NOT MAPPED, and a rule that mirrors an ingress Host header is not wrong about the field. Final review (F4, F6): walkthroughs 04 and 03 now write a dotted party host name here as well as to xdm.target.host.hostname -- 04 the detection's dhost, 03 the victim's (or, single-sided, the offender's) participant hostname -- under Recipe 16's name tests; population rises for rules following them, and values mean the target party's FQDN as before. Recipe 16's FQDN takes, from the final review (F2), an ASCII name with a letter and a dot between label characters, never an address form, a percent-encoded host or a U-label."
+        },
+        {
+          "field": "xdm.intermediate.ipv6",
+          "was": "per workflow.md and modeling-rules.md, 'for proxy / gateway devices between source and target', which invited the reporting proxy or gateway itself into the intermediate family",
+          "now": "a DIFFERENT hop the record names, never the device that wrote it (O7); ERR-037 refuses any observer-rooted value here, on either tier",
+          "migration": "Not comparable for a rule that put the reporting device's IPv6 address here; equal for every rule that mapped a different hop. Upstream CyberArkEPV.xif and F5ASMModelingRules_1_3.xif do so and are refused. the observer law of references/hard-rules.md (ERR-037). Stage 3 (O9, web and proxy): walkthrough 01 writes a parent proxy's IPv6 address here, gated on the hierarchy code, as for xdm.intermediate.ipv4."
+        },
+        {
+          "field": "xdm.intermediate.port",
+          "was": "for a rule scaffolded from a FortiGate sample, or one that followed network-mapping.md's FortiGate row, tranport, whatever side trandisp said was rewritten, so on an interface source-NAT record possibly the firewall's own egress port",
+          "now": "a DIFFERENT hop's port the record names; tranport is NOT MAPPED until trandisp decides the side, beside tranip, and the port of a source-NAT address that is the device's own interface is never mapped (O7)",
+          "migration": "Not comparable for a rule kept from the 2.18.1 FortiGate scaffold or the 2.18.1 FortiGate row; equal for every rule that mapped a different hop's port. The field is not XTI-matched; it moves with xdm.intermediate.ipv4 under O7, the observer law of references/hard-rules.md."
+        },
+        {
+          "field": "xdm.target.ipv6",
+          "was": "the target party's IPv6 address, with the single-entity and one-sided mirrors free to copy the device's own address here from the source side on a status record",
+          "now": "the target party's IPv6 address only; never the reporting device (the network table and the WARN-043 hint say so), and the mirrors exclude the device",
+          "migration": "Comparable for every rule that did not mirror the device here. The retired syslog-envelope workaround wrote only the ipv4 fields, so no rule that followed the bundle's pages put the device here by that route; a rule that did (the NokiaSROS 1.0.33 envelope IPv6 capture, for example) is refused by ERR-037. the observer law of references/hard-rules.md (ERR-037). Stage 2 (the XTI tier, WARN-063): a rule that kept the party's address only in the side's host address array now writes it here as well, beside the array, so population can rise; the values mean the same. Stage 3 (O9, web and proxy): walkthrough 01 and Recipe 16 write a bracketed IPv6 literal from the requested URL or CONNECT here, brackets removed, and walkthrough 01 the DIRECT/<address> a proxy connected to; population rises, values mean the same."
+        },
+        {
+          "field": "xdm.source.host.fqdn",
+          "was": "for a rule scaffolded at 2.18.1 from a sample carrying a devicednsname column, that column, which the anchor index ranked first for this field (an on-host sensor's device DNS name); otherwise the source party's FQDN",
+          "now": "the source party's FQDN; never an observer-derived name, gated, declared or not (owner ruling 2026-11-14, any tier); a resident agent's device-name column is listed by the scaffold, never seeded; a cloud service DNS name has no home here; written without a trailing root dot (O10), and required by the XTI tier wherever the record carries a party's FQDN, never padded",
+          "migration": "Population can fall for a rule kept from a 2.18.1 scaffold that seeded devicednsname here; comparable for every other rule. Upstream ForcepointEmailSecurity.xif writes dvchost here and is refused by ERR-037. Stage 2 (O10): a rule following this bundle strips a trailing root dot, rtrim(<value>, \".\"), so a value can differ from an earlier rule's by that dot alone; compare after stripping it. Final review (F6): walkthrough 03 now writes the offender participant's dotted hostname here as well as to xdm.source.host.hostname, under Recipe 16's name tests; population rises for a rule following it, values unchanged in meaning."
+        },
+        {
+          "field": "xdm.network.dns.dns_question.name",
+          "was": "the queried name as the source wrote it, a trailing root dot included where the resolver logged the fully qualified form; optional in the network story",
+          "now": "the queried name with any trailing root dot stripped, if(<value> = \".\", <value>, rtrim(<value>, \".\")) (O10); required by the XTI tier wherever the record carries a queried name, never padded, and never an observer value (ERR-037)",
+          "migration": "Not comparable byte for byte where the source logs the root dot (upstream InfobloxBloxOneThreatDefense's fixture does; 2 of the 50 upstream rules writing a DNS name, an FQDN or an HTTP domain already strip it): compare after stripping it. The root zone's own question name, \".\", stays \".\" under the guarded recipe. Equal for every record without the dot. Population can rise for a rule that left a carried name unmapped. references/xti-mapping.md. Stage 3 (O9, web and proxy): never the host a web request names: an HTTP request is not a DNS query, and the guidance rejects that home (references/xti-mapping.md); no guidance ever put a web host here, so no value moves."
+        },
+        {
+          "field": "xdm.source.process.executable.sha256",
+          "was": "the source process's image hash, in the vendor's letter case; for a rule that followed walkthrough 09, the Sysmon worked shape in references/process-mapping.md or its hash recipe, Sysmon's Hashes value on EVERY record, so on EventID 6, 7, 23, 26 and 29 a driver's, a loaded image's or a file's hash beside the acting process's image path",
+          "now": "the source process's image hash only: on Sysmon, EventID 1 alone, gated on the process-create class; kept on a process create beside the same value in xdm.target.process.executable.sha256 (O8); lower-case hex (O10). A loaded image's or a file's hash belongs to xdm.target.module.* or xdm.target.file.*, never to a process field",
+          "migration": "Not comparable on Sysmon records other than EventID 1 for a rule that followed walkthrough 09 or the worked shape: there the value was another object's hash and is now null. On EventID 1, and for every other source, equal but for letter case, which XQL's = folds. The field is not one of the fifteen XTI fields and its required-ness is unchanged."
+        },
+        {
+          "field": "xdm.source.process.executable.md5",
+          "was": "the source process's image hash, in the vendor's letter case; for a rule that followed walkthrough 09, the Sysmon worked shape in references/process-mapping.md or its hash recipe, Sysmon's Hashes value on EVERY record, so on EventID 6, 7, 23, 26 and 29 a driver's, a loaded image's or a file's hash beside the acting process's image path",
+          "now": "the source process's image hash only: on Sysmon, EventID 1 alone, gated on the process-create class; kept on a process create beside the same value in xdm.target.process.executable.md5 (O8); lower-case hex (O10). A loaded image's or a file's hash belongs to xdm.target.module.* or xdm.target.file.*, never to a process field",
+          "migration": "Not comparable on Sysmon records other than EventID 1 for a rule that followed walkthrough 09 or the worked shape: there the value was another object's hash and is now null. On EventID 1, and for every other source, equal but for letter case, which XQL's = folds. The field is not one of the fifteen XTI fields and its required-ness is unchanged."
+        },
+        {
+          "field": "xdm.network.http.domain",
+          "was": "for a rule that followed walkthrough 01, the capture \"://([^:/]+)\" with the fallback \"^([^:/]+)\" over the request's URL: \"user\" from a URL with userinfo, \"[2001\" from an IPv6 literal, \"evil.example.net?x=1\" from a query with no path, any bare path as a host, an address literal from a URL or a CONNECT, and the letter case and trailing dot as written",
+          "now": "the requested host as a name only, derived once into the temp xdm.target.host.fqdn also takes on egress (Recipe 16): no userinfo, port, brackets or trailing root dot (O10), the letter case kept, a single-label name kept, never an address literal, which goes to xdm.target.ipv4 or .ipv6; from the final review (F2), a name is ASCII letters, digits, '.', '_' and '-' with a letter among them, and a host whose last label is all digits or 0x-hex (an address form to a browser), a percent-encoded host or a U-label is left null",
+          "migration": "Not comparable for a rule that followed walkthrough 01 or the 2.18.1 capture: values change on URLs with userinfo, an IPv6 or IPv4 literal, a query with no path, a bare path or a trailing dot, and an address literal is null here now. Compare after stripping a trailing dot (XQL's = already folds case), and look for the address in xdm.target.ipv4 or .ipv6. Equal for every record whose URL named a plain dotted host. Stage 2 recorded the same choice for a trailing-dot change on xdm.network.dns.dns_question.name (meaning_changed rather than mentioned_only), and this follows it. A rule built from the stage 3 recipe before the final review wrote a percent-encoded host, a U-label and a single hex word here; those are null now."
+        },
+        {
+          "field": "xdm.event.original_event_type",
+          "was": "for a rule that followed the Sysmon worked shape in references/process-mapping.md, \"Process Create\" on EVERY microsoft_sysmon_raw record, the shape having no EventID test, so EventID 3, 6, 7, 11, 23, 26 and 29 records were labelled process creates",
+          "now": "\"Process Create\" on EventID 1 only, gated on the process-create class tmp_is_create; every other record of the worked shape takes the catch-all \"GOCORTEX_UNMODELLED\". Also the grouping key of verify_rule.py --observer, which does not change the field",
+          "migration": "Not comparable on Sysmon records other than EventID 1 for a rule that followed the 2.18.1 worked shape: there they read \"Process Create\" and now read \"GOCORTEX_UNMODELLED\", so a count of process creates falls to the EventID 1 records. Equal on EventID 1, and for every rule that classified per EventID already (walkthrough 09 did). The stage 2 fix round that made the change named no path for it; the final review (F5) classified it."
+        },
+        {
+          "field": "xdm.event.operation",
+          "was": "for a rule that followed the Sysmon worked shape in references/process-mapping.md, XDM_CONST.OPERATION_TYPE_PROCESS_CREATE on EVERY microsoft_sysmon_raw record, whatever its EventID",
+          "now": "XDM_CONST.OPERATION_TYPE_PROCESS_CREATE on EventID 1 only, gated on the process-create class tmp_is_create, and null on every other record of the worked shape",
+          "migration": "Not comparable on Sysmon records other than EventID 1 for a rule that followed the 2.18.1 worked shape: the operation was a process create there and is null now, so population falls on EventID 3, 6, 7, 11, 23, 26, 29 and the rest. Equal on EventID 1, and for every rule that classified per EventID already. The same change gates the source image hash on EventID 1 (xdm.source.process.executable.sha256 and .md5 above). Classified by the final review (F5)."
+        }
+      ],
+      "mandatory_changed": [
+        {
+          "field": "xdm.target.process.executable.sha256",
+          "change": "added",
+          "detail": "Required by the XTI tier wherever the record carries the image hash of a process the event acted upon or created, never padded. On a process-create record whose subject is the new process (Sysmon 1, 4688, execve) a rule following this bundle now writes the created process's image hash here AS WELL AS on xdm.source.process.executable.sha256 (owner decision O8), gated on the process-create class, because XTI reads process hashes on the target only; a creator's hash never comes here. Population rises on process-create records, where the value equals the source-side hash and no other xdm.target.process.* field need be set, so do not read it there as a second process. Values are lower-case hex from 2.19.0 (O10); compare case-folded, as XQL's = already does. Values a rule wrote before remain comparable."
+        },
+        {
+          "field": "xdm.target.process.executable.md5",
+          "change": "added",
+          "detail": "As xdm.target.process.executable.sha256: required by the XTI tier where carried, and on a process-create record whose subject is the new process the created image's MD5 is written here as well as on the source side (O8), gated on the class. Population rises; lower-case hex from 2.19.0 (O10); values a rule wrote before remain comparable."
+        },
+        {
+          "field": "xdm.target.file.sha256",
+          "change": "added",
+          "detail": "Optional in the network story before; required by the XTI tier wherever the record carries the file's SHA-256, never padded. Lower-case hex from 2.19.0 (O10): compare case-folded, as XQL's = already does. A SHA-1 or a value of another length is never mapped here (WARN-063). Meaning unchanged; population can rise."
+        },
+        {
+          "field": "xdm.target.file.md5",
+          "change": "added",
+          "detail": "As xdm.target.file.sha256: required by the XTI tier where carried, lower-case hex from 2.19.0 (O10), never an import hash (WARN-063). Meaning unchanged; population can rise."
+        }
+      ],
+      "banned": [],
+      "mentioned_only": [
+        {
+          "field": "xdm.intermediate.*",
+          "note": "Named in the O7 statement that a proxy or NAT device's own traffic never goes into the intermediate family, and ERR-037 now refuses an observer-rooted value in any member (owner ruling 2026-11-14). The members whose shipped guidance moved are classified individually: ipv4, ipv6, port, host.fqdn, host.hostname and host.device_id. Of the other leaves the FortiGate NAT change touched, is_nat is unchanged (trandisp still maps there, as at 2.18.1), and transip, which no page and no 2.18.1 scaffold wired, moves no field. No page of this bundle put the device in any other member, so their values are comparable for a rule that followed it."
+        },
+        {
+          "field": "xdm.observer.name",
+          "note": "Meaning unchanged: the reporting device's name, or its address when it has no name. Population can rise for a rule scaffolded from a CEF sample, which now writes dvchost here where 2.18.1's scaffold left it null and put the device in xdm.source.ipv6. Values are comparable wherever both versions set it."
+        },
+        {
+          "field": "xdm.observer.unique_identifier",
+          "note": "Meaning unchanged: a stable serial or device id, never an address. Population can rise for a rule that followed walkthrough 03, which now writes the appliance id here instead of xdm.intermediate.host.device_id. Values are comparable wherever both versions set it."
+        },
+        {
+          "field": "xdm.target.resource.name",
+          "note": "Named as the device's home on a login, command or configuration change INTO it (O6). It was already mandatory on authentication records and already named the device on a device-local login, so its values are comparable; the change is that xdm.target.ipv4 no longer repeats the device's address."
+        },
+        {
+          "field": "xdm.network.http.url",
+          "note": "Named as a field WARN-063's web shape judges (stage 3), and as the source Recipe 16 reads a requested host from. Neither its meaning nor any guidance for it moved: the full requested URL, kept as written. Values and populations are comparable."
+        },
+        {
+          "field": "xdm.target.url",
+          "note": "Named as a field WARN-063's web shape judges (stage 3). Meaning, legality and required-ness unchanged; values and populations are comparable."
+        },
+        {
+          "field": "xdm.network.http.url_category",
+          "note": "Named as the signal WARN-063's web shape reads: a category derived from the record makes the shape a finding, a pad (URL_CATEGORY_UNKNOWN, gated or not) does not. The field, its closed list and the HTTP-set pad are unchanged; values are comparable."
+        },
+        {
+          "field": "xdm.network.tls.server_name",
+          "note": "Named as the lowest-precedence source of a requested host (the SNI a client sent), and as a field WARN-063 does not judge because a certificate's name shares it. Nothing about the field moved: no guidance changes what goes here, and a certificate's name is still not mirrored into xdm.target.host.fqdn. Values are comparable."
+        },
+        {
+          "field": "xdm.target.domain",
+          "note": "Named as a field WARN-063's web shape does not judge, because an account's domain shares it. Meaning, legality and required-ness unchanged; values are comparable."
+        },
+        {
+          "field": "xdm.target.port",
+          "note": "Named because walkthrough 01's port capture is hardened beside its host capture (stage 3): it now reads the port behind userinfo or an IPv6 literal, where it read nothing, and no longer reads one out of a query. The field still means the destination port, so values are comparable; a rule following walkthrough 01 gains values on those URLs and loses the misread ones."
+        }
+      ]
+    },
+    {
+      "version": "2.19.1",
+      "complete": true,
+      "meaning_changed": [
+        {
+          "field": "xdm.event.operation",
+          "was": "on the IOS-XE privilege records SYS-5-PRIV_AUTH_PASS and SYS-5-PRIV_I (where the record succeeded), OPERATION_TYPE_ELEVATE_PRIVILEGE, under references/authentication-mapping.md; on the IOS-XE LOGGING_STOP, LOGGINGHOST_STARTSTOP and RELOAD records, OPERATION_TYPE_STOP / OPERATION_TYPE_START 'where the enum has a member', under references/process-mapping.md. None of the three is in references/xdm-const.md, and no upstream modelling rule uses any of them (0 of 328, demisto/content at 0e5f21b0b6)",
+          "now": "XDM_CONST.OPERATION_TYPE_AUTHENTICATION on the privilege records where the record succeeded, no operation prescribed for SYS-5-PRIV_AUTH_FAIL, as before; XDM_CONST.OPERATION_TYPE_STATUS_CHANGE on the logging and reload records, one member for both directions, the direction read from the record: LOGGINGHOST_STARTSTOP carries it only in STATE (its template has no REASON), so STATE is kept with the reason string",
+          "migration": "Only these two record families move; every other record is unchanged. Whether the platform refuses the three old members is NOT ESTABLISHED, as no install was run; references/install-blockers.md records that a member missing from a closed list fails the install with a 101704 naming nothing, so a rule that followed the pages as they read from 1.8.19 to 2.19.0 most likely never installed. A rule that did install with one of them, or that left the field null on these records because the page offered no listed member, has values NOT comparable with a 2.19.1 rule on these records; where it was null, population rises. The field's schema meaning never changed; the shipped guidance named members the bundle does not list, and is corrected here."
+        }
+      ],
+      "mandatory_changed": [],
+      "banned": [],
+      "mentioned_only": [
+        {
+          "field": "xdm.event.outcome",
+          "note": "Named only to say that the privilege-escalation section prescribes no outcome for any of the three IOS-XE privilege records, as before; this release does not add one. Type, legality, required-ness and meaning are unchanged."
+        }
+      ]
+    },
+    {
+      "version": "2.19.2",
+      "complete": true,
+      "meaning_changed": [],
+      "mandatory_changed": [],
+      "banned": [],
+      "mentioned_only": [],
+      "note": "Wording release. The pages, scripts, tests and this file's header comment stop naming or relying on the pack-building harness, by the owner's rule of 2026-11-22 that every instrument ships and works without it; each sentence keeps its meaning and the facts it carried. No rule, lint code, check or mapping changed, and no field meaning, mandatory set or banned entry moved."
+    },
+    {
+      "version": "2.19.3",
+      "complete": true,
+      "meaning_changed": [],
+      "mandatory_changed": [],
+      "banned": [],
+      "mentioned_only": [],
+      "note": "Wording release. references/banned-fields.md stops naming a second spellbook image. No rule, lint code, check or mapping changed, and no field meaning, mandatory set or banned entry moved."
+    },
+    {
+      "version": "2.19.4",
+      "complete": true,
+      "meaning_changed": [],
+      "mandatory_changed": [],
+      "banned": [],
+      "mentioned_only": [],
+      "note": "Wording release. The 2.7.1 entry's note named another bundle's phase by number, which an instrument never does; it now names the work as a bundle-publication sweep. No rule, lint code, check or mapping changed, and no field meaning, mandatory set or banned entry moved."
+    },
+    {
+      "version": "2.20.0",
+      "complete": true,
+      "meaning_changed": [],
+      "mandatory_changed": [],
+      "banned": [],
+      "mentioned_only": [
+        {
+          "field": "xdm.alert.mitre_tactics",
+          "note": "Named only as the home of a new anchor synonym, mitre_tactics, which two upstream modelling rules read as a raw column. The anchor's frequency is unchanged, and the field keeps its meaning, its type (an array of XDM_CONST.MITRE_TACTIC members) and its required-ness. Values and populations are both comparable across this version."
+        }
+      ],
+      "note": "Shape release. The profiler reads semicolon, comma and key: value; key/value bodies, positional semicolon data and LEEF 2.0's declared delimiter. The scaffold writes one quote-aware regextract per field for the comma, semicolon and key: value; shapes, for positional semicolon data, and for a key/value body inside a syslog envelope; LEEF stays a column read. Recipe 17 documents the pattern, and ERR-030 exempts its key captures in exactly the shapes the scaffold writes. The anchor index gains one synonym, mitre_tactics on xdm.alert.mitre_tactics, a raw column in two upstream rules; the path's meaning, frequency and required-ness are unchanged. Rules built after this release extract fields that were previously missing or carried a trailing delimiter; no field's meaning, mandatory set or banned entry moved, and no mapping rule changed."
+    },
+    {
+      "version": "2.21.0",
+      "complete": true,
+      "meaning_changed": [],
+      "mandatory_changed": [],
+      "banned": [],
+      "mentioned_only": [],
+      "note": "Anchor index release. Synonyms that were a parser's internal names, or that no public rule or vendor document confirms as the vendor's own key, come out; 21 confirmed vendor field-name pairs come in; exampleVendors tokens become Cortex dataset prefixes; every list is capped and sorted. No field's meaning, mandatory set or banned entry moved and no mapping rule changed; for some raw names the profiler now ranks its suggestions differently."
+    },
+    {
+      "version": "2.21.1",
+      "complete": true,
+      "meaning_changed": [],
+      "mandatory_changed": [],
+      "banned": [],
+      "mentioned_only": [],
+      "note": "Extraction release. The scaffold's Recipe 17 captures cross a quote straight after a value's first character and an empty value's separator, never read a first key straight after '=', and pin a key's case with a scoped (?-i:...) where the sample carries it in two cases; a repeated key still reads its first occurrence after a delimiter, as the page now states. WARN-065 reports a 2.20.0-shaped capture. No field's meaning, mandatory set or banned entry moved and no mapping rule changed; rules built after this release extract fields that a stray quote, an empty value or a case twin previously hid."
+    },
+    {
+      "version": "2.22.0",
+      "complete": true,
+      "meaning_changed": [],
+      "mandatory_changed": [],
+      "banned": [],
+      "mentioned_only": [],
+      "note": "Anchor index release. 62 vendor field names from carrier voice call records, RADIUS accounting, SIP proxy accounting and network-device logs join existing paths; none was held on any path, so no existing suggestion changes. No field's meaning, mandatory set or banned entry moved and no mapping rule changed; the profiler now suggests a path for names it could not resolve before."
+    },
+    {
+      "version": "2.23.0",
+      "complete": true,
+      "meaning_changed": [],
+      "mandatory_changed": [],
+      "banned": [],
+      "mentioned_only": [],
+      "note": "Profiler and scaffold release. The profiler reads five vendor log shapes it read as one opaque message or as false fields before (field-identifier lists and their dash-glued runs, tight KEY:value; lists, a JSON object carried as a value, pipe tables with title rows and #-separated files), and the scaffold writes a capture for each. No field's meaning, mandatory set or banned entry moved, the anchor index is unchanged, and a rule written before this version reads the same values; only samples in those shapes profile differently."
+    },
+    {
+      "version": "2.23.1",
+      "complete": true,
+      "meaning_changed": [],
+      "mandatory_changed": [],
+      "banned": [],
+      "mentioned_only": [],
+      "note": "Wording, test-data and history release. The test command, the banned-registry mirror text (which now names the public spellbook image and the project's issue tracker) and the worked-examples index now say what holds for a reader with only the bundle; where it told a reader to message a maintainer it now names a public issue tracker; ERR-031's family scope and the authentication classifier's scope are stated on their pages as the linter applies them; synthetic addresses moved into the documentation ranges, with the corpus expectations that carry them; changelog history and the 2.19.3 note here drop a commit that is not public, local image identifiers and names, a session name and local build state. No rule, lint code, check or mapping changed, and no field meaning, mandatory set or banned entry moved."
     }
   ]
 }

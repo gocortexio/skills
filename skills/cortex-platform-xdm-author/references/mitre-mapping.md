@@ -17,8 +17,10 @@ must be translated. The full authoritative crosswalk (T-code -> constant,
 plus the 14-tactic keyword table) ships as
 [../assets/mitre_crosswalk.json](../assets/mitre_crosswalk.json) and is
 resolved by `scripts/mitre_map.py`. Every emitted constant is validated
-against the documented enum; anything unresolved is OMITTED, never
-invented.
+against the documented enum; anything unresolved is OMITTED by default and
+never invented. A sub-technique with no constant of its own is the one
+case with a mapping on request: its parent's constant, which is true of
+every instance of it -- see "No constant" below.
 
 The profiler flags a MITRE reference in a `mitre` block of the worksheet
 when a field NAME carries `mitre` / `att&ck` / `technique` / `tactic` /
@@ -35,8 +37,11 @@ python3 scripts/mitre_map.py --kind tactic    --names "Credential Access,Executi
 ```
 
 The id form emits an `arraymap` if-chain over the extracted temp (an
-array of the log's ids), resolving each to its constant and dropping
-unknowns:
+array of the log's BARE ids -- `json_extract_array` keeps each string's
+JSON quotes; upstream rules use `json_extract_scalar_array` for this, which
+this bundle has not run on a tenant, see
+[xql-language.md](xql-language.md)), resolving each to its constant and
+dropping unknowns:
 
 ```
     xdm.alert.mitre_techniques = arraymap(tmp_tech, if(
@@ -81,6 +86,39 @@ Keep it high-confidence. The keyword table
 strong, security-specific synonyms. Point the chain at the most
 tactic-like field (category / name), not a broad free-text blob, to keep
 precision high.
+
+## No constant
+
+Not every ATT&CK id has a member, and the script reports each one it
+cannot resolve on an `// unmapped` line rather than guess. Three shapes
+arrive (OBSERVED on one pack's alerts, 2026-11-04):
+
+- A SUB-TECHNIQUE whose parent has a member, such as T1053.005, T1098.005,
+  T1098.007 and T1556.006. Map it to the parent's constant: a
+  sub-technique is an instance of its parent, so the parent is coarser and
+  never wrong. The unmapped line names the parent; `--parent-fallback`
+  emits it, adds a `// parent fallback` line to record in the MAPPED
+  header, and wraps the chain in `arraydistinct` when two ids land on one
+  constant (a parent beside its sub-technique, or two sub-techniques of
+  one parent). Without the flag the id is omitted, which stays the
+  default.
+
+```
+python3 scripts/mitre_map.py --kind technique --ids T1098.005,T1098 --parent-fallback --temp tmp_tech
+```
+
+- A TOP-LEVEL technique with no member, such as T1621 (Multi-Factor
+  Authentication Request Generation). It has no parent to fall back to,
+  so it stays unmapped and goes in the NOT MAPPED block.
+- An ICS-matrix technique (`T0###`). The constants are the Enterprise
+  matrix's, so none matches. One pack mapped T0859 (ICS Valid Accounts)
+  to the Enterprise Valid Accounts constant; that is a cross-matrix
+  equivalence and REASONED, the author's judgement to record in the
+  MAPPED header, and the script never emits it.
+
+A constant no shipped rule has used yet is a release risk of its own: paste
+the WHOLE model into the data model rule editor before a release depends
+on it -- see the last section of [install-blockers.md](install-blockers.md).
 
 ## Techniques are not fuzzy-matched
 

@@ -29,7 +29,7 @@ This repository is a Claude Code plugin marketplace. From any Claude Code sessio
 /plugin install gocortex-skills@gocortexio-skills
 ```
 
-The `gocortex-skills` plugin ships every bundle listed above. Install it and all five are available; a bundle you do not use costs nothing but disk. Pushed updates arrive with `/plugin marketplace update`.
+The `gocortex-skills` plugin ships every bundle listed above. Install it and all are available; a bundle you do not use costs nothing but disk. Pushed updates arrive with `/plugin marketplace update`.
 
 ## Installing a bundle by hand
 
@@ -40,6 +40,36 @@ A bundle is just a directory. Copy or symlink it into the skills directory the h
 The source-of-truth lives here. Edit files under `skills/<bundle-name>/`, then re-copy to any installed location or rely on a symlink. Commit changes to this folder; installed copies are local artefacts and should not be committed.
 
 Several bundles carry derived reference material. `cortex-platform-xdm-author`'s `references/` are markdown snapshots of the upstream XDM schema, XQL functions, parser-conformance rules and field-anchor index; when the corresponding upstream source changes, re-derive the matching reference file so the bundle stays in sync. `cortex-platform-advisory-consultant` ships its corpus complete, and a newer corpus arrives as a newer version of the bundle rather than as a sync step.
+
+## Releasing a bundle
+
+Each bundle carries its own version and releases on its own schedule, so a release is tagged per
+bundle rather than per repository:
+
+```
+<bundle-name>-v<major>.<minor>.<patch>
+```
+
+for example `cortex-platform-correlation-author-v0.7.0`. Pushing such a tag runs
+`.github/workflows/release-skill-bundle.yml`, which verifies the tag against that bundle's
+`SKILL.md` frontmatter, builds a zip of the bundle from the tagged tree, runs the bundle's own
+test suite against the extracted archive, and creates a GitHub Release whose body is that
+version's `CHANGELOG.md` section.
+
+The archive expands to `<bundle-name>/` and drops straight into a skills directory. Its version
+is in the file name, not the directory name, because the directory name is how a host addresses
+the skill.
+
+Two things worth knowing. The workflow runs from the tagged commit, so **a tag on a commit that
+predates the workflow will not fire at all** -- there is nothing to backfill history with, and a
+tag created now would point at current work rather than at the version it names. And the release
+is cut from the tagged tree, never the working tree, so an uncommitted change is silently absent
+from it: commit first, then tag.
+
+`v1.0.0` and `v1.3.0` are older repository-wide tags from before this scheme. They carry no
+per-bundle meaning -- `v1.3.0` was in practice a `cortex-platform-xdm-author` release -- and they
+do not match the pattern above, so the workflow never fires on them. They are left in place
+rather than deleted.
 
 ## Scope
 

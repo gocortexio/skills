@@ -39,6 +39,15 @@ REQUIRED_SUBSTRINGS = [
     # Observer rubric -- every MODEL rule must set vendor + product
     "xdm.observer.vendor",
     "xdm.observer.product",
+    # The observer law (2.19.0): the device's identity has a row of its
+    # own, so it never falls into the party rows below, and a device that
+    # IS a party is declared field by field, with its gate and role.
+    "xdm.observer.name",
+    "xdm.observer.unique_identifier",
+    "OBSERVER AS PARTY",
+    "gate <record-class temp>",
+    "NOTES",
+    "never the device that wrote the record",
     # Event classification rubric
     "xdm.event.type",
     # MODEL header line -- the rule's actual XQL opener
@@ -153,6 +162,38 @@ class TestVersionStampsAgree(unittest.TestCase):
                 f"SKILL.md shows a provenance version of {v!r} but its own "
                 f"frontmatter declares {self.declared!r}",
             )
+
+    # A version number SKILL.md cites as HISTORY, never as a stamp, with the
+    # words that make it history. Anything else shaped like a version must
+    # be the frontmatter's.
+    _HISTORICAL = {
+        "2.1.3": "the 2.1.3 `config` report",
+        "1.9.1": "since 1.9.1",
+    }
+
+    def test_every_version_in_skill_md_is_the_frontmatter_version(self):
+        # The provenance instruction told authors to stamp 2.16.0 while the
+        # frontmatter said 2.17.3 (reported by the pack-building session,
+        # 2026-10-31). The two tests above read only the quoted
+        # GOCORTEX_SKILLS_SKILL_VERSION="..." form, so the bare literal in
+        # the instruction went unseen.
+        flat = " ".join(self.skill.split())
+        for v in self.re.findall(r"(?<![\d.])(\d+\.\d+\.\d+)(?![\d.])", self.skill):
+            if v == self.declared:
+                continue
+            with self.subTest(version=v):
+                self.assertIn(
+                    v, self._HISTORICAL,
+                    f"SKILL.md names version {v!r} but its frontmatter declares "
+                    f"{self.declared!r}; a stamp must be the frontmatter's, and "
+                    "a historical citation must be listed here with its words",
+                )
+                self.assertIn(self._HISTORICAL[v], flat)
+
+    def test_the_current_version_line_matches_frontmatter(self):
+        m = self.re.search(r"The current version is (\S+?);", self.skill)
+        self.assertTrue(m, "SKILL.md has no 'The current version is' line")
+        self.assertEqual(m.group(1), self.declared)
 
 
 if __name__ == "__main__":

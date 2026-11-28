@@ -102,7 +102,7 @@
         "resultType": "Success",
         "category": "Administrative",
         "caller": "alice@contoso.com",
-        "callerIpAddress": "20.1.2.3",
+        "callerIpAddress": "198.51.100.23",
         "resourceId": "/subscriptions/s1/rg1/vm1"
       },
       "expect": {
@@ -125,7 +125,7 @@
         "resultType": "Failure",
         "category": "Administrative",
         "caller": "svc-deploy@contoso.com",
-        "callerIpAddress": "20.1.2.9"
+        "callerIpAddress": "198.51.100.29"
       },
       "expect": {
         "xdm.event.operation": "XDM_CONST.OPERATION_TYPE_DELETE",
@@ -140,7 +140,7 @@
       "worked_example": "14-azure-activity-signin.md",
       "sample": {
         "userPrincipalName": "bob@contoso.com",
-        "ipAddress": "20.4.5.6",
+        "ipAddress": "198.51.100.56",
         "appDisplayName": "Azure Portal",
         "clientAppUsed": "Browser",
         "category": "SignInLogs",
@@ -167,7 +167,7 @@
       "worked_example": "14-azure-activity-signin.md",
       "sample": {
         "userPrincipalName": "carol@contoso.com",
-        "ipAddress": "20.4.5.7",
+        "ipAddress": "198.51.100.57",
         "appDisplayName": "Office 365",
         "category": "SignInLogs",
         "status": {
@@ -193,7 +193,7 @@
             "principalEmail": "alice@example.com"
           },
           "requestMetadata": {
-            "callerIp": "34.1.2.3"
+            "callerIp": "203.0.113.23"
           },
           "resourceName": "projects/p1/serviceAccounts/x"
         },
@@ -212,7 +212,7 @@
         "xdm.source.cloud.provider": "XDM_CONST.CLOUD_PROVIDER_GCP",
         "xdm.source.cloud.project_id": "p1",
         "xdm.source.user.identity_type": "XDM_CONST.IDENTITY_TYPE_USER",
-        "xdm.source.ipv4": "34.1.2.3",
+        "xdm.source.ipv4": "203.0.113.23",
         "xdm.source.identity.identity_type": "XDM_CONST.IDENTITY_TYPE_USER"
       }
     },
@@ -228,7 +228,7 @@
             "principalEmail": "svc@p1.iam.gserviceaccount.com"
           },
           "requestMetadata": {
-            "callerIp": "34.1.2.9"
+            "callerIp": "203.0.113.29"
           },
           "resourceName": "projects/_/buckets/b1",
           "status": {
@@ -262,7 +262,7 @@
             "principalEmail": "bob@example.com"
           },
           "requestMetadata": {
-            "callerIp": "34.1.2.4"
+            "callerIp": "203.0.113.24"
           },
           "resourceName": "projects/p1"
         }

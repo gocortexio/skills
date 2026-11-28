@@ -45,6 +45,10 @@
           "count": 1
         },
         {
+          "synonym": "attributes_alert_class",
+          "count": 1
+        },
+        {
           "synonym": "categories",
           "count": 1
         },
@@ -126,6 +130,7 @@
         "threatcategory",
         "alertcategory",
         "attacktype",
+        "attributes_alert_class",
         "categories",
         "cefname",
         "classification",
@@ -439,7 +444,7 @@
       "exampleVendors": [
         "abnormal",
         "akamai",
-        "application",
+        "msft",
         "armis",
         "aws",
         "check",
@@ -454,6 +459,10 @@
     "xdm.alert.mitre_tactics": {
       "frequency": 10,
       "synonyms": [
+        {
+          "synonym": "mitre_tactics",
+          "count": 2
+        },
         {
           "synonym": "attacks",
           "count": 1
@@ -516,6 +525,7 @@
         }
       ],
       "synonyms_simple": [
+        "mitre_tactics",
         "attacks",
         "category",
         "data",
@@ -901,7 +911,6 @@
         "cohesity",
         "commvault",
         "cybelangel",
-        "cyber",
         "mobile-app-integrity"
       ]
     },
@@ -1442,10 +1451,6 @@
         {
           "synonym": "unifiipssignature",
           "count": 1
-        },
-        {
-          "synonym": "virus_malware_name",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -1486,8 +1491,7 @@
         "threats",
         "threatsanddetectiontech",
         "threatsinfomap",
-        "unifiipssignature",
-        "virus_malware_name"
+        "unifiipssignature"
       ],
       "exampleVendors": [
         "armis",
@@ -1501,8 +1505,6 @@
         "fireeye",
         "forcepoint",
         "fortinet",
-        "incapsula",
-        "infoblox",
         "mobile-app-integrity"
       ]
     },
@@ -1690,6 +1692,10 @@
           "count": 1
         },
         {
+          "synonym": "basetrapseverity",
+          "count": 1
+        },
+        {
           "synonym": "cat",
           "count": 1
         },
@@ -1828,30 +1834,6 @@
         {
           "synonym": "wafattackscore",
           "count": 1
-        },
-        {
-          "synonym": "vendor_severity",
-          "count": 1
-        },
-        {
-          "synonym": "deviceseverity",
-          "count": 1
-        },
-        {
-          "synonym": "fields_severity",
-          "count": 1
-        },
-        {
-          "synonym": "cisco_severity",
-          "count": 1
-        },
-        {
-          "synonym": "eventseverity",
-          "count": 1
-        },
-        {
-          "synonym": "severitylevel",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -1875,6 +1857,7 @@
         "risklevelduringsignin",
         "score",
         "alarmsev",
+        "basetrapseverity",
         "cat",
         "ccl",
         "cn1",
@@ -1909,13 +1892,7 @@
         "threat_level",
         "threat_severity",
         "unifirisk",
-        "wafattackscore",
-        "vendor_severity",
-        "deviceseverity",
-        "fields_severity",
-        "cisco_severity",
-        "eventseverity",
-        "severitylevel"
+        "wafattackscore"
       ],
       "exampleVendors": [
         "akamai",
@@ -1929,10 +1906,7 @@
         "cloudflare",
         "code42",
         "cohesity",
-        "commvault",
-        "a10",
-        "juniper",
-        "vmware"
+        "commvault"
       ]
     },
     "xdm.alert.source_url": {
@@ -2291,7 +2265,6 @@
         "forcepoint",
         "forescout",
         "fortinet",
-        "gitguardian",
         "mobile-app-integrity"
       ]
     },
@@ -2477,11 +2450,10 @@
         "cisco",
         "cyberark",
         "duo",
-        "generic",
+        "msft",
         "hashicorp",
         "ibm",
         "microsoft",
-        "msft",
         "netskope",
         "okta"
       ]
@@ -2644,10 +2616,6 @@
           "count": 3
         },
         {
-          "synonym": "mfa_type",
-          "count": 2
-        },
-        {
           "synonym": "authenticationcontext",
           "count": 2
         },
@@ -2657,6 +2625,10 @@
         },
         {
           "synonym": "factor",
+          "count": 2
+        },
+        {
+          "synonym": "mfa_type",
           "count": 2
         },
         {
@@ -2678,10 +2650,10 @@
       ],
       "synonyms_simple": [
         "mfa_method",
-        "mfa_type",
         "authenticationcontext",
         "credentialtype",
         "factor",
+        "mfa_type",
         "type",
         "authenticationmethodsused",
         "id",
@@ -2828,11 +2800,7 @@
           "count": 1
         },
         {
-          "synonym": "spriv",
-          "count": 1
-        },
-        {
-          "synonym": "user_role",
+          "synonym": "priv_level",
           "count": 1
         },
         {
@@ -2840,11 +2808,15 @@
           "count": 1
         },
         {
-          "synonym": "priv_level",
+          "synonym": "privilege_level",
           "count": 1
         },
         {
-          "synonym": "privilege_level",
+          "synonym": "spriv",
+          "count": 1
+        },
+        {
+          "synonym": "user_role",
           "count": 1
         }
       ],
@@ -2853,11 +2825,11 @@
         "type",
         "usertype",
         "actortype",
-        "spriv",
-        "user_role",
-        "priv_lvl",
         "priv_level",
-        "privilege_level"
+        "priv_lvl",
+        "privilege_level",
+        "spriv",
+        "user_role"
       ],
       "exampleVendors": [
         "citrix",
@@ -3058,7 +3030,7 @@
       ],
       "exampleVendors": [
         "cyber",
-        "gcp",
+        "google",
         "mcafee",
         "microsoft",
         "mongodb",
@@ -3307,7 +3279,7 @@
         "mimecast",
         "msft",
         "proofpoint",
-        "pzd"
+        "retarus"
       ]
     },
     "xdm.email.attachment.filename": {
@@ -3417,8 +3389,7 @@
         "kiteworks",
         "mimecast",
         "proofpoint",
-        "pzd",
-        "sandboxing"
+        "retarus"
       ]
     },
     "xdm.email.attachment.path": {
@@ -3486,8 +3457,7 @@
         "kiteworks",
         "mimecast",
         "proofpoint",
-        "pzd",
-        "sandboxing",
+        "retarus",
         "trend"
       ]
     },
@@ -4058,7 +4028,7 @@
         "fortinet",
         "ironscales",
         "kiteworks",
-        "mapping",
+        "retarus",
         "mimecast",
         "msft",
         "proofpoint"
@@ -4146,7 +4116,7 @@
         "kiteworks",
         "mimecast",
         "msft",
-        "mta",
+        "retarus",
         "proofpoint"
       ]
     },
@@ -4176,6 +4146,10 @@
         {
           "synonym": "name",
           "count": 5
+        },
+        {
+          "synonym": "desc",
+          "count": 4
         },
         {
           "synonym": "cefname",
@@ -4359,6 +4333,10 @@
         },
         {
           "synonym": "email",
+          "count": 1
+        },
+        {
+          "synonym": "event_description",
           "count": 1
         },
         {
@@ -4612,54 +4590,6 @@
         {
           "synonym": "webhook",
           "count": 1
-        },
-        {
-          "synonym": "inner_msg",
-          "count": 1
-        },
-        {
-          "synonym": "ctdmessage",
-          "count": 1
-        },
-        {
-          "synonym": "desc",
-          "count": 4
-        },
-        {
-          "synonym": "descrip",
-          "count": 1
-        },
-        {
-          "synonym": "event_description",
-          "count": 1
-        },
-        {
-          "synonym": "evnt_description",
-          "count": 1
-        },
-        {
-          "synonym": "cisco_message",
-          "count": 1
-        },
-        {
-          "synonym": "extended_description",
-          "count": 1
-        },
-        {
-          "synonym": "log_msg",
-          "count": 1
-        },
-        {
-          "synonym": "msg1",
-          "count": 1
-        },
-        {
-          "synonym": "command_description",
-          "count": 1
-        },
-        {
-          "synonym": "inner_message",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -4669,6 +4599,7 @@
         "msg",
         "syslog_msg",
         "name",
+        "desc",
         "cefname",
         "data",
         "modifiedproperties",
@@ -4715,6 +4646,7 @@
         "domain",
         "dpriv",
         "email",
+        "event_description",
         "event_errormessage",
         "event_reason",
         "event_time",
@@ -4777,19 +4709,7 @@
         "textpayload",
         "updatetitle",
         "url",
-        "webhook",
-        "inner_msg",
-        "ctdmessage",
-        "desc",
-        "descrip",
-        "event_description",
-        "evnt_description",
-        "cisco_message",
-        "extended_description",
-        "log_msg",
-        "msg1",
-        "command_description",
-        "inner_message"
+        "webhook"
       ],
       "exampleVendors": [
         "akamai",
@@ -4803,17 +4723,7 @@
         "cisco",
         "citrix",
         "claroty",
-        "cloudflare",
-        "arista",
-        "a10",
-        "f5",
-        "huawei",
-        "vmware",
-        "nix",
-        "sophos",
-        "dell",
-        "haproxy",
-        "bluecat"
+        "cloudflare"
       ]
     },
     "xdm.event.duration": {
@@ -4830,6 +4740,10 @@
         {
           "synonym": "timetaken",
           "count": 3
+        },
+        {
+          "synonym": "acct_session_time",
+          "count": 2
         },
         {
           "synonym": "cn1",
@@ -4920,6 +4834,10 @@
           "count": 1
         },
         {
+          "synonym": "net_call_duration",
+          "count": 1
+        },
+        {
           "synonym": "parsed_fields_description",
           "count": 1
         },
@@ -4941,6 +4859,10 @@
         },
         {
           "synonym": "session_duration",
+          "count": 1
+        },
+        {
+          "synonym": "sonus_call_service_duration_field",
           "count": 1
         },
         {
@@ -4980,6 +4902,7 @@
         "duration",
         "durationms",
         "timetaken",
+        "acct_session_time",
         "cn1",
         "processingtimeinmilliseconds",
         "request_time",
@@ -5002,12 +4925,14 @@
         "messageretentionduration",
         "messageretentionperiod",
         "model",
+        "net_call_duration",
         "parsed_fields_description",
         "policyprocessingtime",
         "properties",
         "requestdurationsecs",
         "rtt",
         "session_duration",
+        "sonus_call_service_duration_field",
         "start",
         "timetaken_d",
         "timetaken_s",
@@ -5018,7 +4943,7 @@
         "upstream_response_time"
       ],
       "exampleVendors": [
-        "application",
+        "msft",
         "armis",
         "barracuda",
         "check",
@@ -5026,7 +4951,6 @@
         "corelight",
         "forcepoint",
         "fortinet",
-        "front",
         "huawei",
         "incapsula",
         "microsoft"
@@ -5184,6 +5108,10 @@
           "count": 1
         },
         {
+          "synonym": "infoid",
+          "count": 1
+        },
+        {
           "synonym": "insertid",
           "count": 1
         },
@@ -5281,6 +5209,10 @@
           "count": 1
         },
         {
+          "synonym": "syslogid",
+          "count": 1
+        },
+        {
           "synonym": "taskid",
           "count": 1
         },
@@ -5322,36 +5254,44 @@
         }
       ],
       "synonyms_simple": [
+        "id",
+        "event_id",
+        "eventid",
+        "cefdeviceeventclassid",
+        "externalid",
+        "loguid",
+        "uuid",
+        "properties",
+        "request_id",
+        "details",
+        "guid",
+        "incidentid",
+        "log_id",
+        "originalrequestid",
+        "telephony_id",
         "acode",
         "activitytype",
         "activityuuid",
         "attributes",
         "auditeventid",
         "auditid",
-        "cefdeviceeventclassid",
         "cn1",
         "cn2",
         "code",
         "cs1",
         "cs2",
-        "details",
         "dg_guid",
         "event_eventid",
         "event_hash",
-        "event_id",
         "event_num",
         "event_uuid",
         "eventdataid",
-        "eventid",
-        "externalid",
         "ftntfgtlogid",
-        "guid",
         "iau_requestid",
         "iau_threadid",
-        "id",
         "idvalue",
         "incident_id",
-        "incidentid",
+        "infoid",
         "insertid",
         "internal_message_id",
         "leefeventid",
@@ -5359,17 +5299,13 @@
         "log",
         "log_array",
         "log_fields",
-        "log_id",
         "logid",
-        "loguid",
         "message",
         "message_id",
         "opid",
-        "originalrequestid",
         "parsed_fields_description",
         "pbid",
         "primary_event_id",
-        "properties",
         "provideralertid",
         "queryid",
         "rayid",
@@ -5377,12 +5313,11 @@
         "report_id",
         "reportid",
         "request",
-        "request_id",
         "requestid",
         "sessionid",
         "sys_id",
+        "syslogid",
         "taskid",
-        "telephony_id",
         "threateventid",
         "threatid",
         "trackingreference_s",
@@ -5390,7 +5325,6 @@
         "type_id",
         "typecode",
         "uid",
-        "uuid",
         "webhook",
         "wineventrecordid"
       ],
@@ -5400,14 +5334,13 @@
         "akamai",
         "alibaba",
         "amazon",
-        "application",
+        "msft",
         "armis",
         "aruba",
         "beyondtrust",
         "box",
         "check",
-        "cisco",
-        "fortinet"
+        "cisco"
       ]
     },
     "xdm.event.is_completed": {
@@ -5492,9 +5425,9 @@
         "aruba",
         "cisco",
         "druva",
-        "esxi",
+        "vmware",
         "fortinet",
-        "header",
+        "huawei",
         "microsoft",
         "msft",
         "netmotion",
@@ -5695,7 +5628,7 @@
         "claroty",
         "code42",
         "cohesity",
-        "common"
+        "lookout"
       ]
     },
     "xdm.event.operation_sub_type": {
@@ -5998,6 +5931,10 @@
           "count": 1
         },
         {
+          "synonym": "sip_method",
+          "count": 1
+        },
+        {
           "synonym": "syscall",
           "count": 1
         },
@@ -6113,6 +6050,7 @@
         "run_state",
         "scenarioname",
         "session_type",
+        "sip_method",
         "syscall",
         "syslog_msg",
         "systemdataopcode",
@@ -6283,6 +6221,10 @@
           "count": 1
         },
         {
+          "synonym": "log_component",
+          "count": 1
+        },
+        {
           "synonym": "log_ref",
           "count": 1
         },
@@ -6361,46 +6303,6 @@
         {
           "synonym": "wineventtype",
           "count": 1
-        },
-        {
-          "synonym": "device_event_class_id",
-          "count": 1
-        },
-        {
-          "synonym": "event_name",
-          "count": 1
-        },
-        {
-          "synonym": "evt_type",
-          "count": 1
-        },
-        {
-          "synonym": "product_event_type",
-          "count": 2
-        },
-        {
-          "synonym": "modulename",
-          "count": 1
-        },
-        {
-          "synonym": "sub_category",
-          "count": 1
-        },
-        {
-          "synonym": "cisco_tag",
-          "count": 1
-        },
-        {
-          "synonym": "log_component",
-          "count": 1
-        },
-        {
-          "synonym": "dhcp_type",
-          "count": 1
-        },
-        {
-          "synonym": "product_event",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -6439,6 +6341,7 @@
         "eventtypename",
         "iau_eventcategory",
         "log_array",
+        "log_component",
         "log_ref",
         "logname",
         "message",
@@ -6458,17 +6361,7 @@
         "subtype",
         "title",
         "token",
-        "wineventtype",
-        "device_event_class_id",
-        "event_name",
-        "evt_type",
-        "product_event_type",
-        "modulename",
-        "sub_category",
-        "cisco_tag",
-        "log_component",
-        "dhcp_type",
-        "product_event"
+        "wineventtype"
       ],
       "exampleVendors": [
         "amazon",
@@ -6482,13 +6375,7 @@
         "claroty",
         "code42",
         "commvault",
-        "cybelangel",
-        "infoblox",
-        "arista",
-        "vmware",
-        "sophos",
-        "pfsense",
-        "kea"
+        "cybelangel"
       ]
     },
     "xdm.event.outcome": {
@@ -6760,7 +6647,7 @@
       "exampleVendors": [
         "1password",
         "abnormal",
-        "application",
+        "msft",
         "arista",
         "armis",
         "aws",
@@ -7024,6 +6911,10 @@
           "count": 1
         },
         {
+          "synonym": "h323_disconnect_cause",
+          "count": 1
+        },
+        {
           "synonym": "iau_failurecode",
           "count": 1
         },
@@ -7068,6 +6959,10 @@
           "count": 1
         },
         {
+          "synonym": "net_disconnect_cause",
+          "count": 1
+        },
+        {
           "synonym": "operation",
           "count": 1
         },
@@ -7093,6 +6988,10 @@
         },
         {
           "synonym": "reasoncode",
+          "count": 1
+        },
+        {
+          "synonym": "reasondescription",
           "count": 1
         },
         {
@@ -7145,6 +7044,22 @@
         },
         {
           "synonym": "scanresult",
+          "count": 1
+        },
+        {
+          "synonym": "sip_code",
+          "count": 1
+        },
+        {
+          "synonym": "sip_reason",
+          "count": 1
+        },
+        {
+          "synonym": "sip_response_code",
+          "count": 1
+        },
+        {
+          "synonym": "sonus_call_disconnect_reason_field",
           "count": 1
         },
         {
@@ -7255,6 +7170,7 @@
         "ftntfgterror",
         "ftntfgterror_num",
         "generalciscolog",
+        "h323_disconnect_cause",
         "iau_failurecode",
         "internalreason",
         "investigationresult",
@@ -7266,6 +7182,7 @@
         "logoutresultdetail",
         "maininfo",
         "mfareason",
+        "net_disconnect_cause",
         "operation",
         "outcome_reason",
         "param2",
@@ -7273,6 +7190,7 @@
         "qresult",
         "reason2",
         "reasoncode",
+        "reasondescription",
         "reputation",
         "resolution",
         "resolution_code",
@@ -7286,6 +7204,10 @@
         "sc_status",
         "sc_win32_status",
         "scanresult",
+        "sip_code",
+        "sip_reason",
+        "sip_response_code",
+        "sonus_call_disconnect_reason_field",
         "sql_text",
         "stage",
         "status_reason",
@@ -7303,7 +7225,7 @@
         "admin",
         "akamai",
         "amazon",
-        "application",
+        "msft",
         "atlassian",
         "aws",
         "beyondtrust",
@@ -7368,11 +7290,10 @@
         "akamai",
         "darktrace",
         "fireeye",
-        "gcp",
+        "google",
         "msft",
         "prisma",
         "qualys",
-        "tm",
         "trend"
       ]
     },
@@ -7985,6 +7906,10 @@
           "count": 1
         },
         {
+          "synonym": "dvc",
+          "count": 1
+        },
+        {
           "synonym": "endpoint_s",
           "count": 1
         },
@@ -7998,6 +7923,10 @@
         },
         {
           "synonym": "host",
+          "count": 1
+        },
+        {
+          "synonym": "hostname",
           "count": 1
         },
         {
@@ -8031,46 +7960,6 @@
         {
           "synonym": "target_proxy_name",
           "count": 1
-        },
-        {
-          "synonym": "sys_log_host",
-          "count": 1
-        },
-        {
-          "synonym": "virtualserver",
-          "count": 1
-        },
-        {
-          "synonym": "agent_hostname",
-          "count": 1
-        },
-        {
-          "synonym": "dvc",
-          "count": 1
-        },
-        {
-          "synonym": "hostname",
-          "count": 1
-        },
-        {
-          "synonym": "raw_hostname",
-          "count": 1
-        },
-        {
-          "synonym": "kv_msg1_relay",
-          "count": 1
-        },
-        {
-          "synonym": "device_model",
-          "count": 1
-        },
-        {
-          "synonym": "intermediary_host",
-          "count": 1
-        },
-        {
-          "synonym": "firewall_hostname",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -8082,10 +7971,12 @@
         "deliveredto",
         "description",
         "detectionsource",
+        "dvc",
         "endpoint_s",
         "ftntfgtap",
         "ftntfgtvpntunnel",
         "host",
+        "hostname",
         "instanceid",
         "location",
         "log",
@@ -8093,37 +7984,21 @@
         "network",
         "originatingserver",
         "parsed_fields_description",
-        "target_proxy_name",
-        "sys_log_host",
-        "virtualserver",
-        "agent_hostname",
-        "dvc",
-        "hostname",
-        "raw_hostname",
-        "kv_msg1_relay",
-        "device_model",
-        "intermediary_host",
-        "firewall_hostname"
+        "target_proxy_name"
       ],
       "exampleVendors": [
-        "application",
+        "msft",
         "cisco",
         "duo",
         "fortinet",
-        "front",
-        "gcp",
+        "google",
         "huawei",
         "ironscales",
         "lookout",
         "manageengine",
-        "msft",
         "okta",
-        "aix",
-        "a10",
         "vmware",
-        "f5",
-        "sophos",
-        "sonic"
+        "f5"
       ]
     },
     "xdm.intermediate.host.ipv4_addresses": {
@@ -8368,10 +8243,6 @@
           "count": 3
         },
         {
-          "synonym": "intermediary_ip",
-          "count": 2
-        },
-        {
           "synonym": "ip",
           "count": 2
         },
@@ -8393,10 +8264,6 @@
         },
         {
           "synonym": "dst",
-          "count": 1
-        },
-        {
-          "synonym": "dvc_ip",
           "count": 1
         },
         {
@@ -8432,27 +8299,7 @@
           "count": 1
         },
         {
-          "synonym": "gw",
-          "count": 1
-        },
-        {
-          "synonym": "i_ip",
-          "count": 1
-        },
-        {
-          "synonym": "inter_ip",
-          "count": 1
-        },
-        {
-          "synonym": "intermediary_hostip",
-          "count": 1
-        },
-        {
           "synonym": "load_balancer_proxy_ip_address",
-          "count": 1
-        },
-        {
-          "synonym": "local_proxy_ip",
           "count": 1
         },
         {
@@ -8473,14 +8320,6 @@
         },
         {
           "synonym": "proxy_address",
-          "count": 1
-        },
-        {
-          "synonym": "relay_ip",
-          "count": 1
-        },
-        {
-          "synonym": "remote_proxy_ip",
           "count": 1
         },
         {
@@ -8510,13 +8349,13 @@
         }
       ],
       "synonyms_simple": [
+        "dvc",
+        "ip",
         "auth_device",
         "deliveredto",
         "destinationip",
         "device_ip",
         "dst",
-        "dvc",
-        "dvc_ip",
         "event_data",
         "external_ip",
         "ftntfgtassignip",
@@ -8525,21 +8364,12 @@
         "fwd_gw_ip",
         "generalciscolog",
         "global_ip",
-        "gw",
-        "i_ip",
-        "inter_ip",
-        "intermediary_hostip",
-        "intermediary_ip",
-        "ip",
         "load_balancer_proxy_ip_address",
-        "local_proxy_ip",
         "log_fields",
         "mail_server",
         "message",
         "param2",
         "proxy_address",
-        "relay_ip",
-        "remote_proxy_ip",
         "serverip",
         "serverrouted",
         "src",
@@ -8548,7 +8378,7 @@
         "viewerip"
       ],
       "exampleVendors": [
-        "application",
+        "msft",
         "atlassian",
         "cisco",
         "cyber",
@@ -8559,12 +8389,7 @@
         "infoblox",
         "ironscales",
         "lookout",
-        "manage",
-        "aix",
-        "extreme",
-        "sonic",
-        "haproxy",
-        "bluecat"
+        "manage"
       ]
     },
     "xdm.intermediate.ipv6": {
@@ -8774,10 +8599,6 @@
       "frequency": 10,
       "synonyms": [
         {
-          "synonym": "comm_tuple_server_port",
-          "count": 1
-        },
-        {
           "synonym": "deliveredto",
           "count": 1
         },
@@ -8798,19 +8619,7 @@
           "count": 1
         },
         {
-          "synonym": "i_port",
-          "count": 1
-        },
-        {
-          "synonym": "inter_port",
-          "count": 1
-        },
-        {
           "synonym": "proxy_port",
-          "count": 1
-        },
-        {
-          "synonym": "server_port",
           "count": 1
         },
         {
@@ -8828,30 +8637,24 @@
         }
       ],
       "synonyms_simple": [
-        "comm_tuple_server_port",
         "deliveredto",
         "destinationport",
         "dpt",
         "generalciscolog",
         "global_port",
-        "i_port",
-        "inter_port",
         "proxy_port",
-        "server_port",
         "serverport",
         "serverrouted",
         "tranport"
       ],
       "exampleVendors": [
-        "application",
+        "msft",
         "cisco",
         "claroty",
         "f5",
         "fortinet",
-        "haproxy",
         "infoblox",
         "lookout",
-        "msft",
         "trend"
       ]
     },
@@ -9076,7 +8879,6 @@
       ],
       "exampleVendors": [
         "fortinet",
-        "gcp",
         "google",
         "ibm",
         "keeper",
@@ -9419,8 +9221,7 @@
         "cyber",
         "forcepoint",
         "fortinet",
-        "front",
-        "gcp",
+        "msft",
         "google"
       ]
     },
@@ -9536,7 +9337,7 @@
         "authanswer"
       ],
       "exampleVendors": [
-        "gcp"
+        "google"
       ]
     },
     "xdm.network.dns.dns_question.name": {
@@ -9589,14 +9390,6 @@
         {
           "synonym": "questionname",
           "count": 1
-        },
-        {
-          "synonym": "dns_question",
-          "count": 1
-        },
-        {
-          "synonym": "question",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -9611,9 +9404,7 @@
         "log_fields",
         "qname",
         "query",
-        "questionname",
-        "dns_question",
-        "question"
+        "questionname"
       ],
       "exampleVendors": [
         "aws",
@@ -9621,7 +9412,7 @@
         "corelight",
         "fireeye",
         "fortinet",
-        "gcp",
+        "google",
         "infoblox",
         "microsoft",
         "msft",
@@ -9680,7 +9471,7 @@
         "cisco",
         "corelight",
         "fortinet",
-        "gcp",
+        "google",
         "infoblox",
         "microsoft",
         "msft",
@@ -9716,7 +9507,7 @@
       "exampleVendors": [
         "corelight",
         "fortinet",
-        "gcp",
+        "google",
         "zscaler"
       ]
     },
@@ -9765,7 +9556,7 @@
         "check",
         "corelight",
         "fortinet",
-        "gcp",
+        "google",
         "microsoft",
         "zscaler"
       ]
@@ -9814,7 +9605,7 @@
       "exampleVendors": [
         "corelight",
         "fortinet",
-        "gcp",
+        "google",
         "infoblox",
         "microsoft",
         "sentinelone",
@@ -9904,7 +9695,7 @@
       ],
       "exampleVendors": [
         "cisco",
-        "gcp",
+        "google",
         "infoblox",
         "microsoft",
         "msft",
@@ -10022,7 +9813,7 @@
       ],
       "exampleVendors": [
         "akamai",
-        "application",
+        "msft",
         "barracuda",
         "cisco",
         "f5",
@@ -10100,7 +9891,6 @@
         "akamai",
         "cloudflare",
         "cybelangel",
-        "front",
         "msft",
         "radware",
         "reblaze",
@@ -10273,14 +10063,6 @@
         {
           "synonym": "title",
           "count": 1
-        },
-        {
-          "synonym": "method_req",
-          "count": 1
-        },
-        {
-          "synonym": "http_verb",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -10307,13 +10089,11 @@
         "request",
         "requestattributes",
         "requestmetadata",
-        "title",
-        "method_req",
-        "http_verb"
+        "title"
       ],
       "exampleVendors": [
         "akamai",
-        "application",
+        "msft",
         "armis",
         "aws",
         "check",
@@ -10322,9 +10102,7 @@
         "corelight",
         "f5",
         "fireeye",
-        "fortinet",
-        "front",
-        "haproxy"
+        "fortinet"
       ]
     },
     "xdm.network.http.referrer": {
@@ -10421,8 +10199,7 @@
         "corelight",
         "f5",
         "fortinet",
-        "front",
-        "gcp",
+        "msft",
         "google",
         "incapsula",
         "microsoft"
@@ -10891,7 +10668,7 @@
       ],
       "exampleVendors": [
         "akamai",
-        "application",
+        "msft",
         "aws",
         "cisco",
         "cloudflare",
@@ -10899,8 +10676,6 @@
         "f5",
         "forcepoint",
         "fortinet",
-        "front",
-        "gcp",
         "google"
       ]
     },
@@ -11176,8 +10951,8 @@
         "fireeye",
         "forcepoint",
         "fortinet",
-        "front",
-        "gcp"
+        "msft",
+        "google"
       ]
     },
     "xdm.network.http.url_category": {
@@ -11201,11 +10976,11 @@
           "count": 1
         },
         {
-          "synonym": "cs5",
+          "synonym": "cs_categories",
           "count": 1
         },
         {
-          "synonym": "cs_categories",
+          "synonym": "cs5",
           "count": 1
         },
         {
@@ -11243,15 +11018,15 @@
       ],
       "synonyms_simple": [
         "catdesc",
-        "category",
         "cs2",
-        "cs5",
+        "url_category",
+        "category",
         "cs_categories",
+        "cs5",
         "ftntfgtcatdesc",
         "localized_url_category",
         "message",
         "requestcontext",
-        "url_category",
         "urlcat",
         "urlcategory",
         "urlcategorycode",
@@ -11296,7 +11071,7 @@
       "exampleVendors": [
         "check",
         "cisco",
-        "tm"
+        "trend"
       ]
     },
     "xdm.network.icmp.type": {
@@ -11334,7 +11109,7 @@
         "check",
         "cisco",
         "msft",
-        "tm"
+        "trend"
       ]
     },
     "xdm.network.ip_protocol": {
@@ -11355,6 +11130,10 @@
         {
           "synonym": "transport",
           "count": 2
+        },
+        {
+          "synonym": "attackprotocol",
+          "count": 1
         },
         {
           "synonym": "connection",
@@ -11385,6 +11164,10 @@
           "count": 1
         },
         {
+          "synonym": "family",
+          "count": 1
+        },
+        {
           "synonym": "generalciscolog",
           "count": 1
         },
@@ -11401,6 +11184,10 @@
           "count": 1
         },
         {
+          "synonym": "jsonpayload_protocol",
+          "count": 1
+        },
+        {
           "synonym": "known_port",
           "count": 1
         },
@@ -11410,6 +11197,10 @@
         },
         {
           "synonym": "msg",
+          "count": 1
+        },
+        {
+          "synonym": "net_transport_type",
           "count": 1
         },
         {
@@ -11427,26 +11218,6 @@
         {
           "synonym": "transportprotocol",
           "count": 1
-        },
-        {
-          "synonym": "family",
-          "count": 1
-        },
-        {
-          "synonym": "icmptype",
-          "count": 1
-        },
-        {
-          "synonym": "ip_protocol_out",
-          "count": 1
-        },
-        {
-          "synonym": "evnt_extra_info_ip_protocol",
-          "count": 1
-        },
-        {
-          "synonym": "labels_net_transport",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -11454,6 +11225,7 @@
         "protocol",
         "app",
         "transport",
+        "attackprotocol",
         "connection",
         "cs_uri_scheme",
         "details",
@@ -11461,22 +11233,20 @@
         "diligence_annotations",
         "event_values",
         "extendedproperties",
+        "family",
         "generalciscolog",
         "ip_proto",
         "ip_protocol",
         "ipprotocol",
+        "jsonpayload_protocol",
         "known_port",
         "model",
         "msg",
+        "net_transport_type",
         "nfm",
         "properties",
         "title",
-        "transportprotocol",
-        "family",
-        "icmptype",
-        "ip_protocol_out",
-        "evnt_extra_info_ip_protocol",
-        "labels_net_transport"
+        "transportprotocol"
       ],
       "exampleVendors": [
         "akamai",
@@ -11490,11 +11260,7 @@
         "f5",
         "fireeye",
         "forcepoint",
-        "fortinet",
-        "nix",
-        "infoblox",
-        "claroty",
-        "vmware"
+        "fortinet"
       ]
     },
     "xdm.network.ldap.attributes": {
@@ -11922,9 +11688,22 @@
         }
       ],
       "synonyms_simple": [
+        "cs1",
+        "cs2",
+        "policy_name",
+        "policy",
+        "rule",
+        "name",
+        "policies",
+        "policydetails",
+        "rulename",
+        "analyzerrulename",
+        "debugcontext",
+        "policyid",
+        "policyname",
+        "threatdetections",
         "alert_rule_name",
         "alertruleid",
-        "analyzerrulename",
         "appliedconditionalaccesspolicies",
         "appliedrule",
         "apprulelabel",
@@ -11933,12 +11712,9 @@
         "client_ssl_policy_id",
         "cn3",
         "context",
-        "cs1",
-        "cs2",
         "cs3",
         "cs7",
         "cs8",
-        "debugcontext",
         "description",
         "details",
         "dlprulename",
@@ -11958,18 +11734,11 @@
         "log_fields",
         "message",
         "model",
-        "name",
         "nsgrulename",
         "orgpolicyviolationinfo",
         "parsed_fields_description",
         "pid",
         "plan",
-        "policies",
-        "policy",
-        "policy_name",
-        "policydetails",
-        "policyid",
-        "policyname",
         "policyviolationinfo",
         "poluuid",
         "rdr_rulename",
@@ -11979,21 +11748,18 @@
         "resrulelabel",
         "riskwarerules",
         "routingrulename_s",
-        "rule",
         "rulelabel",
-        "rulename",
         "rulename_s",
         "ruletitle",
         "securityruleid",
         "terminatingruleid",
-        "threatdetections",
         "token_policies",
         "urlfilterrulelabel",
         "violationinfo"
       ],
       "exampleVendors": [
         "akamai",
-        "application",
+        "msft",
         "armis",
         "aws",
         "barracuda",
@@ -12003,8 +11769,7 @@
         "commvault",
         "cyberark",
         "darktrace",
-        "f5",
-        "fortinet"
+        "f5"
       ]
     },
     "xdm.network.session_id": {
@@ -12015,7 +11780,15 @@
           "count": 4
         },
         {
+          "synonym": "acct_session_id",
+          "count": 3
+        },
+        {
           "synonym": "authenticationcontext",
+          "count": 3
+        },
+        {
+          "synonym": "callid",
           "count": 3
         },
         {
@@ -12031,11 +11804,19 @@
           "count": 3
         },
         {
+          "synonym": "call_id",
+          "count": 2
+        },
+        {
           "synonym": "externalid",
           "count": 2
         },
         {
           "synonym": "aadsessionid",
+          "count": 1
+        },
+        {
+          "synonym": "acssessionid",
           "count": 1
         },
         {
@@ -12060,6 +11841,10 @@
         },
         {
           "synonym": "connectionserialnumber",
+          "count": 1
+        },
+        {
+          "synonym": "currentconnectionid",
           "count": 1
         },
         {
@@ -12088,6 +11873,14 @@
         },
         {
           "synonym": "message",
+          "count": 1
+        },
+        {
+          "synonym": "net_egress_sip_call_id",
+          "count": 1
+        },
+        {
+          "synonym": "net_ingress_sip_call_id",
           "count": 1
         },
         {
@@ -12133,34 +11926,27 @@
         {
           "synonym": "user_session",
           "count": 1
-        },
-        {
-          "synonym": "acssessionid",
-          "count": 1
-        },
-        {
-          "synonym": "ses_id",
-          "count": 1
-        },
-        {
-          "synonym": "token_connection_id",
-          "count": 1
         }
       ],
       "synonyms_simple": [
         "session_id",
+        "acct_session_id",
         "authenticationcontext",
+        "callid",
         "context",
         "externalsessionid",
         "sessionid",
+        "call_id",
         "externalid",
         "aadsessionid",
+        "acssessionid",
         "affecteditem",
         "auth",
         "browser_session_id",
         "client_token",
         "connectionid",
         "connectionserialnumber",
+        "currentconnectionid",
         "detail",
         "device_session_id",
         "fileid",
@@ -12168,6 +11954,8 @@
         "iau_sessionid",
         "log_array",
         "message",
+        "net_egress_sip_call_id",
+        "net_ingress_sip_call_id",
         "network_id",
         "record_id",
         "request",
@@ -12178,14 +11966,11 @@
         "sid",
         "streamid",
         "unifiipssessionid",
-        "user_session",
-        "acssessionid",
-        "ses_id",
-        "token_connection_id"
+        "user_session"
       ],
       "exampleVendors": [
         "amazon",
-        "application",
+        "msft",
         "check",
         "cisco",
         "cybelangel",
@@ -12195,8 +11980,7 @@
         "incapsula",
         "ivanti",
         "kiteworks",
-        "microsoft",
-        "armis"
+        "microsoft"
       ]
     },
     "xdm.network.tls.cipher": {
@@ -12272,13 +12056,12 @@
       ],
       "exampleVendors": [
         "amazon",
-        "application",
+        "msft",
         "armis",
         "cloudflare",
         "fortinet",
-        "front",
         "incapsula",
-        "mta",
+        "retarus",
         "proofpoint",
         "salesforce",
         "zscaler"
@@ -12306,9 +12089,8 @@
         "sslclientcertificateissuername"
       ],
       "exampleVendors": [
-        "application",
-        "fortinet",
-        "msft"
+        "msft",
+        "fortinet"
       ]
     },
     "xdm.network.tls.client_certificate.serial": {
@@ -12460,13 +12242,12 @@
       "exampleVendors": [
         "akamai",
         "amazon",
-        "application",
+        "msft",
         "armis",
         "cloudflare",
         "fortinet",
-        "front",
         "incapsula",
-        "mta",
+        "retarus",
         "proofpoint",
         "reblaze",
         "salesforce"
@@ -12674,10 +12455,6 @@
           "count": 2
         },
         {
-          "synonym": "accesscontrolruleaction",
-          "count": 1
-        },
-        {
           "synonym": "action_s",
           "count": 1
         },
@@ -12730,6 +12507,10 @@
           "count": 1
         },
         {
+          "synonym": "event_name_custom1",
+          "count": 1
+        },
+        {
           "synonym": "event_name2",
           "count": 1
         },
@@ -12747,10 +12528,6 @@
         },
         {
           "synonym": "event_name6",
-          "count": 1
-        },
-        {
-          "synonym": "event_name_custom1",
           "count": 1
         },
         {
@@ -12842,10 +12619,6 @@
           "count": 1
         },
         {
-          "synonym": "security_action",
-          "count": 1
-        },
-        {
           "synonym": "securityaction",
           "count": 1
         },
@@ -12872,70 +12645,68 @@
         }
       ],
       "synonyms_simple": [
-        "accesscontrolruleaction",
         "act",
         "action",
-        "action_s",
+        "status",
+        "result",
         "actions",
+        "cs3",
+        "exceptioninfo",
+        "legacyeventtype",
+        "message",
+        "policyaction",
+        "threatactiontaken",
+        "action_s",
         "activity",
         "activityaction",
         "activitytype",
         "actresult",
         "audit_log_event",
         "blocked",
-        "cs3",
         "cs7",
         "details",
         "detection",
         "diffs",
         "disposition",
         "edgepathingop",
+        "event_name_custom1",
         "event_name2",
         "event_name3",
         "event_name4",
         "event_name5",
         "event_name6",
-        "event_name_custom1",
         "event_result",
-        "exceptioninfo",
         "ftntfgtsslaction",
         "ftntfgtutmaction",
         "fw_action",
         "generalciscolog",
         "json",
-        "legacyeventtype",
         "log_fields",
-        "message",
         "mitigationstatus",
         "model",
         "msg",
         "operationtype",
         "policy_action",
-        "policyaction",
         "preventativecontrol",
         "properties",
         "reason",
         "report_description",
         "resaction",
         "response",
-        "result",
         "resultstatus",
         "riskstate",
         "ruleactions",
         "sc_filter_result",
-        "security_action",
         "securityaction",
         "stat",
         "state",
-        "status",
         "themis_verdict",
-        "threatactiontaken",
         "threatprotectionaction",
         "utmaction"
       ],
       "exampleVendors": [
         "akamai",
-        "application",
+        "msft",
         "aws",
         "barracuda",
         "check",
@@ -12945,10 +12716,7 @@
         "cyberark",
         "darktrace",
         "duo",
-        "fireeye",
-        "fortinet",
-        "nix",
-        "sonic"
+        "fireeye"
       ]
     },
     "xdm.observer.content_version": {
@@ -13257,9 +13025,24 @@
         }
       ],
       "synonyms_simple": [
+        "syslog_hostname",
+        "dvchost",
+        "hostname",
+        "host",
+        "name",
+        "servicename",
+        "analyzerhostname",
+        "data",
+        "device",
+        "deviceexternalid",
+        "devname",
+        "eventsource",
+        "origin",
+        "resourceid",
+        "source",
+        "tenantname",
         "analyzed_by",
         "analyzedby",
-        "analyzerhostname",
         "assigned_to",
         "cid",
         "commcell",
@@ -13267,50 +13050,35 @@
         "computername",
         "connector",
         "cs2",
-        "data",
         "details",
         "detectordisplayname",
-        "device",
-        "deviceexternalid",
-        "devname",
         "dvc",
-        "dvchost",
-        "eventsource",
         "extendedproperties",
         "feature_name",
         "feed",
-        "host",
-        "hostname",
         "iau_componenttype",
         "kind",
         "location",
         "log",
         "machine",
         "machinename",
-        "name",
         "nodeid",
         "observerhostname1",
         "observerhostname2",
-        "origin",
         "portalname",
         "report_name",
-        "resourceid",
         "s_computername",
         "s_supplier_name",
         "scannername",
         "sensorid",
-        "servicename",
         "site",
-        "source",
         "sourceproperties",
         "sourcetype",
         "strategy",
         "sys_name",
-        "syslog_hostname",
         "system",
         "system_name",
         "team_name",
-        "tenantname",
         "type",
         "unifidevicename",
         "wafmode"
@@ -13318,7 +13086,7 @@
       "exampleVendors": [
         "akamai",
         "amazon",
-        "application",
+        "msft",
         "armis",
         "atlassian",
         "barracuda",
@@ -13327,8 +13095,7 @@
         "claroty",
         "code42",
         "cohesity",
-        "commvault",
-        "fortinet"
+        "commvault"
       ]
     },
     "xdm.observer.product": {
@@ -13357,10 +13124,6 @@
         {
           "synonym": "report_link",
           "count": 1
-        },
-        {
-          "synonym": "device_product",
-          "count": 2
         }
       ],
       "synonyms_simple": [
@@ -13369,8 +13132,7 @@
         "app_name",
         "parentdisplayname",
         "properties",
-        "report_link",
-        "device_product"
+        "report_link"
       ],
       "exampleVendors": [
         "aws",
@@ -13380,7 +13142,6 @@
         "microsoft",
         "riverbed",
         "vmware",
-        "a10",
         "infoblox"
       ]
     },
@@ -13823,9 +13584,17 @@
         }
       ],
       "synonyms_simple": [
+        "deviceexternalid",
+        "id",
+        "tenantid",
+        "agentguid",
+        "customerid",
+        "debugcontext",
+        "devicefingerprint",
+        "devid",
+        "provider_guid",
         "abxmessageid",
         "acc",
-        "agentguid",
         "agentid",
         "api_client_id",
         "appliance",
@@ -13833,28 +13602,21 @@
         "clientzen",
         "correlationid",
         "cs3",
-        "customerid",
         "data",
-        "debugcontext",
         "details",
         "detectorid",
         "device",
         "device_ip",
         "device_uid",
-        "deviceexternalid",
-        "devicefingerprint",
         "deviceguid",
         "deviceid",
-        "devid",
         "did",
         "dvc",
         "extendedproperties",
-        "id",
         "linktodetails",
         "mdm_connector_id",
         "modelid",
         "portalkey",
-        "provider_guid",
         "qg_hostid",
         "report_id",
         "resourceid",
@@ -13862,14 +13624,13 @@
         "tags",
         "team_id",
         "tenant_id",
-        "tenantid",
         "trendmicrodstenantid",
         "wafpolicyid",
         "weblink"
       ],
       "exampleVendors": [
         "abnormal",
-        "application",
+        "msft",
         "aws",
         "cisco",
         "citrix",
@@ -13879,7 +13640,7 @@
         "f5",
         "fireeye",
         "fortinet",
-        "generic"
+        "ibm"
       ]
     },
     "xdm.observer.vendor": {
@@ -13904,14 +13665,6 @@
         {
           "synonym": "vendorname",
           "count": 1
-        },
-        {
-          "synonym": "device_vendor",
-          "count": 2
-        },
-        {
-          "synonym": "devicevendor",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -13919,9 +13672,7 @@
         "cefdevicevendor",
         "properties",
         "software",
-        "vendorname",
-        "device_vendor",
-        "devicevendor"
+        "vendorname"
       ],
       "exampleVendors": [
         "alibaba",
@@ -13931,7 +13682,6 @@
         "manageengine",
         "microsoft",
         "riverbed",
-        "a10",
         "infoblox",
         "juniper"
       ]
@@ -14026,14 +13776,6 @@
         {
           "synonym": "unifideviceversion",
           "count": 1
-        },
-        {
-          "synonym": "device_version",
-          "count": 2
-        },
-        {
-          "synonym": "deviceversion",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -14058,9 +13800,7 @@
         "signaturesversion",
         "sw_version",
         "swversion",
-        "unifideviceversion",
-        "device_version",
-        "deviceversion"
+        "unifideviceversion"
       ],
       "exampleVendors": [
         "akamai",
@@ -14074,10 +13814,7 @@
         "forescout",
         "fortinet",
         "hashicorp",
-        "illusive",
-        "a10",
-        "infoblox",
-        "juniper"
+        "illusive"
       ]
     },
     "xdm.session_context_id": {
@@ -14110,6 +13847,10 @@
         {
           "synonym": "session",
           "count": 3
+        },
+        {
+          "synonym": "acct_multi_session_id",
+          "count": 2
         },
         {
           "synonym": "externalid",
@@ -14228,6 +13969,14 @@
           "count": 1
         },
         {
+          "synonym": "sonus_accounting_id_field",
+          "count": 1
+        },
+        {
+          "synonym": "sonus_gsx_call_id_field",
+          "count": 1
+        },
+        {
           "synonym": "sourceservicename",
           "count": 1
         },
@@ -14268,6 +14017,7 @@
         "context",
         "properties",
         "session",
+        "acct_multi_session_id",
         "externalid",
         "request",
         "session_id",
@@ -14297,6 +14047,8 @@
         "rmxid",
         "ses",
         "sharedeventid",
+        "sonus_accounting_id_field",
+        "sonus_gsx_call_id_field",
         "sourceservicename",
         "streamid",
         "suid",
@@ -14315,10 +14067,10 @@
         "duo",
         "f5",
         "fortinet",
-        "gcp",
-        "generic",
+        "google",
+        "msft",
         "hashicorp",
-        "header"
+        "huawei"
       ]
     },
     "xdm.source.agent.content_version": {
@@ -14498,7 +14250,7 @@
         "cisco",
         "cyberark",
         "forcepoint",
-        "gcp",
+        "google",
         "incapsula",
         "kiteworks",
         "mcafee",
@@ -14554,7 +14306,7 @@
         "incapsula",
         "kiteworks",
         "microsoft",
-        "tm"
+        "trend"
       ]
     },
     "xdm.source.agent.version": {
@@ -14890,14 +14642,6 @@
         {
           "synonym": "x_mailer",
           "count": 1
-        },
-        {
-          "synonym": "sourceservicename",
-          "count": 1
-        },
-        {
-          "synonym": "app_type",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -14966,9 +14710,7 @@
         "title",
         "type",
         "value",
-        "x_mailer",
-        "sourceservicename",
-        "app_type"
+        "x_mailer"
       ],
       "exampleVendors": [
         "absolute",
@@ -14982,9 +14724,7 @@
         "duo",
         "forcepoint",
         "fortinet",
-        "gcp",
-        "infoblox",
-        "vmware"
+        "google"
       ]
     },
     "xdm.source.application.publisher": {
@@ -15333,12 +15073,10 @@
         "tenant"
       ],
       "exampleVendors": [
-        "application",
+        "msft",
         "aws",
-        "generic",
         "illusive",
         "knowbe4",
-        "msft",
         "okta",
         "qualys",
         "slack",
@@ -15449,11 +15187,8 @@
       "exampleVendors": [
         "amazon",
         "aws",
-        "gcp",
-        "generic",
         "google",
         "msft",
-        "o365",
         "slack"
       ]
     },
@@ -15521,7 +15256,7 @@
       ],
       "exampleVendors": [
         "aws",
-        "gcp",
+        "google",
         "msft",
         "netskope",
         "sailpoint"
@@ -15575,7 +15310,7 @@
       ],
       "exampleVendors": [
         "aws",
-        "gcp"
+        "google"
       ]
     },
     "xdm.source.host.boot_time": {
@@ -15719,7 +15454,7 @@
         "duo",
         "forcepoint",
         "fortinet",
-        "gcp",
+        "google",
         "mcafee",
         "msft"
       ]
@@ -15992,7 +15727,6 @@
         "duo",
         "forcepoint",
         "fortinet",
-        "gcp",
         "google",
         "mobile-app-integrity"
       ]
@@ -16309,7 +16043,15 @@
           "count": 1
         },
         {
+          "synonym": "agentdetectioninfo_name",
+          "count": 1
+        },
+        {
           "synonym": "agentrealtimeinfo",
+          "count": 1
+        },
+        {
+          "synonym": "agentrealtimeinfo_agentcomputername",
           "count": 1
         },
         {
@@ -16445,6 +16187,10 @@
           "count": 1
         },
         {
+          "synonym": "networkdevicename",
+          "count": 1
+        },
+        {
           "synonym": "node",
           "count": 1
         },
@@ -16535,34 +16281,6 @@
         {
           "synonym": "vminstancename",
           "count": 1
-        },
-        {
-          "synonym": "prin_host",
-          "count": 1
-        },
-        {
-          "synonym": "ctdsite",
-          "count": 1
-        },
-        {
-          "synonym": "fields_host",
-          "count": 1
-        },
-        {
-          "synonym": "principal_hostname",
-          "count": 1
-        },
-        {
-          "synonym": "eventdata_identity",
-          "count": 1
-        },
-        {
-          "synonym": "networkdevicename",
-          "count": 1
-        },
-        {
-          "synonym": "rcsysloghostaddress",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -16592,7 +16310,9 @@
         "actordisplayname",
         "agentcomputername",
         "agentdetectioninfo",
+        "agentdetectioninfo_name",
         "agentrealtimeinfo",
+        "agentrealtimeinfo_agentcomputername",
         "asset_hostname",
         "client_device",
         "client_hostname",
@@ -16626,6 +16346,7 @@
         "machine",
         "msg",
         "names",
+        "networkdevicename",
         "node",
         "nodename",
         "origin",
@@ -16648,19 +16369,12 @@
         "title",
         "userhost",
         "vm_name",
-        "vminstancename",
-        "prin_host",
-        "ctdsite",
-        "fields_host",
-        "principal_hostname",
-        "eventdata_identity",
-        "networkdevicename",
-        "rcsysloghostaddress"
+        "vminstancename"
       ],
       "exampleVendors": [
         "absolute",
         "akamai",
-        "application",
+        "msft",
         "arista",
         "armis",
         "aruba",
@@ -16669,10 +16383,7 @@
         "check",
         "cisco",
         "claroty",
-        "code42",
-        "a10",
-        "vmware",
-        "extreme"
+        "code42"
       ]
     },
     "xdm.source.host.ipv4_addresses": {
@@ -17062,7 +16773,7 @@
         "xff"
       ],
       "exampleVendors": [
-        "application",
+        "msft",
         "aruba",
         "aws",
         "beyondtrust",
@@ -17233,7 +16944,7 @@
         "bloodhound",
         "cisco",
         "code42",
-        "gcp",
+        "google",
         "hashicorp",
         "microsoft",
         "msft",
@@ -17569,7 +17280,7 @@
         "xff"
       ],
       "exampleVendors": [
-        "application",
+        "msft",
         "aruba",
         "aws",
         "cisco",
@@ -17578,8 +17289,7 @@
         "darktrace",
         "forcepoint",
         "fortinet",
-        "front",
-        "gcp",
+        "google",
         "hashicorp"
       ]
     },
@@ -17621,6 +17331,10 @@
           "count": 3
         },
         {
+          "synonym": "mac",
+          "count": 2
+        },
+        {
           "synonym": "mac_address",
           "count": 2
         },
@@ -17634,6 +17348,10 @@
         },
         {
           "synonym": "agentrealtimeinfo",
+          "count": 1
+        },
+        {
+          "synonym": "alc_client_hardware_addr",
           "count": 1
         },
         {
@@ -17657,6 +17375,10 @@
           "count": 1
         },
         {
+          "synonym": "clientmac",
+          "count": 1
+        },
+        {
           "synonym": "detail",
           "count": 1
         },
@@ -17674,6 +17396,10 @@
         },
         {
           "synonym": "endpointmacaddress",
+          "count": 1
+        },
+        {
+          "synonym": "eventdata_client_mac",
           "count": 1
         },
         {
@@ -17723,53 +17449,29 @@
         {
           "synonym": "workload_information",
           "count": 1
-        },
-        {
-          "synonym": "mac",
-          "count": 2
-        },
-        {
-          "synonym": "prin_mac",
-          "count": 2
-        },
-        {
-          "synonym": "clientmac",
-          "count": 1
-        },
-        {
-          "synonym": "eventdata_client_mac",
-          "count": 1
-        },
-        {
-          "synonym": "slppsrcmacaddress",
-          "count": 1
-        },
-        {
-          "synonym": "source_mac",
-          "count": 1
-        },
-        {
-          "synonym": "sta",
-          "count": 1
         }
       ],
       "synonyms_simple": [
         "macaddress",
         "smac",
+        "mac",
         "mac_address",
         "sourcemac",
         "src_mac_address",
         "agentrealtimeinfo",
+        "alc_client_hardware_addr",
         "analyzermac",
         "asset_mac",
         "bluefield_networking_interfaces",
         "bluefield_system_information",
         "client_mac",
+        "clientmac",
         "detail",
         "device",
         "devicemacaddress",
         "dmac",
         "endpointmacaddress",
+        "eventdata_client_mac",
         "ftntfgtmastersrcmac",
         "ftntfgtsrcmac",
         "ftntfgttamac",
@@ -17781,14 +17483,7 @@
         "src_asset_mac",
         "srcmac",
         "unificlientmac",
-        "workload_information",
-        "mac",
-        "prin_mac",
-        "clientmac",
-        "eventdata_client_mac",
-        "slppsrcmacaddress",
-        "source_mac",
-        "sta"
+        "workload_information"
       ],
       "exampleVendors": [
         "armis",
@@ -17802,10 +17497,7 @@
         "fortinet",
         "infoblox",
         "mcafee",
-        "microsoft",
-        "a10",
-        "extreme",
-        "ubiquiti"
+        "microsoft"
       ]
     },
     "xdm.source.host.manufacturer": {
@@ -18249,7 +17941,15 @@
           "count": 1
         },
         {
+          "synonym": "interfacename",
+          "count": 1
+        },
+        {
           "synonym": "message",
+          "count": 1
+        },
+        {
+          "synonym": "nas_port_id",
           "count": 1
         },
         {
@@ -18262,6 +17962,14 @@
         },
         {
           "synonym": "smac",
+          "count": 1
+        },
+        {
+          "synonym": "sonus_ingress_trunk_group_name_field",
+          "count": 1
+        },
+        {
+          "synonym": "sourceinterface",
           "count": 1
         },
         {
@@ -18278,9 +17986,12 @@
         }
       ],
       "synonyms_simple": [
+        "clientip",
+        "macaddress",
+        "sourcemac",
+        "srcintf",
         "analyzermac",
         "client_type",
-        "clientip",
         "clientipaddress",
         "contact_type",
         "cs3",
@@ -18291,15 +18002,16 @@
         "ftntfgttamac",
         "generalciscolog",
         "ifname",
-        "macaddress",
+        "interfacename",
         "message",
+        "nas_port_id",
         "rawmacaddress",
         "senderip",
         "smac",
-        "sourcemac",
+        "sonus_ingress_trunk_group_name_field",
+        "sourceinterface",
         "src_interface",
         "srcif",
-        "srcintf",
         "userip"
       ],
       "exampleVendors": [
@@ -18313,7 +18025,7 @@
         "mcafee",
         "msft",
         "servicenow",
-        "tm",
+        "trend",
         "trellix"
       ]
     },
@@ -18469,6 +18181,10 @@
           "count": 1
         },
         {
+          "synonym": "addr",
+          "count": 1
+        },
+        {
           "synonym": "adminmachineip",
           "count": 1
         },
@@ -18485,6 +18201,10 @@
           "count": 1
         },
         {
+          "synonym": "alertinfo_srcip",
+          "count": 1
+        },
+        {
           "synonym": "asset_ip",
           "count": 1
         },
@@ -18494,6 +18214,10 @@
         },
         {
           "synonym": "attributes",
+          "count": 1
+        },
+        {
+          "synonym": "attributes_senderip",
           "count": 1
         },
         {
@@ -18514,6 +18238,10 @@
         },
         {
           "synonym": "clt_sip",
+          "count": 1
+        },
+        {
+          "synonym": "cltip",
           "count": 1
         },
         {
@@ -18553,6 +18281,10 @@
           "count": 1
         },
         {
+          "synonym": "device_ip_address",
+          "count": 1
+        },
+        {
           "synonym": "deviceipv4address",
           "count": 1
         },
@@ -18562,6 +18294,10 @@
         },
         {
           "synonym": "dvchost",
+          "count": 1
+        },
+        {
+          "synonym": "email_source_ip",
           "count": 1
         },
         {
@@ -18581,7 +18317,15 @@
           "count": 1
         },
         {
+          "synonym": "eventdata_client_ip",
+          "count": 1
+        },
+        {
           "synonym": "extendedproperties",
+          "count": 1
+        },
+        {
+          "synonym": "framed_ip_address",
           "count": 1
         },
         {
@@ -18681,6 +18425,14 @@
           "count": 1
         },
         {
+          "synonym": "jsonpayload_sourceip",
+          "count": 1
+        },
+        {
+          "synonym": "laddr",
+          "count": 1
+        },
+        {
           "synonym": "lastconnectionip",
           "count": 1
         },
@@ -18725,7 +18477,15 @@
           "count": 1
         },
         {
+          "synonym": "net_ingress_remote_addr",
+          "count": 1
+        },
+        {
           "synonym": "network_addresses",
+          "count": 1
+        },
+        {
+          "synonym": "orig_h",
           "count": 1
         },
         {
@@ -18773,6 +18533,10 @@
           "count": 1
         },
         {
+          "synonym": "remoteipaddress",
+          "count": 1
+        },
+        {
           "synonym": "remoteipdetails",
           "count": 1
         },
@@ -18798,6 +18562,14 @@
         },
         {
           "synonym": "signon_ip_address",
+          "count": 1
+        },
+        {
+          "synonym": "sonus_ingress_remote_signaling_ip_address_field",
+          "count": 1
+        },
+        {
+          "synonym": "source_address",
           "count": 1
         },
         {
@@ -18847,70 +18619,6 @@
         {
           "synonym": "useraddress",
           "count": 1
-        },
-        {
-          "synonym": "cltip",
-          "count": 1
-        },
-        {
-          "synonym": "orig_h",
-          "count": 1
-        },
-        {
-          "synonym": "addr",
-          "count": 1
-        },
-        {
-          "synonym": "laddr",
-          "count": 1
-        },
-        {
-          "synonym": "prin_ip",
-          "count": 1
-        },
-        {
-          "synonym": "principal_ip",
-          "count": 1
-        },
-        {
-          "synonym": "source_address",
-          "count": 1
-        },
-        {
-          "synonym": "labels_net_host_ip",
-          "count": 1
-        },
-        {
-          "synonym": "management_ip",
-          "count": 1
-        },
-        {
-          "synonym": "src_ip1",
-          "count": 1
-        },
-        {
-          "synonym": "device_ip_address",
-          "count": 1
-        },
-        {
-          "synonym": "eventdata_client_ip",
-          "count": 1
-        },
-        {
-          "synonym": "generic_ip",
-          "count": 1
-        },
-        {
-          "synonym": "icmp_src_ip",
-          "count": 1
-        },
-        {
-          "synonym": "ip_1",
-          "count": 1
-        },
-        {
-          "synonym": "tcp_src_ip",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -18951,18 +18659,22 @@
         "actor_ip",
         "actorip",
         "actoripaddress",
+        "addr",
         "adminmachineip",
         "agentdetectioninfo",
         "agentipv4",
         "alertinfo",
+        "alertinfo_srcip",
         "asset_ip",
         "attacker_ip_address",
         "attributes",
+        "attributes_senderip",
         "c6a2",
         "callerip",
         "cip",
         "clientip_s",
         "clt_sip",
+        "cltip",
         "computer_ip",
         "connection",
         "cs2",
@@ -18972,14 +18684,18 @@
         "data",
         "description",
         "device_ip",
+        "device_ip_address",
         "deviceipv4address",
         "dst",
         "dvchost",
+        "email_source_ip",
         "entities",
         "event",
         "event_sourceipaddress",
         "event_values",
+        "eventdata_client_ip",
         "extendedproperties",
+        "framed_ip_address",
         "from_address",
         "fromipaddress",
         "ftntfgtassigned",
@@ -19004,6 +18720,8 @@
         "ipaddressv4",
         "ips",
         "ipv4",
+        "jsonpayload_sourceip",
+        "laddr",
         "lastconnectionip",
         "localaddress",
         "localip",
@@ -19015,7 +18733,9 @@
         "loginfrom",
         "mdevice",
         "msg",
+        "net_ingress_remote_addr",
         "network_addresses",
+        "orig_h",
         "origin_ip",
         "originatingaddress",
         "param2",
@@ -19027,6 +18747,7 @@
         "remote_address",
         "remote_ip",
         "remotehost",
+        "remoteipaddress",
         "remoteipdetails",
         "reporting_device_ip",
         "request",
@@ -19034,6 +18755,8 @@
         "senderipaddress",
         "shost",
         "signon_ip_address",
+        "sonus_ingress_remote_signaling_ip_address_field",
+        "source_address",
         "sourcedeviceaddress",
         "sourceipaddress",
         "sourceips",
@@ -19045,23 +18768,7 @@
         "syslog_msg",
         "title",
         "unifi_client_ipv4",
-        "useraddress",
-        "cltip",
-        "orig_h",
-        "addr",
-        "laddr",
-        "prin_ip",
-        "principal_ip",
-        "source_address",
-        "labels_net_host_ip",
-        "management_ip",
-        "src_ip1",
-        "device_ip_address",
-        "eventdata_client_ip",
-        "generic_ip",
-        "icmp_src_ip",
-        "ip_1",
-        "tcp_src_ip"
+        "useraddress"
       ],
       "exampleVendors": [
         "1password",
@@ -19070,18 +18777,12 @@
         "akamai",
         "alibaba",
         "amazon",
-        "application",
+        "msft",
         "arista",
         "armis",
         "aruba",
         "atlassian",
-        "aws",
-        "nix",
-        "infoblox",
-        "juniper",
-        "vmware",
-        "claroty",
-        "cisco"
+        "aws"
       ]
     },
     "xdm.source.ipv6": {
@@ -19686,7 +19387,7 @@
         "absolute",
         "akamai",
         "amazon",
-        "application",
+        "msft",
         "arista",
         "armis",
         "aruba",
@@ -19856,10 +19557,6 @@
           "count": 1
         },
         {
-          "synonym": "c",
-          "count": 1
-        },
-        {
           "synonym": "ccode",
           "count": 1
         },
@@ -19880,6 +19577,10 @@
           "count": 1
         },
         {
+          "synonym": "connection_country",
+          "count": 1
+        },
+        {
           "synonym": "countryname",
           "count": 1
         },
@@ -19889,10 +19590,6 @@
         },
         {
           "synonym": "cs9",
-          "count": 1
-        },
-        {
-          "synonym": "fields_region_id",
           "count": 1
         },
         {
@@ -19909,10 +19606,6 @@
         },
         {
           "synonym": "httprequest",
-          "count": 1
-        },
-        {
-          "synonym": "infobloxb1region",
           "count": 1
         },
         {
@@ -19937,35 +19630,33 @@
         }
       ],
       "synonyms_simple": [
+        "country",
+        "client",
+        "location",
+        "countrycode",
         "access_device",
+        "country_code",
+        "properties",
+        "srccountry",
         "actor_location",
         "address",
-        "c",
         "ccode",
-        "client",
         "client_cc",
         "clientcountry",
         "clientcountry_s",
         "clientcountrycode",
-        "country",
-        "country_code",
-        "countrycode",
+        "connection_country",
         "countryname",
         "countryorregion",
         "cs9",
-        "fields_region_id",
         "ftntfgtsrccountry",
         "geo",
         "geo_location",
         "httprequest",
-        "infobloxb1region",
-        "location",
         "locations",
         "name",
-        "properties",
         "remote",
         "src_country",
-        "srccountry",
         "srcip_country"
       ],
       "exampleVendors": [
@@ -19977,13 +19668,10 @@
         "dropbox",
         "duo",
         "fortinet",
-        "front",
+        "msft",
         "github",
         "incapsula",
-        "microsoft",
-        "infoblox",
-        "citrix",
-        "vmware"
+        "microsoft"
       ]
     },
     "xdm.source.location.latitude": {
@@ -20312,6 +20000,10 @@
           "count": 2
         },
         {
+          "synonym": "s_port",
+          "count": 2
+        },
+        {
           "synonym": "sourcetranslatedport",
           "count": 2
         },
@@ -20320,11 +20012,19 @@
           "count": 1
         },
         {
+          "synonym": "alertinfo_srcport",
+          "count": 1
+        },
+        {
           "synonym": "c_port",
           "count": 1
         },
         {
           "synonym": "cip",
+          "count": 1
+        },
+        {
+          "synonym": "client_port",
           "count": 1
         },
         {
@@ -20396,11 +20096,27 @@
           "count": 1
         },
         {
+          "synonym": "local_port",
+          "count": 1
+        },
+        {
           "synonym": "localportdetails",
           "count": 1
         },
         {
           "synonym": "log",
+          "count": 1
+        },
+        {
+          "synonym": "lport",
+          "count": 1
+        },
+        {
+          "synonym": "net_ing_signaling_rem_port_num",
+          "count": 1
+        },
+        {
+          "synonym": "orig_p",
           "count": 1
         },
         {
@@ -20438,38 +20154,6 @@
         {
           "synonym": "userip",
           "count": 1
-        },
-        {
-          "synonym": "s_port",
-          "count": 2
-        },
-        {
-          "synonym": "orig_p",
-          "count": 1
-        },
-        {
-          "synonym": "lport",
-          "count": 1
-        },
-        {
-          "synonym": "prin_port",
-          "count": 1
-        },
-        {
-          "synonym": "client_port",
-          "count": 1
-        },
-        {
-          "synonym": "labels_net_host_port",
-          "count": 1
-        },
-        {
-          "synonym": "principal_port",
-          "count": 1
-        },
-        {
-          "synonym": "source_ip_port",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -20482,10 +20166,13 @@
         "source_port",
         "localport",
         "remoteip",
+        "s_port",
         "sourcetranslatedport",
         "alertinfo",
+        "alertinfo_srcport",
         "c_port",
         "cip",
+        "client_port",
         "clientipaddress",
         "clientport",
         "clientport_d",
@@ -20503,8 +20190,12 @@
         "generalciscolog",
         "id_orig_p",
         "ipport",
+        "local_port",
         "localportdetails",
         "log",
+        "lport",
+        "net_ing_signaling_rem_port_num",
+        "orig_p",
         "properties",
         "remote_port",
         "remoteportdetails",
@@ -20513,18 +20204,10 @@
         "src",
         "tosourceport",
         "upstreamsourceport",
-        "userip",
-        "s_port",
-        "orig_p",
-        "lport",
-        "prin_port",
-        "client_port",
-        "labels_net_host_port",
-        "principal_port",
-        "source_ip_port"
+        "userip"
       ],
       "exampleVendors": [
-        "application",
+        "msft",
         "aws",
         "barracuda",
         "check",
@@ -20535,11 +20218,7 @@
         "f5",
         "fireeye",
         "forcepoint",
-        "fortinet",
-        "nix",
-        "a10",
-        "citrix",
-        "vmware"
+        "fortinet"
       ]
     },
     "xdm.source.process.command_line": {
@@ -20688,14 +20367,6 @@
         {
           "synonym": "trendmicrodscommandline",
           "count": 1
-        },
-        {
-          "synonym": "sproc",
-          "count": 1
-        },
-        {
-          "synonym": "cmd",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -20734,9 +20405,7 @@
         "sourceprocessinfo",
         "suspicious_command",
         "suspicious_command_line",
-        "trendmicrodscommandline",
-        "sproc",
-        "cmd"
+        "trendmicrodscommandline"
       ],
       "exampleVendors": [
         "beyondtrust",
@@ -20750,9 +20419,7 @@
         "msft",
         "nvidia",
         "sentinelone",
-        "symantec",
-        "infoblox",
-        "huawei"
+        "symantec"
       ]
     },
     "xdm.source.process.container_id": {
@@ -21230,6 +20897,10 @@
           "count": 1
         },
         {
+          "synonym": "cgroup",
+          "count": 1
+        },
+        {
           "synonym": "cs13",
           "count": 1
         },
@@ -21312,14 +20983,6 @@
         {
           "synonym": "threatinfo",
           "count": 1
-        },
-        {
-          "synonym": "cgroup",
-          "count": 1
-        },
-        {
-          "synonym": "log_file_path",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -21329,6 +20992,7 @@
         "message",
         "accessorpath",
         "calltrace",
+        "cgroup",
         "cs13",
         "cs14",
         "detail",
@@ -21349,9 +21013,7 @@
         "sourceprocessinfo",
         "sproc",
         "src",
-        "threatinfo",
-        "cgroup",
-        "log_file_path"
+        "threatinfo"
       ],
       "exampleVendors": [
         "akamai",
@@ -21365,9 +21027,7 @@
         "netskope",
         "nvidia",
         "sentinelone",
-        "symantec",
-        "nix",
-        "vmware"
+        "symantec"
       ]
     },
     "xdm.source.process.executable.sha256": {
@@ -21701,11 +21361,11 @@
       "frequency": 2,
       "synonyms": [
         {
-          "synonym": "integritylevel",
+          "synonym": "initiatingprocessintegritylevel",
           "count": 1
         },
         {
-          "synonym": "initiatingprocessintegritylevel",
+          "synonym": "integritylevel",
           "count": 1
         },
         {
@@ -21714,8 +21374,8 @@
         }
       ],
       "synonyms_simple": [
-        "integritylevel",
         "initiatingprocessintegritylevel",
+        "integritylevel",
         "properties"
       ],
       "exampleVendors": [
@@ -22030,6 +21690,10 @@
           "count": 2
         },
         {
+          "synonym": "spid",
+          "count": 2
+        },
+        {
           "synonym": "detail",
           "count": 1
         },
@@ -22074,6 +21738,10 @@
           "count": 1
         },
         {
+          "synonym": "sourceprocessinfo_pid",
+          "count": 1
+        },
+        {
           "synonym": "src",
           "count": 1
         },
@@ -22084,14 +21752,6 @@
         {
           "synonym": "systemdataprocessid",
           "count": 1
-        },
-        {
-          "synonym": "spid",
-          "count": 2
-        },
-        {
-          "synonym": "fields_procid",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -22100,6 +21760,7 @@
         "processid",
         "message",
         "properties",
+        "spid",
         "detail",
         "details",
         "dvcpid",
@@ -22111,11 +21772,10 @@
         "processpid",
         "sourceprocessid",
         "sourceprocessinfo",
+        "sourceprocessinfo_pid",
         "src",
         "suspicious_process_id",
-        "systemdataprocessid",
-        "spid",
-        "fields_procid"
+        "systemdataprocessid"
       ],
       "exampleVendors": [
         "arista",
@@ -22129,10 +21789,7 @@
         "nasuni",
         "oracle",
         "riverbed",
-        "sentinelone",
-        "infoblox",
-        "nix",
-        "vmware"
+        "sentinelone"
       ]
     },
     "xdm.source.process.thread_id": {
@@ -22172,6 +21829,10 @@
         {
           "synonym": "requestsize",
           "count": 4
+        },
+        {
+          "synonym": "acct_input_octets",
+          "count": 2
         },
         {
           "synonym": "cs_bytes",
@@ -22288,6 +21949,12 @@
         }
       ],
       "synonyms_simple": [
+        "out",
+        "requestsize",
+        "acct_input_octets",
+        "cs_bytes",
+        "sentbyte",
+        "sentbytes",
         "averagebyterate",
         "bytes_out",
         "bytesout",
@@ -22295,7 +21962,6 @@
         "client_bytes",
         "clientrequestbytes",
         "contentsize",
-        "cs_bytes",
         "csbytes",
         "event_data",
         "generalciscolog",
@@ -22303,7 +21969,6 @@
         "log",
         "orig_bytes",
         "originalsize",
-        "out",
         "outbytes",
         "parsed_fields_description",
         "rcvd_bytes",
@@ -22311,16 +21976,13 @@
         "request_body_len",
         "request_size",
         "requestbytes_s",
-        "requestsize",
         "sent_bytes",
-        "sentbyte",
-        "sentbytes",
         "size",
         "sizebytes",
         "srcbytes"
       ],
       "exampleVendors": [
-        "application",
+        "msft",
         "barracuda",
         "check",
         "cisco",
@@ -22328,8 +21990,6 @@
         "corelight",
         "forcepoint",
         "fortinet",
-        "front",
-        "gcp",
         "google",
         "huawei"
       ]
@@ -22337,6 +21997,10 @@
     "xdm.source.sent_packets": {
       "frequency": 9,
       "synonyms": [
+        {
+          "synonym": "acct_input_packets",
+          "count": 2
+        },
         {
           "synonym": "sentpkt",
           "count": 2,
@@ -22380,6 +22044,8 @@
         }
       ],
       "synonyms_simple": [
+        "acct_input_packets",
+        "sentpkt",
         "client_outbound_packets",
         "cnt",
         "ftntfgtsentpkt",
@@ -22388,7 +22054,6 @@
         "packets_sent",
         "packetsstod",
         "sentpackets",
-        "sentpkt",
         "total_packets"
       ],
       "exampleVendors": [
@@ -22396,11 +22061,11 @@
         "check",
         "corelight",
         "fortinet",
-        "gcp",
+        "google",
         "msft",
         "netskope",
         "radware",
-        "tm"
+        "trend"
       ]
     },
     "xdm.source.subnet": {
@@ -22412,6 +22077,10 @@
         },
         {
           "synonym": "device",
+          "count": 1
+        },
+        {
+          "synonym": "framed_ipv6_prefix",
           "count": 1
         },
         {
@@ -22430,6 +22099,7 @@
       "synonyms_simple": [
         "description",
         "device",
+        "framed_ipv6_prefix",
         "sid",
         "src_vpc",
         "subnetwork_name"
@@ -22437,7 +22107,7 @@
       "exampleVendors": [
         "cisco",
         "darktrace",
-        "gcp"
+        "google"
       ]
     },
     "xdm.source.user.badge_id": {
@@ -22599,6 +22269,10 @@
           "count": 1
         },
         {
+          "synonym": "src_domain",
+          "count": 1
+        },
+        {
           "synonym": "subjectdomainname",
           "count": 1
         },
@@ -22624,10 +22298,6 @@
         },
         {
           "synonym": "username",
-          "count": 1
-        },
-        {
-          "synonym": "administrative_domain",
           "count": 1
         }
       ],
@@ -22667,14 +22337,14 @@
         "processuserdomain",
         "source",
         "sourceuser",
+        "src_domain",
         "subjectdomainname",
         "sys_domain",
         "sys_domain_path",
         "systemdatauserinfodomain",
         "trigger_user",
         "userid_domain",
-        "username",
-        "administrative_domain"
+        "username"
       ],
       "exampleVendors": [
         "cisco",
@@ -22684,7 +22354,6 @@
         "f5",
         "forcepoint",
         "fortinet",
-        "gcp",
         "google",
         "manageengine",
         "microsoft",
@@ -23041,7 +22710,7 @@
         "duo",
         "forcepoint",
         "fortinet",
-        "gcp",
+        "google",
         "hashicorp",
         "infoblox"
       ]
@@ -23183,6 +22852,10 @@
         },
         {
           "synonym": "agentrealtimeinfo",
+          "count": 1
+        },
+        {
+          "synonym": "alc_subsc_id_str",
           "count": 1
         },
         {
@@ -23354,6 +23027,14 @@
           "count": 1
         },
         {
+          "synonym": "net_calling_number",
+          "count": 1
+        },
+        {
+          "synonym": "net_p_asserted_id",
+          "count": 1
+        },
+        {
           "synonym": "onbehalfof",
           "count": 1
         },
@@ -23387,6 +23068,10 @@
         },
         {
           "synonym": "senderguid",
+          "count": 1
+        },
+        {
+          "synonym": "sonus_calling_number_field",
           "count": 1
         },
         {
@@ -23477,6 +23162,7 @@
         "actoryammeruserid",
         "agentdetectioninfo",
         "agentrealtimeinfo",
+        "alc_subsc_id_str",
         "alertinfo",
         "arn",
         "auth",
@@ -23519,6 +23205,8 @@
         "loginid",
         "logonusersid",
         "modifiedby",
+        "net_calling_number",
+        "net_p_asserted_id",
         "onbehalfof",
         "opened_by",
         "originuseruid",
@@ -23528,6 +23216,7 @@
         "request",
         "requestor",
         "senderguid",
+        "sonus_calling_number_field",
         "source",
         "source_id",
         "src",
@@ -23741,11 +23430,11 @@
           "count": 1
         },
         {
-          "synonym": "userrole",
+          "synonym": "user_role",
           "count": 1
         },
         {
-          "synonym": "user_role",
+          "synonym": "userrole",
           "count": 1
         }
       ],
@@ -23753,8 +23442,8 @@
         "details",
         "role_grants",
         "user",
-        "userrole",
-        "user_role"
+        "user_role",
+        "userrole"
       ],
       "exampleVendors": [
         "cohesity",
@@ -23806,6 +23495,10 @@
         {
           "synonym": "userid",
           "count": 5
+        },
+        {
+          "synonym": "user_principal_name",
+          "count": 4
         },
         {
           "synonym": "userprincipalname",
@@ -23946,16 +23639,13 @@
         {
           "synonym": "username",
           "count": 1
-        },
-        {
-          "synonym": "user_principal_name",
-          "count": 4
         }
       ],
       "synonyms_simple": [
         "email",
         "user",
         "userid",
+        "user_principal_name",
         "userprincipalname",
         "actor",
         "actor_email",
@@ -23990,8 +23680,7 @@
         "userdisplayname",
         "useremail",
         "userid_upn",
-        "username",
-        "user_principal_name"
+        "username"
       ],
       "exampleVendors": [
         "1password",
@@ -24207,6 +23896,14 @@
         },
         {
           "synonym": "account_name",
+          "count": 1
+        },
+        {
+          "synonym": "acct",
+          "count": 1
+        },
+        {
+          "synonym": "actor_details",
           "count": 1
         },
         {
@@ -24462,6 +24159,10 @@
           "count": 1
         },
         {
+          "synonym": "net_calling_name",
+          "count": 1
+        },
+        {
           "synonym": "objectuser",
           "count": 1
         },
@@ -24551,6 +24252,10 @@
         },
         {
           "synonym": "sessionissuer",
+          "count": 1
+        },
+        {
+          "synonym": "sonus_calling_name_field",
           "count": 1
         },
         {
@@ -24648,26 +24353,6 @@
         {
           "synonym": "vpn_user",
           "count": 1
-        },
-        {
-          "synonym": "actor_details",
-          "count": 1
-        },
-        {
-          "synonym": "suid",
-          "count": 1
-        },
-        {
-          "synonym": "acct",
-          "count": 1
-        },
-        {
-          "synonym": "adid",
-          "count": 1
-        },
-        {
-          "synonym": "puser_id",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -24703,6 +24388,8 @@
         "accesskeydetails",
         "account",
         "account_name",
+        "acct",
+        "actor_details",
         "actor_user_name",
         "admin_role",
         "adminid",
@@ -24766,6 +24453,7 @@
         "logonuserdisplayname",
         "modified_by",
         "modifiedbyasstring",
+        "net_calling_name",
         "objectuser",
         "os_username",
         "owner",
@@ -24789,6 +24477,7 @@
         "sender",
         "sessioncontext",
         "sessionissuer",
+        "sonus_calling_name_field",
         "source_name",
         "sourceparentprocessinfo",
         "sourceprocessusername",
@@ -24812,12 +24501,7 @@
         "userlogin",
         "users",
         "usrname",
-        "vpn_user",
-        "actor_details",
-        "suid",
-        "acct",
-        "adid",
-        "puser_id"
+        "vpn_user"
       ],
       "exampleVendors": [
         "1password",
@@ -24831,10 +24515,7 @@
         "aruba",
         "atlassian",
         "aws",
-        "barracuda",
-        "infoblox",
-        "dell",
-        "cisco"
+        "barracuda"
       ]
     },
     "xdm.source.user_agent": {
@@ -24961,6 +24642,10 @@
           "count": 1
         },
         {
+          "synonym": "net_ingress_sip_remote_useragent",
+          "count": 1
+        },
+        {
           "synonym": "param2",
           "count": 1
         },
@@ -24986,10 +24671,6 @@
         },
         {
           "synonym": "useragent_s",
-          "count": 1
-        },
-        {
-          "synonym": "header_user_agent",
           "count": 1
         }
       ],
@@ -25024,20 +24705,20 @@
         "log",
         "log_fields",
         "message",
+        "net_ingress_sip_remote_useragent",
         "param2",
         "remote",
         "requestheaders",
         "requestmetadata",
         "src",
         "syslog_msg",
-        "useragent_s",
-        "header_user_agent"
+        "useragent_s"
       ],
       "exampleVendors": [
         "absolute",
         "akamai",
         "amazon",
-        "application",
+        "msft",
         "armis",
         "aws",
         "cisco",
@@ -25097,11 +24778,19 @@
       "frequency": 4,
       "synonyms": [
         {
+          "synonym": "ce_vlan",
+          "count": 1
+        },
+        {
           "synonym": "cn1",
           "count": 1
         },
         {
           "synonym": "description",
+          "count": 1
+        },
+        {
+          "synonym": "pe_vlan",
           "count": 1
         },
         {
@@ -25114,8 +24803,10 @@
         }
       ],
       "synonyms_simple": [
+        "ce_vlan",
         "cn1",
         "description",
+        "pe_vlan",
         "unifinetworkvlan",
         "vlanid"
       ],
@@ -25123,7 +24814,8 @@
         "cisco",
         "tippingpoint",
         "trend",
-        "ubiquiti"
+        "ubiquiti",
+        "huawei"
       ]
     },
     "xdm.source.zone": {
@@ -25178,6 +24870,10 @@
           "count": 1
         },
         {
+          "synonym": "net_session_ingress_realm",
+          "count": 1
+        },
+        {
           "synonym": "network",
           "count": 1
         },
@@ -25208,25 +24904,26 @@
         }
       ],
       "synonyms_simple": [
-        "accesstype",
+        "location",
         "client",
+        "name",
+        "zone",
+        "accesstype",
         "cs3",
         "cs4",
         "cs5",
         "iau_domainname",
         "iau_identitydomain",
         "inzone",
-        "location",
         "logrecordsource",
-        "name",
+        "net_session_ingress_realm",
         "network",
         "out_if",
         "region",
         "setname",
         "spriv",
         "srcintfrole",
-        "vmzonename",
-        "zone"
+        "vmzonename"
       ],
       "exampleVendors": [
         "armis",
@@ -25237,11 +24934,10 @@
         "cyberark",
         "forcepoint",
         "fortinet",
-        "gcp",
+        "google",
         "infoblox",
         "okta",
-        "oracle",
-        "tippingpoint"
+        "oracle"
       ]
     },
     "xdm.target.agent.identifier": {
@@ -25491,10 +25187,6 @@
         {
           "synonym": "type",
           "count": 1
-        },
-        {
-          "synonym": "vmw_product",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -25531,8 +25223,7 @@
         "s_sitename",
         "service",
         "site",
-        "type",
-        "vmw_product"
+        "type"
       ],
       "exampleVendors": [
         "1password",
@@ -25542,12 +25233,10 @@
         "cyberark",
         "forcepoint",
         "fortinet",
-        "gcp",
+        "google",
         "ibm",
         "imperva",
         "kiteworks",
-        "lookout",
-        "vmware",
         "mobile-app-integrity"
       ]
     },
@@ -25870,7 +25559,6 @@
       "exampleVendors": [
         "amazon",
         "aws",
-        "gcp",
         "google",
         "msft",
         "okta",
@@ -25919,7 +25607,6 @@
         "resource_cloudtype"
       ],
       "exampleVendors": [
-        "gcp",
         "google",
         "okta",
         "orca",
@@ -26021,7 +25708,7 @@
         "alibaba",
         "amazon",
         "aws",
-        "gcp",
+        "google",
         "orca",
         "prisma"
       ]
@@ -26149,7 +25836,6 @@
       ],
       "exampleVendors": [
         "aws",
-        "gcp",
         "google",
         "okta",
         "orca",
@@ -26264,7 +25950,7 @@
         "extrahop",
         "fireeye",
         "fortinet",
-        "front",
+        "msft",
         "incapsula",
         "infoblox",
         "ivanti",
@@ -26685,6 +26371,10 @@
           "count": 1
         },
         {
+          "synonym": "logfilename",
+          "count": 1
+        },
+        {
           "synonym": "message",
           "count": 1
         },
@@ -26747,6 +26437,7 @@
         "listofinfectedfiles",
         "listtitle",
         "log_fields",
+        "logfilename",
         "message",
         "object",
         "parameters",
@@ -26903,6 +26594,10 @@
           "count": 1
         },
         {
+          "synonym": "cwd",
+          "count": 1
+        },
+        {
           "synonym": "dest_folder",
           "count": 1
         },
@@ -26944,6 +26639,10 @@
         },
         {
           "synonym": "file_paths",
+          "count": 1
+        },
+        {
+          "synonym": "filemod_name",
           "count": 1
         },
         {
@@ -27057,18 +26756,6 @@
         {
           "synonym": "uri",
           "count": 1
-        },
-        {
-          "synonym": "cwd",
-          "count": 1
-        },
-        {
-          "synonym": "entitypath",
-          "count": 1
-        },
-        {
-          "synonym": "retrieved_file",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -27079,6 +26766,7 @@
         "filepathurl",
         "properties",
         "contextual",
+        "cwd",
         "dest_folder",
         "destination",
         "detail",
@@ -27090,6 +26778,7 @@
         "evidence",
         "file",
         "file_paths",
+        "filemod_name",
         "filename",
         "filepathname",
         "fname",
@@ -27117,10 +26806,7 @@
         "tgtfilepath",
         "to",
         "trendmicrodsmalwaretarget",
-        "uri",
-        "cwd",
-        "entitypath",
-        "retrieved_file"
+        "uri"
       ],
       "exampleVendors": [
         "admin",
@@ -27134,9 +26820,7 @@
         "forcepoint",
         "gitguardian",
         "google",
-        "jamf",
-        "nix",
-        "netapp"
+        "jamf"
       ]
     },
     "xdm.target.file.sha256": {
@@ -27687,7 +27371,7 @@
         "akamai",
         "dragos",
         "druva",
-        "gcp",
+        "google",
         "jamf",
         "kiteworks",
         "lookout",
@@ -27836,10 +27520,9 @@
         "fireeye",
         "forescout",
         "fortinet",
-        "front",
-        "gcp",
-        "microsoft",
         "msft",
+        "google",
+        "microsoft",
         "prisma",
         "tenable",
         "zscaler"
@@ -27972,6 +27655,11 @@
           "count": 1
         },
         {
+          "synonym": "ct_host",
+          "count": 1,
+          "curated": true
+        },
+        {
           "synonym": "dest_instance",
           "count": 1
         },
@@ -28041,6 +27729,10 @@
         },
         {
           "synonym": "fb_host",
+          "count": 1
+        },
+        {
+          "synonym": "fqdn",
           "count": 1
         },
         {
@@ -28128,6 +27820,10 @@
           "count": 1
         },
         {
+          "synonym": "server_name",
+          "count": 1
+        },
+        {
           "synonym": "target_share_server",
           "count": 1
         },
@@ -28158,31 +27854,6 @@
         {
           "synonym": "zen",
           "count": 1
-        },
-        {
-          "synonym": "fqdn",
-          "count": 1
-        },
-        {
-          "synonym": "target_host",
-          "count": 1
-        },
-        {
-          "synonym": "temp_dhost",
-          "count": 1
-        },
-        {
-          "synonym": "dst_host",
-          "count": 1
-        },
-        {
-          "synonym": "server_name",
-          "count": 1
-        },
-        {
-          "synonym": "ct_host",
-          "count": 1,
-          "curated": true
         }
       ],
       "synonyms_simple": [
@@ -28209,6 +27880,7 @@
         "cs18",
         "cs3",
         "cshost",
+        "ct_host",
         "dest_instance",
         "dest_name",
         "destination",
@@ -28227,6 +27899,7 @@
         "entities",
         "extendedproperties",
         "fb_host",
+        "fqdn",
         "friendly_name",
         "ftntfgtdst_host",
         "ftntfgtdstauthserver",
@@ -28248,6 +27921,7 @@
         "resource_name",
         "s_computername",
         "server_hostname",
+        "server_name",
         "target_share_server",
         "targettenant",
         "title",
@@ -28255,13 +27929,7 @@
         "url_host",
         "user_machine_name",
         "vm_name",
-        "zen",
-        "fqdn",
-        "target_host",
-        "temp_dhost",
-        "dst_host",
-        "server_name",
-        "ct_host"
+        "zen"
       ],
       "exampleVendors": [
         "admin",
@@ -28275,9 +27943,6 @@
         "check",
         "cisco",
         "claroty",
-        "code42",
-        "infoblox",
-        "haproxy",
         "mobile-app-integrity"
       ]
     },
@@ -28550,7 +28215,7 @@
         "code42",
         "cybelangel",
         "fortinet",
-        "gcp",
+        "google",
         "illusive",
         "ivanti",
         "lookout",
@@ -28658,7 +28323,7 @@
         "absolute",
         "aws",
         "code42",
-        "gcp",
+        "google",
         "microsoft",
         "msft",
         "okta",
@@ -28828,7 +28493,7 @@
         "code42",
         "cybelangel",
         "fortinet",
-        "gcp",
+        "google",
         "ivanti",
         "lookout",
         "microsoft",
@@ -28896,7 +28561,15 @@
           "count": 2
         },
         {
+          "synonym": "devicemac",
+          "count": 1
+        },
+        {
           "synonym": "dst_asset_mac",
+          "count": 1
+        },
+        {
+          "synonym": "dstmac",
           "count": 1
         },
         {
@@ -28942,41 +28615,15 @@
         {
           "synonym": "wifimacaddress",
           "count": 1
-        },
-        {
-          "synonym": "dst_mac",
-          "count": 1
-        },
-        {
-          "synonym": "tar_mac",
-          "count": 1
-        },
-        {
-          "synonym": "target_mac",
-          "count": 1
-        },
-        {
-          "synonym": "amac",
-          "count": 1
-        },
-        {
-          "synonym": "devicemac",
-          "count": 1
-        },
-        {
-          "synonym": "dest_mac",
-          "count": 1
-        },
-        {
-          "synonym": "dstmac",
-          "count": 1
         }
       ],
       "synonyms_simple": [
         "dmac",
         "macaddress",
         "dst_mac_address",
+        "devicemac",
         "dst_asset_mac",
+        "dstmac",
         "event",
         "ftntfgtdstmac",
         "ftntfgtinvalidmac",
@@ -28987,14 +28634,7 @@
         "model",
         "resource_data_mac_address",
         "unifidevicemac",
-        "wifimacaddress",
-        "dst_mac",
-        "tar_mac",
-        "target_mac",
-        "amac",
-        "devicemac",
-        "dest_mac",
-        "dstmac"
+        "wifimacaddress"
       ],
       "exampleVendors": [
         "aruba",
@@ -29008,12 +28648,7 @@
         "lookout",
         "msft",
         "orca",
-        "portnox",
-        "arista",
-        "a10",
-        "infoblox",
-        "juniper",
-        "sonic"
+        "portnox"
       ]
     },
     "xdm.target.host.manufacturer": {
@@ -29283,16 +28918,20 @@
         {
           "synonym": "networkinterfaceids",
           "count": 1
+        },
+        {
+          "synonym": "sonus_egress_trunk_group_name_field",
+          "count": 1
         }
       ],
       "synonyms_simple": [
+        "dstintf",
         "description",
         "destinationservicename",
         "deviceinboundinterface",
         "dmac",
         "dst_interface",
         "dstif",
-        "dstintf",
         "ftntfgtdstmac",
         "ftntfgtinvalidmac",
         "ftntfgtmasterdstmac",
@@ -29301,7 +28940,8 @@
         "model",
         "name",
         "networkinterfaceid",
-        "networkinterfaceids"
+        "networkinterfaceids",
+        "sonus_egress_trunk_group_name_field"
       ],
       "exampleVendors": [
         "arista",
@@ -29309,7 +28949,7 @@
         "cisco",
         "fortinet",
         "orca",
-        "tm",
+        "trend",
         "zscaler"
       ]
     },
@@ -29374,6 +29014,10 @@
         },
         {
           "synonym": "alertinfo",
+          "count": 1
+        },
+        {
+          "synonym": "alertinfo_dstip",
           "count": 1
         },
         {
@@ -29442,6 +29086,10 @@
         },
         {
           "synonym": "dst_ipv4",
+          "count": 1
+        },
+        {
+          "synonym": "dvc_ip",
           "count": 1
         },
         {
@@ -29521,6 +29169,10 @@
           "count": 1
         },
         {
+          "synonym": "jsonpayload_destinationip",
+          "count": 1
+        },
+        {
           "synonym": "localipdetails",
           "count": 1
         },
@@ -29534,6 +29186,10 @@
         },
         {
           "synonym": "model",
+          "count": 1
+        },
+        {
+          "synonym": "net_egress_remote_addr",
           "count": 1
         },
         {
@@ -29609,6 +29265,10 @@
           "count": 1
         },
         {
+          "synonym": "resp_h",
+          "count": 1
+        },
+        {
           "synonym": "rip",
           "count": 1
         },
@@ -29625,11 +29285,19 @@
           "count": 1
         },
         {
+          "synonym": "sonus_egress_remote_signaling_ip_address_field",
+          "count": 1
+        },
+        {
           "synonym": "srcprenat",
           "count": 1
         },
         {
           "synonym": "srv_dip",
+          "count": 1
+        },
+        {
+          "synonym": "svrip",
           "count": 1
         },
         {
@@ -29655,46 +29323,6 @@
         {
           "synonym": "upstream_addr",
           "count": 1
-        },
-        {
-          "synonym": "dvc_ip",
-          "count": 1
-        },
-        {
-          "synonym": "svrip",
-          "count": 1
-        },
-        {
-          "synonym": "resp_h",
-          "count": 1
-        },
-        {
-          "synonym": "target_ip",
-          "count": 1
-        },
-        {
-          "synonym": "labels_net_peer_ip",
-          "count": 1
-        },
-        {
-          "synonym": "deviceip",
-          "count": 1
-        },
-        {
-          "synonym": "local_ip",
-          "count": 1
-        },
-        {
-          "synonym": "icmp_dst_ip",
-          "count": 1
-        },
-        {
-          "synonym": "ip_2",
-          "count": 1
-        },
-        {
-          "synonym": "tcp_dst_ip",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -29713,6 +29341,7 @@
         "serverip",
         "agent",
         "alertinfo",
+        "alertinfo_dstip",
         "c6a3",
         "cdip",
         "client_ip_address",
@@ -29730,6 +29359,7 @@
         "dst_asset_ip",
         "dst_ip_addresses",
         "dst_ipv4",
+        "dvc_ip",
         "edgeserverip",
         "endpoint",
         "event_values",
@@ -29749,10 +29379,12 @@
         "ip_address",
         "ipaddr",
         "ipaddressv4",
+        "jsonpayload_destinationip",
         "localipdetails",
         "log",
         "log_fields",
         "model",
+        "net_egress_remote_addr",
         "node_ip",
         "origin",
         "originip",
@@ -29771,28 +29403,21 @@
         "resource_data_endpoint",
         "resource_data_gatewayaddress",
         "resource_data_host",
+        "resp_h",
         "rip",
         "s_ip",
         "server_ipaddr",
         "sip",
+        "sonus_egress_remote_signaling_ip_address_field",
         "srcprenat",
         "srv_dip",
+        "svrip",
         "syslog_msg",
         "target_share_server",
         "targetaddress",
         "targetnetwork",
         "translatedip",
-        "upstream_addr",
-        "dvc_ip",
-        "svrip",
-        "resp_h",
-        "target_ip",
-        "labels_net_peer_ip",
-        "deviceip",
-        "local_ip",
-        "icmp_dst_ip",
-        "ip_2",
-        "tcp_dst_ip"
+        "upstream_addr"
       ],
       "exampleVendors": [
         "akamai",
@@ -29806,9 +29431,7 @@
         "cloudflare",
         "code42",
         "corelight",
-        "cybelangel",
-        "vmware",
-        "dell"
+        "cybelangel"
       ]
     },
     "xdm.target.ipv6": {
@@ -29912,6 +29535,10 @@
         },
         {
           "synonym": "dstip",
+          "count": 1
+        },
+        {
+          "synonym": "dstv6",
           "count": 1
         },
         {
@@ -30069,14 +29696,6 @@
         {
           "synonym": "upstream_addr",
           "count": 1
-        },
-        {
-          "synonym": "ipv6",
-          "count": 1
-        },
-        {
-          "synonym": "dstv6",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -30105,6 +29724,7 @@
         "dst_ip_addresses",
         "dst_ipv6",
         "dstip",
+        "dstv6",
         "edgeserverip",
         "event_values",
         "extendedproperties",
@@ -30143,9 +29763,7 @@
         "targetaddress",
         "targetnetwork",
         "translatedip",
-        "upstream_addr",
-        "ipv6",
-        "dstv6"
+        "upstream_addr"
       ],
       "exampleVendors": [
         "akamai",
@@ -30159,9 +29777,7 @@
         "cloudflare",
         "code42",
         "corelight",
-        "cybelangel",
-        "infoblox",
-        "sonic"
+        "cybelangel"
       ]
     },
     "xdm.target.location.city": {
@@ -30227,13 +29843,13 @@
         }
       ],
       "synonyms_simple": [
-        "client_geo",
         "country",
         "destcountry",
-        "dst_country",
         "dstcountry",
-        "ftntfgtdstcountry",
-        "location"
+        "location",
+        "client_geo",
+        "dst_country",
+        "ftntfgtdstcountry"
       ],
       "exampleVendors": [
         "bitsight",
@@ -30647,6 +30263,10 @@
           "count": 1
         },
         {
+          "synonym": "alertinfo_dstport",
+          "count": 1
+        },
+        {
           "synonym": "cdport",
           "count": 1
         },
@@ -30667,6 +30287,11 @@
           "count": 1
         },
         {
+          "synonym": "ct_port",
+          "count": 1,
+          "curated": true
+        },
+        {
           "synonym": "destination",
           "count": 1
         },
@@ -30684,6 +30309,10 @@
         },
         {
           "synonym": "details",
+          "count": 1
+        },
+        {
+          "synonym": "dport",
           "count": 1
         },
         {
@@ -30731,6 +30360,10 @@
           "count": 1
         },
         {
+          "synonym": "net_eg_signaling_rem_port_num",
+          "count": 1
+        },
+        {
           "synonym": "properties",
           "count": 1
         },
@@ -30756,6 +30389,10 @@
         },
         {
           "synonym": "resource_data_snapshot_port",
+          "count": 1
+        },
+        {
+          "synonym": "resp_p",
           "count": 1
         },
         {
@@ -30805,43 +30442,6 @@
         {
           "synonym": "upstream_addr",
           "count": 1
-        },
-        {
-          "synonym": "resp_p",
-          "count": 1
-        },
-        {
-          "synonym": "tar_port",
-          "count": 1
-        },
-        {
-          "synonym": "target_port",
-          "count": 1
-        },
-        {
-          "synonym": "client_fport",
-          "count": 1
-        },
-        {
-          "synonym": "labels_net_peer_port",
-          "count": 1
-        },
-        {
-          "synonym": "dport",
-          "count": 1
-        },
-        {
-          "synonym": "local_port",
-          "count": 1
-        },
-        {
-          "synonym": "tgt_port",
-          "count": 1
-        },
-        {
-          "synonym": "ct_port",
-          "count": 1,
-          "curated": true
         }
       ],
       "synonyms_simple": [
@@ -30854,16 +30454,19 @@
         "destination_port",
         "remoteport",
         "alertinfo",
+        "alertinfo_dstport",
         "cdport",
         "connectingport",
         "connection",
         "content",
         "cs_uri_port",
+        "ct_port",
         "destination",
         "destinationattributes",
         "destinationportto",
         "destport",
         "details",
+        "dport",
         "event_values",
         "extendedproperties",
         "ftntfgtpdstport",
@@ -30875,6 +30478,7 @@
         "message",
         "model",
         "msg",
+        "net_eg_signaling_rem_port_num",
         "properties",
         "remote_port",
         "remoteiptype",
@@ -30882,6 +30486,7 @@
         "requestmetadata",
         "resource_data_endpoint_port",
         "resource_data_snapshot_port",
+        "resp_p",
         "s_port",
         "serverip",
         "sport",
@@ -30893,16 +30498,7 @@
         "title",
         "totargetport",
         "translatedport",
-        "upstream_addr",
-        "resp_p",
-        "tar_port",
-        "target_port",
-        "client_fport",
-        "labels_net_peer_port",
-        "dport",
-        "local_port",
-        "tgt_port",
-        "ct_port"
+        "upstream_addr"
       ],
       "exampleVendors": [
         "akamai",
@@ -30916,13 +30512,6 @@
         "corelight",
         "cybelangel",
         "f5",
-        "fireeye",
-        "a10",
-        "arista",
-        "citrix",
-        "vmware",
-        "dell",
-        "bluecat",
         "mobile-app-integrity"
       ]
     },
@@ -30932,6 +30521,10 @@
         {
           "synonym": "command",
           "count": 2
+        },
+        {
+          "synonym": "cmd",
+          "count": 1
         },
         {
           "synonym": "comm",
@@ -30970,7 +30563,15 @@
           "count": 1
         },
         {
+          "synonym": "ocomm",
+          "count": 1
+        },
+        {
           "synonym": "processcommandline",
+          "count": 1
+        },
+        {
+          "synonym": "proctitle",
           "count": 1
         },
         {
@@ -31000,34 +30601,11 @@
         {
           "synonym": "tgtproccmdline",
           "count": 1
-        },
-        {
-          "synonym": "cmd",
-          "count": 1
-        },
-        {
-          "synonym": "cmddata",
-          "count": 1
-        },
-        {
-          "synonym": "dproc",
-          "count": 1
-        },
-        {
-          "synonym": "ocomm",
-          "count": 1
-        },
-        {
-          "synonym": "proctitle",
-          "count": 1
-        },
-        {
-          "synonym": "target_package",
-          "count": 1
         }
       ],
       "synonyms_simple": [
         "command",
+        "cmd",
         "comm",
         "command_line",
         "description",
@@ -31037,20 +30615,16 @@
         "ftntfgtcommand",
         "gcloud_remediation",
         "message",
+        "ocomm",
         "processcommandline",
+        "proctitle",
         "properties",
         "search_query",
         "sourceproperties",
         "sql_command",
         "targetcommandline",
         "targetprocessinfo",
-        "tgtproccmdline",
-        "cmd",
-        "cmddata",
-        "dproc",
-        "ocomm",
-        "proctitle",
-        "target_package"
+        "tgtproccmdline"
       ],
       "exampleVendors": [
         "cisco",
@@ -31064,10 +30638,7 @@
         "sentinelone",
         "vmware",
         "withsecure",
-        "nix",
-        "aix",
-        "infoblox",
-        "arista"
+        "unix"
       ]
     },
     "xdm.target.process.container_id": {
@@ -31205,10 +30776,6 @@
         {
           "synonym": "path",
           "count": 1
-        },
-        {
-          "synonym": "file_name",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -31217,8 +30784,7 @@
         "event_values",
         "exe",
         "model",
-        "path",
-        "file_name"
+        "path"
       ],
       "exampleVendors": [
         "akamai",
@@ -31447,6 +31013,10 @@
           "count": 2
         },
         {
+          "synonym": "childproc_pid",
+          "count": 1
+        },
+        {
           "synonym": "destinationpid",
           "count": 1
         },
@@ -31495,25 +31065,22 @@
           "count": 1
         },
         {
+          "synonym": "targetprocessinfo_tgtprocpid",
+          "count": 1
+        },
+        {
           "synonym": "tgtprocpid",
           "count": 1
         },
         {
           "synonym": "uniqueid",
           "count": 1
-        },
-        {
-          "synonym": "dpid",
-          "count": 1
-        },
-        {
-          "synonym": "p_id",
-          "count": 1
         }
       ],
       "synonyms_simple": [
         "processid",
         "properties",
+        "childproc_pid",
         "destinationpid",
         "event",
         "event_values",
@@ -31526,10 +31093,9 @@
         "process_pid",
         "targetprocessid",
         "targetprocessinfo",
+        "targetprocessinfo_tgtprocpid",
         "tgtprocpid",
-        "uniqueid",
-        "dpid",
-        "p_id"
+        "uniqueid"
       ],
       "exampleVendors": [
         "fireeye",
@@ -33221,6 +32787,10 @@
           "count": 1
         },
         {
+          "synonym": "entphysicalname",
+          "count": 1
+        },
+        {
           "synonym": "env",
           "count": 1
         },
@@ -33246,6 +32816,10 @@
         },
         {
           "synonym": "extendedproperties",
+          "count": 1
+        },
+        {
+          "synonym": "external_device_friendly_name",
           "count": 1
         },
         {
@@ -33394,6 +32968,10 @@
         },
         {
           "synonym": "nodepool_name",
+          "count": 1
+        },
+        {
+          "synonym": "object_name",
           "count": 1
         },
         {
@@ -33605,6 +33183,10 @@
           "count": 1
         },
         {
+          "synonym": "vmw_cluster",
+          "count": 1
+        },
+        {
           "synonym": "workflowname",
           "count": 1
         },
@@ -33613,19 +33195,7 @@
           "count": 1
         },
         {
-          "synonym": "object_name",
-          "count": 1
-        },
-        {
-          "synonym": "adapter",
-          "count": 1
-        },
-        {
-          "synonym": "vmw_cluster",
-          "count": 1
-        },
-        {
-          "synonym": "accesslist",
+          "synonym": "zonescope",
           "count": 1
         }
       ],
@@ -33707,6 +33277,7 @@
         "email_domain",
         "entitlement_name",
         "entitlementname",
+        "entphysicalname",
         "env",
         "environment_name",
         "event",
@@ -33714,6 +33285,7 @@
         "event_resourcename",
         "eventsummary",
         "extendedproperties",
+        "external_device_friendly_name",
         "fieldname",
         "fname",
         "formname",
@@ -33751,6 +33323,7 @@
         "namespace_name",
         "node_name",
         "nodepool_name",
+        "object_name",
         "objectdisplayname",
         "objectref",
         "operation_name",
@@ -33803,12 +33376,10 @@
         "tunnel_name",
         "username",
         "variablegroupname",
+        "vmw_cluster",
         "workflowname",
         "zone_name",
-        "object_name",
-        "adapter",
-        "vmw_cluster",
-        "accesslist"
+        "zonescope"
       ],
       "exampleVendors": [
         "absolute",
@@ -33822,9 +33393,7 @@
         "claroty",
         "cohesity",
         "cyber",
-        "cyberark",
-        "infoblox",
-        "vmware"
+        "cyberark"
       ]
     },
     "xdm.target.resource.parent_id": {
@@ -33928,13 +33497,11 @@
         "box",
         "code42",
         "darktrace",
-        "front",
-        "gcp",
+        "msft",
         "google",
         "kiteworks",
         "knowbe4",
         "lenels2",
-        "msft",
         "prisma"
       ]
     },
@@ -34160,9 +33727,8 @@
         "claroty",
         "cyberark",
         "forescout",
-        "gcp",
-        "gitlab",
         "google",
+        "gitlab",
         "hashicorp",
         "ibm",
         "imperva",
@@ -34823,7 +34389,7 @@
       ],
       "exampleVendors": [
         "absolute",
-        "application",
+        "msft",
         "atlassian",
         "aws",
         "celonis",
@@ -35100,6 +34666,10 @@
           "count": 4
         },
         {
+          "synonym": "acct_output_octets",
+          "count": 2
+        },
+        {
           "synonym": "bytes_received",
           "count": 2
         },
@@ -35215,9 +34785,14 @@
         }
       ],
       "synonyms_simple": [
+        "responsesize",
+        "acct_output_octets",
+        "bytes_received",
+        "rcvdbyte",
+        "receivedbytes",
+        "sc_bytes",
         "bytes",
         "bytes_in",
-        "bytes_received",
         "bytes_sent",
         "bytesdtos",
         "bytesin",
@@ -35229,33 +34804,27 @@
         "http_response_bytes",
         "inbytes",
         "parsed_fields_description",
-        "rcvdbyte",
         "rcvdbytes",
         "received_bytes",
-        "receivedbytes",
         "recv_bytes",
         "resp_bytes",
         "respdatasize",
         "response_body_len",
         "response_size",
         "responsebytes_s",
-        "responsesize",
-        "sc_bytes",
         "scbytes",
         "sent_bytes",
         "server_bytes"
       ],
       "exampleVendors": [
         "akamai",
-        "application",
+        "msft",
         "barracuda",
         "cisco",
         "cloudflare",
         "corelight",
         "druva",
         "fortinet",
-        "front",
-        "gcp",
         "google",
         "huawei"
       ]
@@ -35263,6 +34832,10 @@
     "xdm.target.sent_packets": {
       "frequency": 5,
       "synonyms": [
+        {
+          "synonym": "acct_output_packets",
+          "count": 2
+        },
         {
           "synonym": "rcvdpkt",
           "count": 2,
@@ -35290,9 +34863,10 @@
         }
       ],
       "synonyms_simple": [
+        "acct_output_packets",
+        "rcvdpkt",
         "ftntfgtrcvdpkt",
         "packetsdtos",
-        "rcvdpkt",
         "receivedpackets",
         "resp_pkts",
         "server_outbound_packets"
@@ -35367,7 +34941,7 @@
         "subnetwork_name"
       ],
       "exampleVendors": [
-        "gcp",
+        "google",
         "msft",
         "orca",
         "prisma"
@@ -35626,7 +35200,7 @@
       ],
       "exampleVendors": [
         "akamai",
-        "application",
+        "msft",
         "cisco",
         "code42",
         "dropbox",
@@ -35634,8 +35208,7 @@
         "fireeye",
         "forcepoint",
         "fortinet",
-        "front",
-        "gcp",
+        "google",
         "incapsula"
       ]
     },
@@ -35669,10 +35242,6 @@
         {
           "synonym": "targetuser",
           "count": 1
-        },
-        {
-          "synonym": "dntdom",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -35682,8 +35251,7 @@
         "properties",
         "syslog_msg",
         "targetdomainname",
-        "targetuser",
-        "dntdom"
+        "targetuser"
       ],
       "exampleVendors": [
         "cybelangel",
@@ -35873,7 +35441,7 @@
         "dropbox",
         "druva",
         "duo",
-        "gcp",
+        "google",
         "genetec",
         "lookout",
         "microsoft",
@@ -35977,6 +35545,10 @@
           "count": 1
         },
         {
+          "synonym": "net_called_number",
+          "count": 1
+        },
+        {
           "synonym": "number",
           "count": 1
         },
@@ -36002,6 +35574,10 @@
         },
         {
           "synonym": "session",
+          "count": 1
+        },
+        {
+          "synonym": "sonus_called_number_field",
           "count": 1
         },
         {
@@ -36085,6 +35661,7 @@
         "metadata",
         "model",
         "name",
+        "net_called_number",
         "number",
         "objectitem",
         "ownerid",
@@ -36092,6 +35669,7 @@
         "properties",
         "service_account_uid",
         "session",
+        "sonus_called_number_field",
         "source",
         "target_user",
         "targetuser",
@@ -36186,7 +35764,7 @@
         "resource_accountid"
       ],
       "exampleVendors": [
-        "common",
+        "lookout",
         "microsoft",
         "prisma"
       ]
@@ -36361,6 +35939,10 @@
           "count": 1
         },
         {
+          "synonym": "childproc_username",
+          "count": 1
+        },
+        {
           "synonym": "clientaddress",
           "count": 1
         },
@@ -36406,6 +35988,14 @@
         },
         {
           "synonym": "dst_fwuser",
+          "count": 1
+        },
+        {
+          "synonym": "dst_ouser",
+          "count": 1
+        },
+        {
+          "synonym": "dst_user",
           "count": 1
         },
         {
@@ -36561,6 +36151,10 @@
           "count": 1
         },
         {
+          "synonym": "target_user",
+          "count": 1
+        },
+        {
           "synonym": "targetaccountdisplayname",
           "count": 1
         },
@@ -36583,34 +36177,6 @@
         {
           "synonym": "users",
           "count": 1
-        },
-        {
-          "synonym": "bruker",
-          "count": 1
-        },
-        {
-          "synonym": "customername",
-          "count": 1
-        },
-        {
-          "synonym": "target_user",
-          "count": 1
-        },
-        {
-          "synonym": "temp_duid",
-          "count": 1
-        },
-        {
-          "synonym": "temp_duser",
-          "count": 1
-        },
-        {
-          "synonym": "user_value",
-          "count": 1
-        },
-        {
-          "synonym": "dst_user",
-          "count": 1
         }
       ],
       "synonyms_simple": [
@@ -36629,6 +36195,7 @@
         "affectedobjects",
         "applicationname",
         "auth",
+        "childproc_username",
         "clientaddress",
         "cs1",
         "cs2",
@@ -36641,6 +36208,8 @@
         "display_name",
         "displayname",
         "dst_fwuser",
+        "dst_ouser",
+        "dst_user",
         "enrollprofileuser",
         "entityname",
         "events",
@@ -36679,19 +36248,13 @@
         "source",
         "subject",
         "subjectdisplayname",
+        "target_user",
         "targetaccountdisplayname",
         "targetdisplayname",
         "title",
         "to_username",
         "unix_user_name",
-        "users",
-        "bruker",
-        "customername",
-        "target_user",
-        "temp_duid",
-        "temp_duser",
-        "user_value",
-        "dst_user"
+        "users"
       ],
       "exampleVendors": [
         "1password",
@@ -36705,9 +36268,7 @@
         "check",
         "cisco",
         "citrix",
-        "code42",
-        "infoblox",
-        "a10"
+        "code42"
       ]
     },
     "xdm.target.virtualization.data_center.name": {
@@ -36841,6 +36402,10 @@
           "count": 1
         },
         {
+          "synonym": "net_session_egress_realm",
+          "count": 1
+        },
+        {
           "synonym": "network_ssid",
           "count": 1
         },
@@ -36875,6 +36440,7 @@
         "event_data",
         "in_if",
         "namespacename",
+        "net_session_egress_realm",
         "network_ssid",
         "outzone",
         "sitename",

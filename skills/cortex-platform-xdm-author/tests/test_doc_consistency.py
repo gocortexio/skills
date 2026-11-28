@@ -9,7 +9,8 @@ Three classes of check:
      list (built from ``references/xdm-schema.md``).
   2. Every ``XDM_CONST.*`` constant mentioned in any reference file or
      the template is in the authoritative constant list (built from
-     ``references/xdm-const.md``).
+     ``references/xdm-const.md``), and so is every member named bare,
+     without the prefix, that starts with a group prefix those lists have.
   3. Every relative markdown link in the bundle resolves to an existing
      file inside the bundle.
 
@@ -21,6 +22,7 @@ path). Adding to the allow-list must come with a written reason.
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 import unittest
@@ -184,9 +186,10 @@ def cited_xdm_paths():
             yield rel, m.group(0)
 
 
-def cited_xdm_consts():
-    """Yield (file_rel, const) for every XDM_CONST.* token outside of
-    xdm-const.md AND outside of xdm-schema.md.
+def const_citing_files():
+    """Yield (file_rel, text) for every file the constant checks read:
+    each ``*.md`` outside xdm-const.md, xdm-schema.md and tests/, then the
+    MAPPED-header template.
 
     xdm-schema.md is a definition file -- it lists XDM field paths with
     their TYPE TAGS (e.g. ``xdm.event.log_level -- XDM_CONST.LOG_LEVEL``).
@@ -200,15 +203,156 @@ def cited_xdm_consts():
         rel = str(p.relative_to(root))
         if rel in skip_md or rel.startswith("tests/"):
             continue
-        text = p.read_text(encoding="utf-8")
-        for m in XDM_CONST_RE.finditer(text):
-            yield rel, m.group(0)
+        yield rel, p.read_text(encoding="utf-8")
     tmpl = root / "assets/modeling_header_template.xql"
     if tmpl.is_file():
-        text = tmpl.read_text(encoding="utf-8")
-        rel = str(tmpl.relative_to(root))
+        yield str(tmpl.relative_to(root)), tmpl.read_text(encoding="utf-8")
+
+
+def cited_xdm_consts():
+    """Yield (file_rel, const) for every XDM_CONST.* token in the files
+    ``const_citing_files`` walks."""
+    for rel, text in const_citing_files():
         for m in XDM_CONST_RE.finditer(text):
             yield rel, m.group(0)
+
+
+# ---------------------------------------------------------------------------
+# Bare member names. XDM_CONST_RE needs the "XDM_CONST." prefix, so a member
+# named without it in prose escaped the check above: 2.19.1 found three such
+# names prescribed in the references, none of them in xdm-const.md. A bare
+# token is read when it starts with a group prefix xdm-const.md's own lists
+# have, over the same files.
+# ---------------------------------------------------------------------------
+
+# Deliberate bare mentions of a non-member, each allowed only in the ONE
+# file named, so the same name written anywhere else is still a finding.
+# ALLOW_KNOWN_BAD_XDM_CONSTS is NOT consulted here: it has no file scope, so
+# a name on it would pass bare in every page. A name on both lists is
+# allowed bare only in the files this one names.
+ALLOW_KNOWN_BAD_BARE_CONSTS = {
+    ("CLOUD_PROVIDER_ORACLE", "references/worked-examples/02-aws-guardduty-nested-json.md"):
+        "named as a speculative addition the closed-list rule refuses, not prescribed",
+    ("THREAT_CATEGORY_SECURITY", "references/worked-examples/02-aws-guardduty-nested-json.md"):
+        "named as a speculative addition the closed-list rule refuses, not prescribed",
+    ("EVENT_TAG_VIRTUALIZATION", "references/install-blockers.md"):
+        "ERR-031 says there is no such member and the marker is a bare string, not prescribed",
+    ("EVENT_TAG_VIRTUALIZATION", "references/process-mapping.md"):
+        "says there is no such constant beside the bare-string marker, not prescribed",
+    ("EVENT_TAG_VIRTUALIZATION", "CHANGELOG.md"):
+        "2.10.0 records the pages that told authors to write it, not prescribed",
+    ("EVENT_TAG_VIRTUALISATION", "CHANGELOG.md"):
+        "2.12.0 names the British spelling as one its test defeats let through, not prescribed",
+    ("OPERATION_TYPE_ELEVATE_PRIVILEGE", "CHANGELOG.md"):
+        "2.19.1 records the name it removed from authentication-mapping.md, not prescribed",
+    ("OPERATION_TYPE_START", "CHANGELOG.md"):
+        "2.19.1 records the name it removed from process-mapping.md, not prescribed",
+    ("OPERATION_TYPE_STOP", "CHANGELOG.md"):
+        "2.19.1 records the name it removed from process-mapping.md, not prescribed",
+}
+
+# A bare token: a group prefix, then the rest of the word. The lookbehind
+# leaves an XDM_CONST.-prefixed member to the check above, and a name
+# inside a longer identifier (``_AUTH_OUTCOME_OK``) alone.
+_BARE_CONST_TEMPLATE = r"(?<![\w.])(?:{})[A-Za-z0-9_]*"
+
+
+def const_member_blocks():
+    """xdm-const.md's lists as bare member names, one list per fenced
+    block."""
+    blocks, current = [], None
+    for ln in read_text("references/xdm-const.md").splitlines():
+        if ln.startswith("```"):
+            if current is None:
+                current = []
+            else:
+                if current:
+                    blocks.append(current)
+                current = None
+            continue
+        if current is not None:
+            m = SCHEMA_CONST_RE.match(ln)
+            if m:
+                current.append(m.group(1).split(".", 1)[1])
+    return blocks
+
+
+def const_group_prefixes():
+    """The group prefixes xdm-const.md's lists actually have: each fenced
+    block's longest common prefix, cut back to its last underscore, less
+    any prefix a shorter one already covers (OPERATION_TYPE_PROCESS_ under
+    OPERATION_TYPE_). Derived, not listed, so a group added to xdm-const.md
+    is read without an edit here."""
+    found = set()
+    for block in const_member_blocks():
+        common = os.path.commonprefix(block)
+        cut = common[: common.rfind("_") + 1]
+        if cut:
+            found.add(cut)
+    return sorted(
+        p for p in found if not any(q != p and p.startswith(q) for q in found)
+    )
+
+
+def classify_bare_consts(text: str, members: set, prefixes: list):
+    """Yield (token, verdict) for every bare token in ``text`` that starts
+    with one of ``prefixes``. ``members`` holds bare member names.
+
+    member      -- a listed member.
+    identifier  -- not a constant: a lower-case letter in it, or a call.
+    template    -- a placeholder: ``OPERATION_TYPE_<verb>``,
+                   ``MITRE_TECHNIQUE_{PARENT}``.
+    prefix      -- a family mention a listed member completes, marked as
+                   one by a trailing ``_`` or ``*``:
+                   ``OPERATION_TYPE_AUTH_``, ``EVENT_TAG_*``.
+    unknown     -- none of these: a name xdm-const.md does not list. A
+                   whole name a member merely extends is one of these
+                   (``OPERATION_TYPE_REGISTRY_DELETE`` beside
+                   ``OPERATION_TYPE_REGISTRY_DELETE_KEY``): the
+                   XDM_CONST. check refuses it, so this one does too.
+    """
+    alternation = "|".join(
+        re.escape(p) for p in sorted(prefixes, key=len, reverse=True)
+    )
+    pattern = re.compile(_BARE_CONST_TEMPLATE.format(alternation))
+    for m in pattern.finditer(text):
+        token = m.group(0)
+        after = text[m.end(): m.end() + 1]
+        if token in members:
+            verdict = "member"
+        elif any(c.islower() for c in token) or after == "(":
+            verdict = "identifier"
+        elif after in ("<", "{"):
+            verdict = "template"
+        elif token.endswith("_") or after == "*":
+            completed = any(x.startswith(token) for x in members)
+            verdict = "prefix" if completed else "unknown"
+        else:
+            verdict = "unknown"
+        yield token, verdict
+
+
+def cited_bare_consts():
+    """Yield (file_rel, token, verdict) for every bare token in the files
+    ``const_citing_files`` walks."""
+    members = {c.split(".", 1)[1] for c in authoritative_xdm_consts()}
+    prefixes = const_group_prefixes()
+    for rel, text in const_citing_files():
+        for token, verdict in classify_bare_consts(text, members, prefixes):
+            yield rel, token, verdict
+
+
+def unallowed_bare_consts(cited):
+    """{token: {file_rel}} for every ``unknown`` bare token in ``cited``
+    that ALLOW_KNOWN_BAD_BARE_CONSTS does not allow in that file."""
+    unknown = {}
+    for rel, token, verdict in cited:
+        if verdict != "unknown":
+            continue
+        if (token, rel) in ALLOW_KNOWN_BAD_BARE_CONSTS:
+            continue
+        unknown.setdefault(token, set()).add(rel)
+    return unknown
 
 
 def banned_registry_paths():
@@ -344,6 +488,121 @@ class TestXdmConstConsistency(unittest.TestCase):
                 f"{len(unknown)} cited XDM_CONST.* not in xdm-const.md "
                 f"and not on allow-known-bad list:\n{report}"
             )
+
+    def test_group_prefixes_are_derived(self):
+        # A parse that found no prefix would make the bare check below
+        # vacuously true.
+        prefixes = const_group_prefixes()
+        for expected in ("OPERATION_TYPE_", "OUTCOME_", "EVENT_TAG_", "LOG_LEVEL_"):
+            self.assertIn(expected, prefixes)
+
+    def test_bare_member_names_exist(self):
+        """A member named without its XDM_CONST. prefix must be listed too.
+        Until 2.19.1 nothing read these, and authentication-mapping.md and
+        process-mapping.md each prescribed a member xdm-const.md does not
+        list. A deliberate non-member passes only in the file its
+        ALLOW_KNOWN_BAD_BARE_CONSTS entry names.
+
+        Its limits, declared so a green run is not read as more than it is:
+
+        - A member named only by its suffix after an
+          ``XDM_CONST.<GROUP>_*`` lead-in (``FederatedUser`` ->
+          ``VIRTUAL``): the suffix starts with no group prefix.
+        - A group whose full enumeration lives in an
+          ``assets/*_crosswalk.json`` is checked against xdm-const.md's
+          subset of it, not the crosswalk: a technique only
+          mitre_crosswalk.json lists reads as unknown, and the Kerberos
+          groups xdm-const.md has no list for are not read at all.
+        - A derived prefix with an infix (``KERBEROS_ERROR_CODE_ERR_``,
+          ``REGISTRY_VALUE_TYPE_REG_``) misses a name written without the
+          infix (``KERBEROS_ERROR_CODE_BOGUS``).
+        - xdm-const.md and xdm-schema.md are not read, nor tests/, the
+          scripts or the JSON assets: the files are the XDM_CONST.
+          check's own.
+        - Context exemptions: a token with a lower-case letter in it, or
+          followed by ``(``, is an identifier, and one followed by ``<``
+          or ``{`` is a template, so a non-member written in either
+          context is not reported.
+        """
+        unknown = unallowed_bare_consts(cited_bare_consts())
+        if unknown:
+            report = "\n".join(
+                f"  {c}  (named in: {', '.join(sorted(files))})"
+                for c, files in sorted(unknown.items())
+            )
+            self.fail(
+                f"{len(unknown)} bare member name(s) not in xdm-const.md "
+                f"and not allowed in that file by ALLOW_KNOWN_BAD_BARE_CONSTS:"
+                f"\n{report}"
+            )
+
+    def test_a_bare_allowance_holds_only_in_its_file(self):
+        # The two names ALLOW_KNOWN_BAD_XDM_CONSTS carries in their
+        # XDM_CONST. form: bare, in a page no allowance names, each is a
+        # finding; in the file its allowance names, it is not.
+        page = "references/hard-rules.md"
+        for token in ("EVENT_TAG_VIRTUALIZATION", "OS_FAMILY_BSD"):
+            self.assertTrue(is_allowed_const("XDM_CONST." + token), token)
+            self.assertEqual(
+                unallowed_bare_consts([(page, token, "unknown")]),
+                {token: {page}},
+                f"{token} passed bare in a page with no allowance",
+            )
+        self.assertEqual(
+            unallowed_bare_consts([(
+                "references/install-blockers.md",
+                "EVENT_TAG_VIRTUALIZATION", "unknown",
+            )]),
+            {},
+        )
+
+    def test_every_bare_allowance_is_still_used(self):
+        # An allowance that outlives its text would let the name back in
+        # unread.
+        used = {
+            (token, rel)
+            for rel, token, verdict in cited_bare_consts()
+            if verdict == "unknown"
+        }
+        stale = sorted(set(ALLOW_KNOWN_BAD_BARE_CONSTS) - used)
+        self.assertFalse(stale, f"allowances no file needs: {stale}")
+
+    def test_every_bare_allowance_has_a_reason(self):
+        # The module's rule: an allowance comes with a written reason.
+        unreasoned = sorted(
+            key for key, reason in ALLOW_KNOWN_BAD_BARE_CONSTS.items()
+            if not isinstance(reason, str) or not reason.strip()
+        )
+        self.assertFalse(unreasoned, f"allowances with no reason: {unreasoned}")
+
+    def test_the_classifier_reads_the_shapes_it_must(self):
+        # The 2.19.0 sentences the bare check was written for, and the
+        # shapes it must leave alone.
+        members = {c.split(".", 1)[1] for c in authoritative_xdm_consts()}
+        prefixes = const_group_prefixes()
+        cases = {
+            "`OPERATION_TYPE_ELEVATE_PRIVILEGE` where the record succeeded": "unknown",
+            "(`OPERATION_TYPE_STOP` / x": "unknown",
+            "/ `OPERATION_TYPE_START` where": "unknown",
+            "`OPERATION_TYPE_AUTHENTICATION` where": "member",
+            "starts with `OPERATION_TYPE_AUTH_` here": "prefix",
+            "the `OPERATION_TYPE_AUTH` members": "unknown",
+            "a `OPERATION_TYPE_REGISTRY_DELETE` record": "unknown",
+            "every `EVENT_TAG_*` marker": "prefix",
+            "`XDM_CONST.OPERATION_TYPE_<verb>`, or `OPERATION_TYPE_<verb>`": "template",
+            "a `LOG_LEVEL_x` name": "identifier",
+            "`OPERATION_TYPE_STOP_` family": "unknown",
+        }
+        for text, expected in cases.items():
+            got = [v for _, v in classify_bare_consts(text, members, prefixes)]
+            self.assertEqual(got, [expected], text)
+        self.assertEqual(
+            list(classify_bare_consts(
+                "XDM_CONST.OPERATION_TYPE_STOP and _AUTH_OUTCOME_OK",
+                members, prefixes)),
+            [],
+            "a prefixed member or a longer identifier is not a bare token",
+        )
 
 
 class TestMarkdownLinks(unittest.TestCase):
@@ -551,19 +810,13 @@ class TestSkillMdLintCodesExist(unittest.TestCase):
     `--list-codes` instead, and this test keeps the remaining inline
     mentions honest."""
 
-    # ERR-001 / 002 / 003 / 005 are PARSER-conformance codes from
-    # references/modeling-rules.md, cited in the Scope section to say
-    # parsing rules are out of scope. They are not lint_rule.py codes and
-    # must not be required to appear in its registry.
-    #
-    # INFO-006 is the opposite case: SKILL.md names it in order to record
-    # that it is deliberately NOT emitted, so its absence from the
-    # registry is the documented state rather than drift.
+    # INFO-006: SKILL.md names it in order to record that it is
+    # deliberately NOT emitted, so its absence from the registry is the
+    # documented state rather than drift. ERR-001 / 002 / 003 / 005 were
+    # allowed here until 2.19.1, when the Scope line that cited them as
+    # parser-conformance codes was rewritten: no reference carried them,
+    # and SKILL.md no longer names them.
     _NON_LINTER_CODES = {
-        "ERR-001",
-        "ERR-002",
-        "ERR-003",
-        "ERR-005",
         "INFO-006",
     }
 
@@ -795,7 +1048,7 @@ class TestReferencesDescribeTheLinterAccurately(unittest.TestCase):
     names two real codes, so it passed cleanly while being false. ERR-019
     is dispatched at lint_rule.py:4493 and returns error severity.
 
-    The cost was not theoretical. The release gate began running this
+    The cost was not theoretical. A release gate began running this
     linter and refused a pack on ERR-019 x2; an author sent to
     parser-idioms.md by SKILL.md's own reference map would have read that
     the check does not exist, and concluded the gate was wrong.
@@ -883,7 +1136,7 @@ class TestMandatorySetCountsInProse(unittest.TestCase):
     # and fails against whichever set it was not talking about.
     _CLAIM = re.compile(
         r"\b(\d{1,2})[- ](?:field|item)\b[^.|]{0,30}?"
-        r"\b(network|authentication)\b",
+        r"\b(network|authentication|xti)\b",
         re.IGNORECASE,
     )
 
@@ -911,16 +1164,24 @@ class TestMandatorySetCountsInProse(unittest.TestCase):
         cls.auth = cls._mandatory_rows(
             "references/authentication-mapping.md", "## Mandatory fields", "## "
         )
+        # The XTI tier (2.19.0): its fifteen are required where the record
+        # carries the value, and a family count ("seven address fields") is
+        # worded away from the story words so it is not scored as the set.
+        cls.xti = cls._mandatory_rows(
+            "references/xti-mapping.md", "## Mandatory fields", "## "
+        )
 
     def test_the_canonical_tables_are_the_expected_size(self):
         # Pins the derivation itself: if these move, the story changed
         # and every prose claim below must be revisited deliberately.
         self.assertEqual(self.network, 17, "network mandatory table")
         self.assertEqual(self.auth, 15, "authentication mandatory table")
+        self.assertEqual(self.xti, 15, "XTI mandatory table")
 
     def test_no_prose_advertises_a_stale_mandatory_count(self):
         root = bundle_root()
-        expected = {"network": self.network, "authentication": self.auth}
+        expected = {"network": self.network, "authentication": self.auth,
+                    "xti": self.xti}
         targets = sorted((root / "references").rglob("*.md")) + [root / "SKILL.md"]
         for p in targets:
             rel = str(p.relative_to(root))
@@ -942,3 +1203,192 @@ class TestMandatorySetCountsInProse(unittest.TestCase):
                             f"{claimed}-field {story} mandatory set; "
                             f"the canonical table has {size}",
                         )
+
+
+class TestNotMappedReachability(unittest.TestCase):
+    """NOT MAPPED leaves a field on the raw dataset, where only a query that
+    names that dataset can read it. The workflow must say so, and no page
+    may restate the older, stronger claim that a data model query cannot
+    read a raw column at all: the REVIEW UNMODELLED query in every rule
+    header reads one.
+
+    The refusing pattern was measured before it shipped. It finds no page in
+    this bundle today, accepts accurate sentences that carry a qualifier
+    (bare name, qualified, <ds>., names the dataset), and catches six of
+    eight rewordings of the strong claim. A first draft refused every
+    accurate sentence it was shown and caught one rewording in eight."""
+
+    _NEG = (r"(?:not\s+readable|unreadable|not\s+reachable|unreachable|"
+            r"not\s+accessible|inaccessible|not\s+visible|invisible)")
+    _CLAIM = re.compile(
+        r"raw\s+(?:dataset\s+)?(?:columns?|fields?)\s+(?:are|is)\s+" + _NEG
+        + r"\s+(?:in|from|to)\s+(?:a\s+|the\s+)?`?data\s?model"
+        r"|raw\s+(?:dataset\s+)?(?:columns?|fields?)\s+cannot\s+be\s+"
+        r"(?:read|reached|seen|accessed)\s+(?:in|from|by)\s+(?:a\s+|the\s+)?`?data\s?model"
+        r"|`?data\s?model`?\s+(?:mode|quer(?:y|ies))\s+(?:cannot|can\s+not|can't)\s+"
+        r"(?:read|see|reach|access)\s+(?:a\s+)?raw",
+        re.I,
+    )
+    _QUALIFIED = re.compile(
+        r"bare\s+name|unqualified|qualified|prefix|<ds>\.|<dataset>\.|"
+        r"names?\s+(?:its|the|that)\s+dataset|without\s+naming",
+        re.I,
+    )
+    _LEADER = re.compile(r"^[ \t]*(?://|#)[ \t]?", re.M)
+
+    @classmethod
+    def _hits(cls, text: str) -> list:
+        flat = re.sub(r"\s+", " ", cls._LEADER.sub("", text).replace("**", ""))
+        return [s for s in re.split(r"(?<=[.;])\s+", flat)
+                if cls._CLAIM.search(s) and not cls._QUALIFIED.search(s)]
+
+    def test_workflow_states_the_documented_routes(self):
+        text = " ".join(read_text("references/workflow.md").split())
+        self.assertIn("### What a NOT MAPPED field costs", text)
+        for route in ("`dataset = <ds>`", "`<ds>.<column>`", "`join`"):
+            with self.subTest(route=route):
+                self.assertIn(route, text)
+        # the question is asked where the field is left unmapped, not only
+        # where the header is written
+        step5 = text.split("## Step 5", 1)[1].split("## Step 6", 1)[0]
+        self.assertIn("listed in the NOT MAPPED block or not", step5)
+
+    def test_skill_md_points_at_the_cost(self):
+        self.assertIn("NOT MAPPED is also a detection decision", read_text("SKILL.md"))
+
+    def test_the_header_template_shows_the_qualified_read(self):
+        self.assertIn("<vendor>_<product>_raw.<vendor_field_Z>",
+                      read_text("assets/modeling_header_template.xql"))
+
+    def test_the_pattern_tells_true_from_false(self):
+        accurate = (
+            "Raw columns are not readable in datamodel mode by their bare name; "
+            "qualify them as <ds>.<column>.",
+            "A raw column is not visible to a data model query that does not name its dataset.",
+        )
+        stale = (
+            "Raw dataset columns are not readable in datamodel mode.",
+            "Data model queries cannot read raw dataset columns.",
+            "raw fields are inaccessible from the data model",
+        )
+        for s in accurate:
+            with self.subTest(accurate=s):
+                self.assertEqual(self._hits(s), [])
+        for s in stale:
+            with self.subTest(stale=s):
+                self.assertNotEqual(self._hits(s), [])
+
+    def test_no_page_says_raw_columns_are_unreadable_from_datamodel(self):
+        from _helpers import iter_source_files  # noqa: PLC0415
+
+        root = bundle_root()
+        for p in iter_source_files():
+            if p.name == "CHANGELOG.md":
+                continue  # history may quote the corrected claim
+            with self.subTest(file=str(p.relative_to(root))):
+                self.assertEqual(
+                    self._hits(p.read_text(encoding="utf-8")), [],
+                    "a data model query reads a raw column as <dataset>.<column>, "
+                    "and a raw query reads it by name; see 'What a NOT MAPPED "
+                    "field costs' in references/workflow.md",
+                )
+
+
+class TestReadingModelledDataIsAnIndex(unittest.TestCase):
+    """references/reading-modelled-data.md is for a READER of a dataset this
+    bundle modelled. It is an index into the pages that decide each fact,
+    not a second copy of them: a copy rots silently when the story page
+    changes, and the first draft of this page would have been one. So every
+    row names the page and the text to look for, and this class fails the
+    moment that text moves or is reworded. The page's own statements are
+    pinned too, because they are what the reader came for."""
+
+    PAGE = "references/reading-modelled-data.md"
+    _ROW = re.compile(r'^\|[^|]+\|\s*\[[^\]]+\]\(([^)]+)\)\s*\|\s*"(.+)"\s*\|\s*$', re.M)
+
+    def setUp(self) -> None:
+        self.text = read_text(self.PAGE)
+        self.flat = " ".join(self.text.split())
+
+    def test_every_index_row_points_at_text_that_exists(self):
+        rows = self._ROW.findall(self.text)
+        self.assertGreaterEqual(len(rows), 12, "the index lost its rows")
+        for target, anchor in rows:
+            with self.subTest(target=target, anchor=anchor):
+                path = bundle_root() / "references" / target
+                self.assertTrue(path.is_file(), f"{target} does not exist")
+                self.assertIn(
+                    anchor, path.read_text(encoding="utf-8"),
+                    f"{target} no longer carries {anchor!r}; fix the index row",
+                )
+
+    def test_the_index_covers_every_page_a_reader_needs(self):
+        targets = {t for t, _ in self._ROW.findall(self.text)}
+        for page in ("xdm-schema.md", "xdm-const.md", "authentication-mapping.md",
+                     "network-mapping.md", "process-mapping.md",
+                     "record-classification.md", "house-conventions.md",
+                     "transformation-patterns.md", "workflow.md", "banned-fields.md"):
+            with self.subTest(page=page):
+                self.assertIn(page, targets)
+
+    def test_the_rule_is_the_ground_truth_and_the_registry_is_named(self):
+        for phrase in ("GOCORTEX_SKILLS_SKILL_VERSION",
+                       "the rule is right about its dataset",
+                       "scripts/field_impact.py", "assets/field_impact.json"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, self.flat)
+        self.assertTrue((bundle_root() / "scripts" / "field_impact.py").is_file())
+        self.assertTrue((bundle_root() / "assets" / "field_impact.json").is_file())
+
+    def test_the_reader_facts_are_stated(self):
+        for phrase in (
+            "A placeholder is not a value",
+            "It is not a schema rule, and it is not registered",
+            "has not been measured by this bundle",
+            "A target can be a copy of the source",
+            "counts the actor twice",
+            "An aggregate keeps the side its argument had",
+            "GOCORTEX_UNMODELLED",
+            "@localhost",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, self.flat)
+
+    def test_what_it_mirrors_still_holds_on_the_story_pages(self):
+        # The page states the pad and the mirror as consequences, so the
+        # facts underneath them are pinned where they live.
+        network = " ".join(read_text("references/network-mapping.md").split())
+        self.assertIn("map the observed family, pad the other with", network)
+        auth = " ".join(read_text("references/authentication-mapping.md").split())
+        self.assertIn("Never static, empty, or a list.", auth)
+        patterns = " ".join(read_text("references/transformation-patterns.md").split())
+        self.assertIn("mirror the actor's identity into BOTH", patterns)
+
+    def test_the_pad_values_are_pointed_at_not_restated(self):
+        # The first build listed the per-type pads and the never-padded
+        # fields here, a second copy nothing compared with the story
+        # pages. The page names the sections instead, and those are the
+        # index anchors the row test above already pins.
+        for restated in ("to_integer(0)", "IP_PROTOCOL_IP", "OUTCOME_UNKNOWN",
+                         "for booleans", "for ports", "never pads the source address"):
+            with self.subTest(restated=restated):
+                self.assertNotIn(restated, self.flat)
+        for anchor in ("Placeholder policy for the mandatory set",
+                       "Pad only where the placeholder is semantically EMPTY"):
+            with self.subTest(anchor=anchor):
+                self.assertGreaterEqual(self.flat.count(f'"{anchor}"'), 2,
+                                        "named in the index and in the pad paragraph")
+
+    def test_acceptance_by_another_validator_is_routed_away(self):
+        self.assertIn("## Not here", self.text)
+        self.assertIn("cortex-platform-correlation-author", self.flat)
+
+    def test_the_card_reaches_the_page_three_ways(self):
+        skill = read_text("SKILL.md")
+        scope = skill.split("## Scope", 1)[1].split("\n## ", 1)[0]
+        instrument = skill.split("## Called as an instrument", 1)[1].split("\n## ", 1)[0]
+        inputs = skill.split("## Inputs accepted", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("reading-modelled-data.md", scope)
+        self.assertIn("reading-modelled-data.md", instrument)
+        self.assertIn("Five standing commitments", instrument)
+        self.assertIn("READER question", inputs)

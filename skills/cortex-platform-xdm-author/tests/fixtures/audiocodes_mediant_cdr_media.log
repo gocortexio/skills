@@ -1,0 +1,8 @@
+<134>Nov 27 10:15:02 192.0.2.30 [S=1301] |CDRReportType |EPTyp |SIPCallId |SessionId |Orig |SourceIp |SourcePort |DestIp |DestPort |TransportType |SrcURI |DstURI |Durat |TrmReason |Caller |Callee 
+<134>Nov 27 10:15:02 192.0.2.30 [S=1302] |CALL_START |SBC |8c41d2f07a9b3e15@198.51.100.20 |5521873904|LCL |198.51.100.20 |5060 |203.0.113.7 |5060 |UDP |4401@example.com |2201@example.net |0 |GWAPP_NORMAL_CALL_CLEAR |user 4401 |
+<134>Nov 27 10:15:09 192.0.2.30 [S=1303] |MediaReportType |SIPCallId |Cid |MediaType |Coder |LocalRtpIp |LocalRtpPort |RemoteRtpIp |RemoteRtpPort |InPackets |OutPackets 
+<134>Nov 27 10:15:09 192.0.2.30 [S=1304] |MEDIA_START |8c41d2f07a9b3e15@198.51.100.20 |1 |audio |g711Alaw64k |192.0.2.50 |6000 |203.0.113.7 |7000 |0 |0 
+<134>Nov 27 10:15:51 192.0.2.30 [S=1305] |MediaReportType |SIPCallId |Cid |MediaType |Coder |LocalRtpIp |LocalRtpPort |RemoteRtpIp |RemoteRtpPort |InPackets |OutPackets 
+<134>Nov 27 10:15:51 192.0.2.30 [S=1306] |MEDIA_END |8c41d2f07a9b3e15@198.51.100.20 |1 |audio |g711Alaw64k |192.0.2.50 |6000 |203.0.113.7 |7000 |2100 |2099 
+<134>Nov 27 10:15:51 192.0.2.30 [S=1307] |CDRReportType |EPTyp |SIPCallId |SessionId |Orig |SourceIp |SourcePort |DestIp |DestPort |TransportType |SrcURI |DstURI |Durat |TrmReason |Caller |Callee 
+<134>Nov 27 10:15:51 192.0.2.30 [S=1308] |CALL_END |SBC |8c41d2f07a9b3e15@198.51.100.20 |5521873904|LCL |198.51.100.20 |5060 |203.0.113.7 |5060 |UDP |4401@example.com |2201@example.net |42 |GWAPP_NORMAL_CALL_CLEAR |user 4401 |

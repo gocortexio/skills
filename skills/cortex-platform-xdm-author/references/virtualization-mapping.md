@@ -239,6 +239,14 @@ administered device by IPv4 and carries no device name at all, so `vm.hostname` 
 an address. That is acceptable and is not padding: the field names the entity, and an
 address is what the source knows it by. It is not licence to synthesise a name.
 
+On a LOCAL record -- a command or configuration change the device logs about ITSELF -- the
+entity acted upon is the device that wrote the record. `vm.hostname` and
+`xdm.target.resource.name` take its identity, and neither is read by Extended Threat
+Intelligence. The XTI-matched fields do not: the device's address never goes to
+`xdm.target.ipv4` to complete this story or any other (the observer law, O6, in
+[hard-rules.md](hard-rules.md); ERR-037). The AAA example above is different: `dvc_ip`
+names the administered device, a party, so its `xdm.target.ipv4` stands.
+
 ## Outcome
 
 The analytic wants an outcome, and many command and audit records do not carry one.

@@ -40,6 +40,7 @@ def _load(name: str):
 _scaffold = _load("scaffold_rule")
 _profile = _load("profile_log")
 _lint = _load("lint_rule")
+_verify = _load("verify_rule")
 
 
 def _worksheet(fixture: str) -> dict:
@@ -517,3 +518,458 @@ class TestHttpLeavesAreGatedOnAnHttpLayer(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestObserverColumnsAreNeverSeededIntoAParty(unittest.TestCase):
+    """The observer law in the scaffolder (references/hard-rules.md).
+
+    Reproduced at 2.18.1 on a CEF sample carrying dvc, dvchost and src: the
+    scaffold wired dvc (the firewall) into xdm.source.ipv4 and dvchost into
+    xdm.source.ipv6, then listed the record's real src as "xdm.source.ipv4
+    already mapped". The result linted clean. Every value here is
+    fictional."""
+
+    CEF = (
+        "CEF:0|ExampleVendor|ExampleFW|1.0|100|Traffic allowed|3|dvc=192.0.2.10 "
+        "dvchost=fw01.example.net src=10.0.0.5 spt=51000 dst=203.0.113.9 dpt=443 "
+        "proto=TCP act=allow\n"
+        "CEF:0|ExampleVendor|ExampleFW|1.0|100|Traffic allowed|3|dvc=192.0.2.10 "
+        "dvchost=fw01.example.net src=10.0.0.6 spt=51001 dst=203.0.113.10 dpt=443 "
+        "proto=TCP act=allow\n"
+        "CEF:0|ExampleVendor|ExampleFW|1.0|101|Admin login|5|dvc=192.0.2.10 "
+        "dvchost=fw01.example.net suser=admin src=10.0.0.7 act=login outcome=success\n"
+    )
+
+    @classmethod
+    def setUpClass(cls):
+        ws = _profile.profile("cef.log", cls.CEF)
+        cls.rule = _scaffold.scaffold(ws, "Example", "FW", "example_fw_raw", 3)
+
+    def test_the_device_name_goes_to_the_observer(self):
+        self.assertIn("xdm.observer.name = tmp_dvchost", self.rule)
+
+    def test_the_real_source_is_wired(self):
+        self.assertIn("xdm.source.ipv4 = tmp_src", self.rule)
+        self.assertNotIn("src                          -- xdm.source.ipv4 already mapped",
+                         self.rule)
+
+    def test_no_device_column_reaches_a_party_field(self):
+        for line in self.rule.splitlines():
+            if line.strip().startswith("xdm.") and ("tmp_dvc" in line):
+                with self.subTest(line=line):
+                    self.assertTrue(line.strip().startswith("xdm.observer."), line)
+
+    def test_the_device_address_is_listed_with_the_reason(self):
+        self.assertIn("dvc                          -- the reporting device's address",
+                      self.rule)
+
+    def test_the_scaffold_lints_with_no_observer_finding(self):
+        ids = [v["rule_id"] for v in _lint.lint(self.rule)]
+        self.assertNotIn("ERR-037", ids)
+        self.assertNotIn("WARN-062", ids)
+
+    def test_an_ambiguous_column_is_asked_about_not_routed(self):
+        # Fix round F25: origin, device_ip and relay_ip MAY name the device
+        # and name a party in some feeds, so the scaffold asks.
+        ws = _profile.profile("amb.jsonl",
+                              '{"origin": "192.0.2.30", "relay_ip": "192.0.2.31", "src": "10.0.0.9"}\n'
+                              '{"origin": "192.0.2.32", "relay_ip": "192.0.2.31", "src": "10.0.0.8"}\n')
+        rule = _scaffold.scaffold(ws, "Example", "App", "example_app_raw", 3)
+        self.assertNotIn("= tmp_origin", rule)
+        self.assertNotIn("= tmp_relay_ip", rule)
+        self.assertEqual(rule.count("MAY name the reporting device"), 2)
+
+    def test_a_resident_agent_column_is_listed_not_seeded(self):
+        ws = _profile.profile("agent.jsonl",
+                              '{"agentIpV4": "192.0.2.20", "src": "10.0.0.9"}\n'
+                              '{"agentIpV4": "192.0.2.21", "src": "10.0.0.8"}\n')
+        rule = _scaffold.scaffold(ws, "Example", "EDR", "example_edr_raw", 3)
+        self.assertNotIn("= tmp_agentipv4", rule)
+        self.assertIn("the host an on-host agent runs on", rule)
+
+
+class TestNatTranslationIsNotAutoWired(unittest.TestCase):
+    """FortiGate tranip: trandisp, not the key, says which side was
+    rewritten, and the bundle's own fixture pairs trandisp="snat" with an
+    address reading as the firewall's own egress. The Fortinet content pack
+    leaves it NOT MAPPED; the scaffold now does too, with the reason."""
+
+    def test_tranip_is_listed_not_wired(self):
+        rule = _make("fortinet_fortigate_traffic.log")
+        self.assertNotIn("xdm.intermediate.ipv4 = tmp_tranip", rule)
+        self.assertIn("NAT translation: trandisp, not the key", rule)
+
+
+class TestSemicolonScaffold(unittest.TestCase):
+    """2.20.0: a semicolon (or comma, or key: value;) source is scaffolded
+    with one Recipe 17 regextract per field from _raw_log, never as bare
+    column reads, and the scaffold still lints clean (it refuses to print
+    otherwise). The values are proved by evaluating the rule offline."""
+
+    def _rule_and_values(self, fixture: str) -> tuple:
+        rule = _make(fixture)
+        text = (FIXTURES / fixture).read_text(encoding="utf-8")
+        lines = [ln for ln in text.splitlines() if ln.strip()]
+        return rule, [_verify.evaluate_rule(rule, {"_raw_log": ln}) for ln in lines]
+
+    def _errors(self, rule: str) -> list:
+        return [v["rule_id"] for v in _lint.lint(rule) if v["severity"] == "error"]
+
+    def test_kv_semicolon_extracts_by_key(self):
+        rule, outs = self._rule_and_values("semicolon_kv.log")
+        self.assertEqual(self._errors(rule), [])
+        self.assertIn(_scaffold._kv_regex("src", {"pair": "=", "delimiter": ";"}), rule)
+        self.assertNotIn("tmp_src = src", rule)
+        self.assertEqual(outs[0].get("xdm.source.ipv4"), "192.0.2.10")
+        self.assertEqual(outs[0].get("xdm.source.port"), 51544)
+        self.assertEqual(outs[1].get("xdm.source.user.username"), "bob")
+
+    def test_syslog_kv_body_is_anchored_on_the_key(self):
+        rule, outs = self._rule_and_values("semicolon_kv_syslog.log")
+        self.assertEqual(self._errors(rule), [])
+        self.assertNotIn("ERR-030", [v["rule_id"] for v in _lint.lint(rule)])
+        self.assertIn(_scaffold._kv_regex("src", {"pair": "=", "delimiter": ";"}), rule)
+        self.assertIn("payload is key/value pairs", rule)
+        self.assertEqual(outs[1].get("xdm.target.ipv4"), "198.51.100.21")
+
+    def test_colon_kv_body(self):
+        rule, outs = self._rule_and_values("colon_kv_syslog.log")
+        self.assertEqual(self._errors(rule), [])
+        shape = _worksheet("colon_kv_syslog.log")["kv_shape"]
+        self.assertIn(_scaffold._kv_regex("src", shape), rule)
+        self.assertEqual([o.get("xdm.source.ipv4") for o in outs],
+                         ["192.0.2.10", "192.0.2.11", "192.0.2.12"])
+
+    def _expr(self, key, shape, line, fmt="kv-semicolon"):
+        expr = _scaffold._extract_expr(fmt, key, shape)
+        return _verify.Evaluator({"_raw_log": line}, False).eval(_verify.parse_expr(expr))
+
+    def test_a_key_after_any_prelude_punctuation(self):
+        # The profiler reads these first keys, so must the rule.
+        for shape, line, key, want in (
+            ({"pair": "=", "delimiter": " "}, "relay <189>timestamp=1781583407 devname=fw", "timestamp", "1781583407"),
+            ({"pair": "=", "delimiter": ","}, "audit:user=alice,src=192.0.2.1", "user", "alice"),
+            ({"pair": "=", "delimiter": ";"}, "id|user=alice;src=192.0.2.1", "user", "alice"),
+        ):
+            self.assertEqual(self._expr(key, shape, line, "syslog-3164"), want, line)
+
+    def test_the_recorded_closer_ends_the_list(self):
+        shape = {"pair": ":", "delimiter": ";", "closer": "]"}
+        line = '<134>Nov 27 10:00:09 gw01 GW - [rule:"14"; product:"Example Gateway; Firewall"]'
+        self.assertEqual(self._expr("product", shape, line), "Example Gateway; Firewall")
+        shape = {"pair": "=", "delimiter": ",", "closer": ")"}
+        line = "(Task=vty0, Ip=192.0.2.5, Command=display (x))"
+        self.assertEqual(self._expr("Command", shape, line), "display (x)")
+        self.assertEqual(self._expr("Ip", shape, line), "192.0.2.5")
+
+    def test_without_a_list_a_closer_is_text(self):
+        shape = {"pair": "=", "delimiter": ";", "closer": None}
+        self.assertEqual(self._expr("msg", shape, "src=192.0.2.1;msg=step 1) done;user=bob"), "step 1) done")
+        self.assertEqual(self._expr("data", shape, 'src=192.0.2.1;data={a:{b:1}};user=bob'), "{a:{b:1}}")
+        self.assertEqual(self._expr("msg", shape, "src=192.0.2.2;msg=thanks :);user=amy"), "thanks :)")
+
+    def test_a_space_delimited_value_reads_as_the_profiler_reads_it(self):
+        shape = {"pair": "=", "delimiter": " "}
+        line = '<165>1 2026-11-27T10:00:00+00:00 srx1 RT_FLOW - - [junos@2636 policy-name="allow-web" src="192.0.2.1"] done'
+        self.assertEqual(self._expr("policy-name", shape, line, "syslog-5424"), "allow-web")
+        self.assertEqual(self._expr("src", shape, line, "syslog-5424"), "192.0.2.1")
+        line = "<189>Nov 27 10:00:00 fw01 date=2026-11-27 ua=Mozilla\"5 user=alice srcip=192.0.2.1"
+        self.assertEqual(self._expr("ua", shape, line, "syslog-3164"), "Mozilla5")
+        self.assertEqual(self._expr("user", shape, line, "syslog-3164"), "alice")
+
+    def test_a_key_inside_an_earlier_quoted_value_is_skipped(self):
+        shape = {"pair": "=", "delimiter": ";"}
+        self.assertEqual(self._expr("user", shape, 'msg="failed for user=evil";user=alice'), "alice")
+
+    def test_a_key_inside_an_earlier_unquoted_value_is_skipped(self):
+        # A URL query, a DN or a message the source does not control must
+        # not set the field: on a comma or semicolon line a key follows the
+        # delimiter, or is the line's first key.
+        shape = {"pair": "=", "delimiter": ";"}
+        self.assertEqual(self._expr("user", shape, "src=192.0.2.1;url=/login?user=evil&x=1;user=alice"), "alice")
+        self.assertEqual(self._expr("user", shape, "src=192.0.2.1;msg=Login failed for user=evil;user=alice"), "alice")
+        self.assertEqual(self._expr("uid", shape, "user=uid=bob,ou=people;uid=1001"), "1001")
+        shape = {"pair": ":", "delimiter": ";"}
+        line = "<134>Nov 27 10:00:01 gw01 ExampleGW: note: from src: 203.0.113.9 blocked; src: 192.0.2.10; dst: 198.51.100.20;"
+        self.assertEqual(self._expr("dst", shape, line), "198.51.100.20")
+
+    def test_a_stray_quote_does_not_hide_later_fields(self):
+        shape = {"pair": "=", "delimiter": ";"}
+        line = 'src=192.0.2.1;dev=Monitor 27";user=alice;act=allow'
+        # The unquote step strips every quote, an inch mark included
+        # (Recipe 17 says so); what matters is that the fields after it read.
+        self.assertEqual(self._expr("dev", shape, line), "Monitor 27")
+        self.assertEqual(self._expr("user", shape, line), "alice")
+        self.assertEqual(self._expr("act", shape, line), "allow")
+
+    def test_a_multi_word_key_is_not_matched_inside_a_longer_one(self):
+        shape = {"pair": "=", "delimiter": ","}
+        line = "ok, Device IP Address=192.0.2.3, IP Address=192.0.2.8, User=alice"
+        self.assertEqual(self._expr("IP Address", shape, line), "192.0.2.8")
+        self.assertEqual(self._expr("Device IP Address", shape, line), "192.0.2.3")
+        self.assertEqual(self._expr("Name", {"pair": "=", "delimiter": ";"},
+                                    "a=1;Device Name=fw1;Name=alice"), "alice")
+
+    def test_a_delimiter_inside_a_value_is_kept(self):
+        shape = {"pair": "=", "delimiter": ","}
+        self.assertEqual(self._expr("groups", shape, "groups=admins,users,src=192.0.2.1"), "admins,users")
+
+    def test_a_colon_value_holding_a_drive_letter(self):
+        shape = {"pair": ":", "delimiter": ";"}
+        line = r"paths: C:\a; D:\b; src: 192.0.2.1; act: allow;"
+        self.assertEqual(self._expr("paths", shape, line), r"C:\a; D:\b")
+
+    def test_keys_that_differ_only_by_case_are_flagged(self):
+        text = "Src=192.0.2.1;src=192.0.2.2;user=alice\nSrc=192.0.2.3;src=192.0.2.4;user=bob\n"
+        ws = _profile.profile("<mem>", text)
+        rule = _scaffold.scaffold(ws, "Acme", "Demo", "acme_demo_raw", 3)
+        self.assertIn("Src / src", rule)
+        self.assertIn("regextract folds case", rule)
+
+    def test_a_repeated_key_and_a_mixed_sample_are_flagged(self):
+        text = ("Step=11001;Step=11017;src=192.0.2.1;user=alice\n"
+                "Step=11001;Step=11017;src=192.0.2.2;user=bob\n"
+                "src=192.0.2.3 dst=198.51.100.1 user=carol act=login\n")
+        ws = _profile.profile("<mem>", text)
+        rule = _scaffold.scaffold(ws, "Acme", "Demo", "acme_demo_raw", 3)
+        self.assertIn("Step", ws["kv_shape"]["repeated_keys"])
+        self.assertIn("appears more than once on a line", rule)
+        self.assertIn("some lines read as", rule)
+
+    def test_a_repeated_column_name_is_left_to_the_author(self):
+        text = "time;FUTURE_USE;src;FUTURE_USE;user\n2026-11-27;a;192.0.2.1;b;bob\n2026-11-28;c;192.0.2.2;d;amy\n"
+        ws = _profile.profile("<mem>", text)
+        rule = _scaffold.scaffold(ws, "Acme", "Demo", "acme_demo_raw", 3)
+        self.assertIn("names this column more than once", rule)
+
+    def test_a_headerless_row_message_is_never_mapped(self):
+        for text in ("2026-11-27T10:00:00,192.0.2.1,bob,allow,Session opened\n" * 3,
+                     "2026-11-27T10:00:00;192.0.2.1;bob;login;success;x\n" * 3):
+            ws = _profile.profile("<mem>", text)
+            rule = _scaffold.scaffold(ws, "Acme", "Demo", "acme_demo_raw", 3)
+            self.assertNotIn("tmp_message", rule)
+            self.assertIn("kept by the profiler for its story scan", rule)
+
+    def test_a_quoted_cell_after_a_space(self):
+        expr = _scaffold._extract_expr("ssv", "c", None, ["a", "b", "c", "d"])
+        got = _verify.Evaluator({"_raw_log": '2026-11-27; 192.0.2.1; "a;b"; bob'}, False).eval(_verify.parse_expr(expr))
+        self.assertEqual(got, "a;b")
+
+    def test_positional_by_index(self):
+        rule, outs = self._rule_and_values("semicolon_positional.ssv")
+        self.assertEqual(self._errors(rule), [])
+        self.assertIn(_scaffold._position_regex(1, ";"), rule)
+        # The header row maps as data, which is why the scaffold says so.
+        self.assertIn("drop it in the filter", rule)
+        self.assertEqual(outs[1].get("xdm.source.ipv4"), "192.0.2.10")
+        self.assertEqual(outs[2].get("xdm.target.ipv4"), "198.51.100.21")
+
+    def test_headerless_columns_are_left_to_the_author(self):
+        # col_1, col_2, ... name nothing, so no anchor matches and every
+        # column is a TODO, never a guessed mapping.
+        rule = _make("semicolon_positional_headerless.ssv")
+        self.assertEqual(self._errors(rule), [])
+        self.assertIn("col_2                        -- no XDM anchor match", rule)
+        self.assertNotIn("drop it in the filter", rule)
+
+
+class TestSemicolonScaffoldThirdReview(unittest.TestCase):
+    """The third 2.20.0 review's rule-side inputs."""
+
+    def _expr(self, key, shape, line, fmt="kv-semicolon"):
+        expr = _scaffold._extract_expr(fmt, key, shape)
+        return _verify.Evaluator({"_raw_log": line}, False).eval(_verify.parse_expr(expr))
+
+    def test_a_space_line_key_never_matches_mid_value(self):
+        shape = {"pair": "=", "delimiter": " "}
+        line = "<134>Nov 27 10:00:00 px01 app: src=192.0.2.9 msg=hello:user=evil user=alice act=deny"
+        self.assertEqual(self._expr("user", shape, line, "syslog-3164"), "alice")
+        line = "<134>Nov 27 10:00:00 px01 app: src=192.0.2.9 url=/s(user=evil) user=alice"
+        self.assertEqual(self._expr("user", shape, line, "syslog-3164"), "alice")
+
+    def test_a_key_inside_the_first_value_is_never_the_first_key(self):
+        shape = {"pair": "=", "delimiter": ";"}
+        self.assertIsNone(self._expr("user", shape, "url=/login?user=evil;src=192.0.2.1"))
+        self.assertEqual(self._expr("src", shape, '<165>1 2026-11-27T10:00:00+00:00 h a - - [meta n="1"] src=192.0.2.1;dst=198.51.100.2'), "192.0.2.1")
+
+    def test_a_line_quoted_whole(self):
+        shape = {"pair": "=", "delimiter": ";"}
+        self.assertEqual(self._expr("src", shape, '"src=192.0.2.1;user=alice;act=allow"'), "192.0.2.1")
+        shape = {"pair": "=", "delimiter": " "}
+        line = '<134>Nov 27 10:00:01 h app: "src=192.0.2.1 dst=198.51.100.1 user=alice act=allow"'
+        self.assertEqual(self._expr("src", shape, line, "syslog-3164"), "192.0.2.1")
+        self.assertEqual(self._expr("user", shape, line, "syslog-3164"), "alice")
+
+    def test_doubled_quotes_do_not_stall_the_scan(self):
+        shape = {"pair": "=", "delimiter": ";"}
+        line = 'src=192.0.2.1;ua="Mozilla ""x"";203.0.113.66";user=alice'
+        self.assertEqual(self._expr("user", shape, line), "alice")
+        self.assertEqual(self._expr("ua", shape, line), "Mozilla x;203.0.113.66")
+
+    def test_positional_doubled_quotes_and_no_backtracking(self):
+        import time
+        line = '2026-11-27T10:01:00;"Mozilla ""x"";203.0.113.66;admin";192.0.2.9;alice;deny'
+        expr = _scaffold._extract_expr("ssv", "c", None, ["a", "b", "c", "d", "e"])
+        got = _verify.Evaluator({"_raw_log": line}, False).eval(_verify.parse_expr(expr))
+        self.assertEqual(got, "192.0.2.9")
+        long_line = ";".join(['"x"'] * 3 + ["y" * 300] * 30)
+        expr = _scaffold._extract_expr("ssv", "z", None, [f"c{i}" for i in range(40)] + ["z"])
+        start = time.time()
+        _verify.Evaluator({"_raw_log": long_line}, False).eval(_verify.parse_expr(expr))
+        self.assertLess(time.time() - start, 2.0)
+
+    def test_an_empty_colon_value_ends_the_previous_one(self):
+        shape = {"pair": ":", "delimiter": ";"}
+        self.assertEqual(self._expr("rule", shape, "rule: 9; note:; src: 192.0.2.1;"), "9")
+
+    def test_escaped_quotes_are_flagged(self):
+        text = ('<134>Nov 27 10:00:09 gw01 app: src=192.0.2.1 msg="hello \\" user=evil" user=alice act=deny\n'
+                '<134>Nov 27 10:00:10 gw01 app: src=192.0.2.2 msg="ok" user=bob act=allow\n')
+        ws = _profile.profile("<mem>", text)
+        rule = _scaffold.scaffold(ws, "Acme", "Demo", "acme_demo_raw", 3)
+        self.assertIn("backslash-escaped quote", rule)
+
+
+class TestSemicolonScaffoldFourthReview(unittest.TestCase):
+    """The fourth 2.20.0 review's rule-side inputs."""
+
+    def _expr(self, key, shape, line, fmt="kv-semicolon"):
+        expr = _scaffold._extract_expr(fmt, key, shape)
+        return _verify.Evaluator({"_raw_log": line}, False).eval(_verify.parse_expr(expr))
+
+    def test_a_colon_key_needs_a_space_or_a_quote_after_it(self):
+        shape = {"pair": ":", "delimiter": ";"}
+        line = "rule: 9; note: see x;src:203.0.113.66; src: 192.0.2.10; dst: 198.51.100.20;"
+        self.assertEqual(self._expr("src", shape, line), "192.0.2.10")
+        self.assertEqual(self._expr("note", shape, "rule: 9; note:; src: 192.0.2.1;"), "")
+
+    def test_a_space_line_key_straight_after_a_quoted_value(self):
+        shape = {"pair": "=", "delimiter": " "}
+        line = '<134>Nov 27 10:00:00 asm1 ASM:unit_hostname="bigip1",management_ip_address="192.0.2.5",src="192.0.2.9"'
+        self.assertEqual(self._expr("management_ip_address", shape, line, "syslog-3164"), "192.0.2.5")
+        self.assertEqual(self._expr("src", shape, line, "syslog-3164"), "192.0.2.9")
+
+    def test_an_empty_segment_ends_a_value(self):
+        shape = {"pair": "=", "delimiter": ";"}
+        self.assertEqual(self._expr("a", shape, "a=1;;b=2;c=3"), "1")
+
+    def test_prelude_keys_are_left_to_the_author(self):
+        text = ('<134>Nov 27 10:00:00 app01 java: [requestId=7f3a traceId=91bc] user=alice, action=login, result=failure, src=192.0.2.1\n'
+                '<134>Nov 27 10:00:01 app01 java: [requestId=8a4b traceId=02cd] user=bob, action=login, result=success, src=192.0.2.2\n')
+        ws = _profile.profile("<mem>", text)
+        rule = _scaffold.scaffold(ws, "Acme", "Demo", "acme_demo_raw", 3)
+        self.assertIn("requestId", ws["kv_shape"].get("prelude_keys", []))
+        self.assertIn("before the list's first key", rule)
+
+    def test_no_pattern_backtracks_on_a_long_line_without_its_key(self):
+        import time
+        shapes = ({"pair": "=", "delimiter": ";"}, {"pair": "=", "delimiter": " "},
+                  {"pair": ":", "delimiter": ";", "closer": "]"})
+        lines = ('x="a""b""c""d""e""f""g""h""i""j""k""l""m""n""o""p""q""r"' * 6,
+                 "[a][b][c][d][e][f][g][h][i][j][k][l][m][n][o]" * 6 + " x=1",
+                 "x=" + "y " * 2000)
+        for shape in shapes:
+            for line in lines:
+                expr = _scaffold._extract_expr("kv-semicolon", "absentkey", shape)
+                start = time.time()
+                _verify.Evaluator({"_raw_log": line}, False).eval(_verify.parse_expr(expr))
+                self.assertLess(time.time() - start, 2.0, (shape, line[:40]))
+
+
+class TestRecipe17TenantFollowUp(unittest.TestCase):
+    """2.21.1: what the tenant probe follow-up and its review found in
+    2.20.0's captures, run through the offline evaluator."""
+
+    def _expr(self, key, shape, line, fmt="kv-semicolon"):
+        expr = _scaffold._extract_expr(fmt, key, shape)
+        got = _verify.Evaluator({"_raw_log": line}, False).eval(_verify.parse_expr(expr))
+        return got.strip() if isinstance(got, str) else got
+
+    SEMI = {"pair": "=", "delimiter": ";"}
+    COMMA = {"pair": "=", "delimiter": ","}
+    COLON = {"pair": ":", "delimiter": ";"}
+    SPACE = {"pair": "=", "delimiter": " "}
+
+    def test_a_quote_after_a_values_first_character_does_not_hide_later_keys(self):
+        for shape, line, fmt in ((self.SEMI, 'msg=5" pipe;user=bob;note=z', "kv-semicolon"),
+                                 (self.SEMI, 'msg=a "b;user=bob;note=z', "kv-semicolon"),
+                                 (self.COLON, 'msg: 5" pipe; user: bob; note: z; act: x', "kv-colon")):
+            with self.subTest(line=line):
+                self.assertEqual(self._expr("user", shape, line, fmt), "bob")
+                self.assertEqual(self._expr("note", shape, line, fmt), "z")
+
+    def test_an_empty_value_does_not_hide_the_next_key(self):
+        for shape, line, key, fmt in (
+            (self.SEMI, "src=192.0.2.1;note=;user=alice;act=allow", "user", "kv-semicolon"),
+            (self.COMMA, "src=192.0.2.1, note=, user=alice, act=allow", "user", "kv-comma"),
+            (self.COLON, "rule: 9; note:; src: 192.0.2.1; act: deny;", "src", "kv-colon"),
+            (self.SPACE, "<134>Nov 27 10:00:00 h app: src=192.0.2.1 note= user=alice act=allow", "user", "syslog-3164"),
+        ):
+            with self.subTest(line=line):
+                self.assertNotIn(self._expr(key, shape, line, fmt), (None, ""))
+        self.assertEqual(self._expr("note", self.SEMI, "src=192.0.2.1;note=;user=alice"), "")
+
+    def test_two_openers_never_walk_into_a_quoted_value(self):
+        self.assertEqual(self._expr("user", self.SEMI, 'a=1;filter=="x;user=evil";user=bob'), "bob")
+        self.assertEqual(self._expr("user", self.COLON, 'a: 1; note: :"x; user: evil"; user: bob', "kv-colon"), "bob")
+        self.assertEqual(self._expr("user", self.SEMI, "a==b;user=bob"), "bob")
+
+    def test_equals_never_stands_straight_before_a_first_key(self):
+        self.assertEqual(self._expr("uid", self.SEMI, "user=uid=bob,ou=people;uid=1001"), "1001")
+        self.assertIsNone(self._expr("uid", self.SEMI, "user=uid=bob,ou=people;src=192.0.2.1"))
+
+    def test_the_delimiter_path_is_tried_first(self):
+        # Trying the line's first key first read each of these wrongly, and
+        # was reverted before 2.21.1 merged.
+        line = ('<165>1 2026-11-27T10:00:00Z fw01 app - - [origin ip="192.0.2.5"] '
+                "src=192.0.2.1;ip=198.51.100.7;user=bob")
+        self.assertEqual(self._expr("ip", self.SEMI, line, "syslog-5424"), "198.51.100.7")
+        self.assertEqual(self._expr("user", self.SEMI, 'msg: "user=evil";user=alice;src=192.0.2.1;act=allow'), "alice")
+        line = ("<134>Nov 27 10:00:00 fw01 app: Source User=CORP\\svc;User=alice;"
+                "src=192.0.2.1;dst=198.51.100.1;act=deny")
+        self.assertEqual(self._expr("User", self.SEMI, line, "syslog-3164"), "alice")
+        self.assertEqual(self._expr("Name", self.SEMI, "Rule Name=r1;Name=x"), "x")
+        self.assertEqual(self._expr("user", self.COLON, "msg: Login failed for user: evil; user: alice; act: deny", "kv-colon"), "alice")
+
+    def test_a_repeated_key_reads_its_first_occurrence_after_a_delimiter(self):
+        self.assertEqual(self._expr("user", self.SEMI, "src=1;user=a;x=1;user=b"), "a")
+        self.assertEqual(self._expr("user", self.SEMI, "user=a;x=1;user=b"), "b",
+                         "the line's first key, repeated, reads its second occurrence: Recipe 17 says so")
+
+
+class TestRecipe17CasePin(unittest.TestCase):
+    """2.21.1: a key the sample carries in two cases pins its case with a
+    scoped (?-i:...), which a tenant honoured on 2026-11-27 (P8)."""
+
+    def _ev(self, expr, line):
+        return _verify.Evaluator({"_raw_log": line}, False).eval(_verify.parse_expr(expr))
+
+    def test_a_pinned_key_reads_its_own_case(self):
+        shape = {"pair": "=", "delimiter": ";"}
+        upper = _scaffold._extract_expr("kv-semicolon", "Name", shape, pin_case=True)
+        lower = _scaffold._extract_expr("kv-semicolon", "name", shape, pin_case=True)
+        for line in ("name=lower;Name=upper", "src=1;Name=upper;name=lower"):
+            with self.subTest(line=line):
+                self.assertEqual(self._ev(upper, line), "upper")
+                self.assertEqual(self._ev(lower, line), "lower")
+
+    def test_an_unpinned_key_still_folds(self):
+        shape = {"pair": "=", "delimiter": ";"}
+        expr = _scaffold._extract_expr("kv-semicolon", "src", shape)
+        self.assertNotIn("(?-i:", expr)
+        self.assertEqual(self._ev(expr, "SRC=192.0.2.1;user=a"), "192.0.2.1")
+
+    def test_the_scaffold_pins_only_the_case_twins(self):
+        text = "Src=192.0.2.1;src=192.0.2.2;user=alice\nSrc=192.0.2.3;src=192.0.2.4;user=bob\n"
+        ws = _profile.profile("<mem>", text)
+        rule = _scaffold.scaffold(ws, "Acme", "Demo", "acme_demo_raw", 3)
+        self.assertIn("(?-i:Src)", rule)
+        self.assertNotIn("(?-i:user)", rule)
+        self.assertIn("pins its key's case", rule)
+
+    def test_the_scoped_form_is_the_one_the_verifier_can_read(self):
+        # The tenant also honoured a leading (?-i), but Python's re refuses
+        # the unscoped minus flag, so the scaffold never writes it.
+        shape = {"pair": "=", "delimiter": ";"}
+        expr = _scaffold._extract_expr("kv-semicolon", "Name", shape, pin_case=True)
+        self.assertNotIn('"(?-i)', expr)

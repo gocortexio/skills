@@ -72,6 +72,17 @@ filter
   changes nothing -- the origin host (`web01`, the token before `sudo:`) and
   the command are still recovered. Verify against both a direct and a
   relay-prepended copy of the line.
+- The host is both the observer and the party. The Linux host wrote the
+  record about a command run on itself, so it is `xdm.observer.name` and
+  `xdm.source.host.hostname` at once: the resident-agent carve-out of the
+  observer law in [hard-rules.md](../hard-rules.md). Neither field is read by
+  Extended Threat Intelligence, so the linter judges neither, but the
+  carve-out is DECLARED for a reader: a rule built from this one carries
+  `//   xdm.source.host.hostname -- gate none; class sudo command; role
+  resident agent` under OBSERVER AS PARTY in its header. The
+  name is NOT mirrored into `xdm.source.host.fqdn`, which XTI matches and
+  where an observer-derived name is refused gated, declared or not
+  (ERR-037).
 - Actor vs target. The invoking user (`alice`) is `xdm.source.user.*`; the
   command ran AS root, so `root` is `xdm.target.user.*`; the command itself is
   `xdm.target.process.command_line` (the process the event acts upon).

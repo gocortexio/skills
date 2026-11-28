@@ -9,7 +9,7 @@
 // Generated via
 // GOCORTEX_SKILLS_MODEL="<model id>"
 // GOCORTEX_SKILLS_SKILL_NAME="cortex-platform-xdm-author"
-// GOCORTEX_SKILLS_SKILL_VERSION="2.15.0"
+// GOCORTEX_SKILLS_SKILL_VERSION="2.23.1"
 // GOCORTEX_SKILLS_SKILL_WARNING_COUNT="<lint warning count>"
 // GOCORTEX_SKILLS_SOURCE_BASIS="<spec-backed | sample-only>"
 //
@@ -35,9 +35,13 @@
 // FIELD MAPPING" for parsing rules. Group related rows with short
 // sub-headings: Observer, Event identity, Source, Target, Alert, etc.)
 //
-// Observer
+// Observer -- the device that wrote, relayed or collected the record. Its
+// identity lives HERE and in no XTI-matched field (the observer law,
+// references/hard-rules.md; ERR-037).
 //   (hardcoded)           -> xdm.observer.vendor
 //   (hardcoded)           -> xdm.observer.product
+//   <syslog envelope host / devname / dvchost> -> xdm.observer.name (its address only when no name exists)
+//   <device serial / devid>                    -> xdm.observer.unique_identifier (never an address)
 //
 // Event identity
 //   <vendor_field_1>      -> xdm.event.id, xdm.alert.original_alert_id
@@ -49,7 +53,8 @@
 //   <vendor_src_host>     -> xdm.source.host.hostname, xdm.source.host.fqdn
 //   <vendor_src_user>     -> xdm.source.user.username, xdm.source.user.upn
 //
-// Target identity (mirror from source if this is a one-sided detection)
+// Target identity (mirror from source only for a one-sided detection whose
+// single actor is a party -- never the device that wrote the record)
 //   <vendor_tgt_ip>       -> xdm.target.ipv4
 //   <vendor_tgt_host>     -> xdm.target.host.hostname
 //   <vendor_tgt_user>     -> xdm.target.user.username
@@ -63,9 +68,39 @@
 // Description
 //   composed               -> xdm.event.description (concat of identifying fields)
 //
+// OBSERVER AS PARTY -- only where the device that wrote the record is a party
+// to it: one row per field and record class, on ONE line. Roles: G2, the
+// source of a connection it initiates; G3, its own interface on a flow or
+// tunnel record -- each written inside if(<record-class temp> ...) in that
+// field's own assignment; and resident agent, an agent standing for the host
+// it runs on, on a host-scoped record. A resident agent row answers WARN-062
+// for a device column in that field and lets it count for the story; it
+// excuses nothing in a host.fqdn or xdm.intermediate.* field or a mirror, and
+// a value derived from the syslog envelope still needs the gate. The class is
+// the xdm.event.original_event_type (or xdm.event.type) value the rule assigns
+// to those records, exactly: verify_rule.py --observer matches it case-folded,
+// and a description of the class matches nothing. Delete the section when
+// there is none.
+//   <xti field>           -- gate <record-class temp>; class <event type value>; role <role>
+//   for example: xdm.source.ipv4 -- gate tmp_is_aaa; class SYS-5-RADIUS_REQ; role G2
+//
+// NAMED PARTIES -- a party the record names only on some record classes (a
+// collector or logging host named as the record's subject, an HA or mobility
+// peer), mapped gated on that class, so a reader does not take it for the
+// device. One row each; delete the section when there is none.
+//   <xdm field>           -- gate <record-class temp>; class <event type value>; party <what it is>
+//
+// NOTES
+//   <what a reviewer needs that no row above says: where the device's identity
+//   went and why, a source that double-logs, a deployment assumption>
+//
 // NOT MAPPED
 //   <vendor_field_X>      -- <reason, e.g. "no XDM_CONST matches; vendor classification only">
 //   <vendor_field_Y>      -- <reason, e.g. "tenant identifier; implicit from dataset">
+//   <vendor_field_Z>      -- <reason>; a data model query over this dataset reads it as
+//                            <vendor>_<product>_raw.<vendor_field_Z>
+//   xdm.source.ipv4       -- (only on a record with no client) <why the record carries none>;
+//                            never the reporting device's address
 //   _time                 -- Cortex sets _time automatically in MODEL rules
 //   xdm.alert.mitre_techniques -- (only if _gc_raw dataset) WARN-023 blocking on _gc_raw; mitre_tactics only
 //

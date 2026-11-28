@@ -1,0 +1,2 @@
+<134>Nov 27 10:00:00 gw01 examplegw[4417]: src=192.0.2.10; srcport=51544; dst=198.51.100.20; dstport=443; user=alice; action=allow; msg=Session opened;
+<134>Nov 27 10:00:05 gw01 examplegw[4417]: src=192.0.2.11; srcport=40122; dst=198.51.100.21; dstport=53; user=bob; action=deny; msg="Blocked; policy dns";

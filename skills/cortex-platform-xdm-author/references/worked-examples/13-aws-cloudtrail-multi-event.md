@@ -79,13 +79,15 @@ filter
     // Identity mirror (recommended tier): same derivations, appended beside user.* -- never instead of it.
     xdm.source.identity.username = tmp_uid_name,
     xdm.source.user.upn = if(
+        tmp_uid_name = null, null,
         tmp_uid_name contains "@", tmp_uid_name,
-        tmp_uid_name != null and tmp_account != null, concat(tmp_uid_name, "@", tmp_account, ".aws"),
-        tmp_uid_name != null, concat(tmp_uid_name, "@aws")),
+        tmp_account != null, concat(tmp_uid_name, "@", tmp_account, ".aws"),
+        concat(tmp_uid_name, "@aws")),
     xdm.source.identity.upn = if(
+        tmp_uid_name = null, null,
         tmp_uid_name contains "@", tmp_uid_name,
-        tmp_uid_name != null and tmp_account != null, concat(tmp_uid_name, "@", tmp_account, ".aws"),
-        tmp_uid_name != null, concat(tmp_uid_name, "@aws")),
+        tmp_account != null, concat(tmp_uid_name, "@", tmp_account, ".aws"),
+        concat(tmp_uid_name, "@aws")),
     xdm.source.user.identity_type = if(
         tmp_uid_type contains "Service", XDM_CONST.IDENTITY_TYPE_MACHINE,
         tmp_uid_type = "Root", XDM_CONST.IDENTITY_TYPE_BUILTIN,
@@ -153,9 +155,11 @@ NOT MAPPED
   requestParameters.* / responseElements.* (beyond ConsoleLogin) -- per-service
                       free-form; map a specific field only when a worked target
                       exists (e.g. a bucket name -> xdm.target.resource)
-  resources[] -- an array of acted-on resources; reach an element with
-                      arrayindex(json_extract_array(...), N), map the ARN to a
-                      target field when a single clear resource applies
+  resources[] -- an array of acted-on resources; read element N's ARN with
+                      json_extract_scalar(_raw_log, "$.resources[N].ARN")
+                      (arrayindex over json_extract_array keeps a string's
+                      JSON quotes), and map it to a target field when a
+                      single clear resource applies
   additionalEventData / tlsDetails -- session / TLS metadata with no primary
                       XDM home; retain in the raw record
   cloud.service (CLOUD_SERVICE_TYPE) -- not completable; raw service (eventSource)

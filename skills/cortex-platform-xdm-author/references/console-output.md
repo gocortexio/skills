@@ -39,10 +39,10 @@ The squirrel appears on ALL THREE. It is the mark of the method, so anyone glanc
 screen knows whose run this is without reading a word. What distinguishes a stop from a stage
 change is the FILL and the headline beside the squirrel, not its presence.
 
-STAGE is what a standalone skill announces where the harness announces a PHASE. The art is the
-same and only the headline word differs, because the boundary being marked is this skill's own
-workflow rather than the harness's sequence. When this skill is invoked BY the harness, the harness
-announces its phases and this skill announces its stages inside them; the two do not compete.
+STAGE is what this skill announces, because the boundary being marked is its own workflow. A
+workflow that calls this skill may announce its own steps in the same art under a different
+headline word; when this skill runs inside one, the caller announces its steps and this skill
+announces its stages inside them, and the two do not compete.
 
 The right edge is deliberately left open, so a long stage name cannot knock the box out of
 alignment. Copy the rules exactly; they are 80 characters.

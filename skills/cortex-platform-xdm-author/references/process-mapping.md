@@ -59,7 +59,35 @@ id) so a colliding number from another provider cannot be mis-classified.
   access / remote-thread injection) is the target: `xdm.target.process.*`.
 - For a local endpoint / EDR process, the command the process ran is
   `xdm.source.process.command_line`. Use `xdm.target.process.command_line` for a
-  process the event acts upon (a child launched or terminated).
+  process the event acts upon (a child terminated, or a child launched on a
+  record that names its creator separately, below).
+
+A PROCESS CREATE comes in two shapes, and the shape decides the side:
+
+- The record's subject IS the new process, and its creator appears only as a
+  parent id or parent image (Sysmon 1, Windows 4688, a Linux `execve`): the new
+  process is the source, `xdm.source.process.*`. That is this bundle's
+  convention, and upstream's Sysmon rule's; upstream's own 4688 rule puts the
+  new process on the target, so upstream offers no single convention to cite.
+- The record names the creator AND the process it created as separate entities
+  (an EDR record with an initiating process beside the new one): the creator is
+  the source and the created process the target, as the rule above says.
+
+EITHER WAY, THE CREATED PROCESS'S IMAGE HASH IS ON THE TARGET. Extended Threat
+Intelligence (XTI) matches process hashes only in
+`xdm.target.process.executable.sha256` and `.md5`
+([xti-mapping.md](xti-mapping.md)), never on the source. So on the first shape
+the new process's image hash is written to BOTH sides: to
+`xdm.source.process.executable.*`, beside the rest of the source process, where
+content already reads it, and ALSO to `xdm.target.process.executable.*`, gated
+on the process-create record class (owner decision O8, 2026-11-11). Nothing
+else of the new process is copied to the target. A CREATOR's hash never goes
+there: on the second shape the target hash is the created process's own. Where
+one hash field names a different object on each record class, as Sysmon's
+`Hashes` does, the source write is gated on the class too, so no process field
+takes a loaded image's or a file's hash (the hash recipe below).
+WARN-063 asks about a process-create statement whose source image hash reaches
+no target hash field.
 
 ## Process family (map when present)
 
@@ -81,8 +109,17 @@ id) so a colliding number from another provider cannot be mis-classified.
 | `xdm.source.process.is_injected` | Boolean (Sysmon 25 process tampering). |
 | `xdm.source.user.username` / `xdm.source.user.domain` | The acting user. |
 
+Two shapes real exports carried that synthetic samples did not (OBSERVED on
+one pack's real exports, reported 2026-10-31): a command line delivered as
+a JSON ARRAY (`["cmd.exe", "/c", ...]`), from which a name regex returns
+`[`; and a "path" field that holds only the FOLDER, so the filename derived
+from it is the last directory name. Decode an array command line before
+deriving anything from it, and check that a path ends in the image name
+before mapping it as `executable.path` or deriving `executable.filename`.
+
 The target family mirrors the source family; use `xdm.target.process.*` for the
-process acted upon.
+process acted upon, and its two hash leaves for the created process's image hash
+on a process create (above).
 
 Guardrail: never assign a value to `xdm.source.process.executable` (or
 `xdm.target.process.executable`) directly -- that path is typed Number, a parent
@@ -182,6 +219,20 @@ For a file event, map `xdm.target.file.*` (the file acted upon):
 `is_signed`, `signature_status`, `size`. For a rename, put the prior name in
 `xdm.target.file_before.*` (e.g. `xdm.target.file_before.filename`).
 
+A hash taken from an ALERT's evidence list is the target file's only when
+nothing else could own it. An alert that carries an unordered list of file,
+process and malware evidence pairs a hash with the wrong file or process
+unless every condition below holds, so take a scalar `xdm.target.file.sha256`
+/ `md5` from file-hash or malware evidence only where:
+
+- the file evidence itself gives no hash;
+- the alert carries at most one file, one process and one malware item;
+- the hash is not the image hash of the process or of its parent, which
+  belongs to the process, not to the target file.
+
+Otherwise leave the field null. REASONED over three review rounds of one
+pack's model (reported 2026-11-08), not observed failing on a tenant.
+
 ## Registry family
 
 For a registry event, map `xdm.target.registry.*`: `key`, `value`, `data`,
@@ -221,25 +272,42 @@ xdm.source.process.integrity_level = if(
 
 ## Deriving common endpoint fields (recipes)
 
-Hashes from a Sysmon `Hashes` blob (`MD5=...,SHA256=...`), which is one field:
+Hashes from a Sysmon `Hashes` blob (`MD5=...,SHA256=...`), which is one field.
+Capture each into a temp, lower-cased (the normalisation in
+[xti-mapping.md](xti-mapping.md)), in the stage after `tmp_hashes`; then write
+it to the source process and to the target as well (actor vs target, above),
+both only on a process create, `tmp_is_create = if(<the event id> = "1",
+"yes")`. On Sysmon only EventID 1's `Hashes` is a process image's: on 6 and 7
+it is a driver's or a loaded image's, which belongs to `xdm.target.module.*`
+(module family, above); on 23, 26 and 29 a deleted or detected file's, which
+belongs to `xdm.target.file.*`; never to either process. So the source write is
+gated too, and a record no branch classifies writes no hash:
 
 ```
-xdm.source.process.executable.sha256 = arrayindex(
-    regextract(to_string(tmp_hashes), "SHA256=([0-9A-Fa-f]{64})"), 0),
-xdm.source.process.executable.md5 = arrayindex(
-    regextract(to_string(tmp_hashes), "MD5=([0-9A-Fa-f]{32})"), 0)
+// extraction stage
+tmp_sha256 = lowercase(arrayindex(
+    regextract(to_string(tmp_hashes), "SHA256=([0-9A-Fa-f]{64})"), 0)),
+tmp_md5 = lowercase(arrayindex(
+    regextract(to_string(tmp_hashes), "MD5=([0-9A-Fa-f]{32})"), 0))
+// assignment stage
+xdm.source.process.executable.sha256 = if(tmp_is_create != null, tmp_sha256),
+xdm.source.process.executable.md5 = if(tmp_is_create != null, tmp_md5),
+xdm.target.process.executable.sha256 = if(tmp_is_create != null, tmp_sha256),
+xdm.target.process.executable.md5 = if(tmp_is_create != null, tmp_md5)
 ```
 
 `DOMAIN\user` split (guard the `-` / null empty markers first):
 
 ```
 xdm.source.user.username = arrayindex(
-    regextract(to_string(tmp_user), "\\\\([^\\\\]+)$"), 0),
+    regextract(to_string(tmp_user), "\\([^\\]+)$"), 0),
 xdm.source.user.domain = arrayindex(
-    regextract(to_string(tmp_user), "^([^\\\\]+)\\\\"), 0)
+    regextract(to_string(tmp_user), "^([^\\]+)\\"), 0)
 ```
 
-Process name from an image path (works for Windows `\` and Linux `/`):
+Process name from an image path (works for Windows `\` and Linux `/`;
+not from a command line delivered as a JSON array, which yields `[` -- see
+the process family above):
 
 ```
 xdm.source.process.name = arrayindex(
@@ -307,9 +375,18 @@ records that leave the authentication story.
 
 ## Worked shape (Sysmon process creation, EventID 1)
 
-The running program is the source process; map the image to a leaf (never the
-`executable` parent, which is a Number), set the precise operation verb, and
-put the channel in `event.type` with the semantic name in `original_event_type`.
+The dataset carries every Sysmon EventID, so the rule classifies per record:
+EventID 1 is a process create, and every other record takes the catch-all
+([record-classification.md](record-classification.md)) with no operation and no
+hash. The new process is the source process (the first process-create shape
+under actor vs target); map the image to a leaf (never the `executable` parent,
+which is a Number), set the precise operation verb, and put the channel in
+`event.type` with the semantic name in `original_event_type`. On EventID 1 the
+`Hashes` field is the new process's image, so its hash goes to the source
+process AND to the target, the only process hash XTI reads, both gated on the
+process-create class `tmp_is_create`. On the other EventIDs that carry `Hashes`
+it is not a process image's (the hash recipe above says whose), so no process
+field takes it.
 
 ```
 [MODEL: dataset=microsoft_sysmon_raw]
@@ -324,18 +401,22 @@ filter
     tmp_user = json_extract_scalar(_raw_log, "$.event_data.User"),
     tmp_hashes = json_extract_scalar(_raw_log, "$.event_data.Hashes")
 | alter
+    tmp_is_create = if(to_string(tmp_eid) = "1", "yes"),
+    tmp_sha256 = lowercase(arrayindex(regextract(to_string(tmp_hashes), "SHA256=([0-9A-Fa-f]{64})"), 0))
+| alter
     xdm.event.type = tmp_channel,
     xdm.event.id = to_string(tmp_eid),
-    xdm.event.original_event_type = "Process Create",
-    xdm.event.operation = XDM_CONST.OPERATION_TYPE_PROCESS_CREATE,
+    xdm.event.original_event_type = if(tmp_is_create != null, "Process Create", "GOCORTEX_UNMODELLED"),
+    xdm.event.operation = if(tmp_is_create != null, XDM_CONST.OPERATION_TYPE_PROCESS_CREATE),
     xdm.source.host.os_family = XDM_CONST.OS_FAMILY_WINDOWS,
     xdm.source.process.executable.path = tmp_image,
     xdm.source.process.name = arrayindex(regextract(to_string(tmp_image), "([^\\\\/]+)$"), 0),
     xdm.source.process.command_line = tmp_cmd,
     xdm.source.process.pid = to_integer(to_number(tmp_pid)),
-    xdm.source.process.executable.sha256 = arrayindex(regextract(to_string(tmp_hashes), "SHA256=([0-9A-Fa-f]{64})"), 0),
-    xdm.source.user.username = arrayindex(regextract(to_string(tmp_user), "\\\\([^\\\\]+)$"), 0),
-    xdm.source.user.domain = arrayindex(regextract(to_string(tmp_user), "^([^\\\\]+)\\\\"), 0),
+    xdm.source.process.executable.sha256 = if(tmp_is_create != null, tmp_sha256),
+    xdm.target.process.executable.sha256 = if(tmp_is_create != null, tmp_sha256),
+    xdm.source.user.username = arrayindex(regextract(to_string(tmp_user), "\\([^\\]+)$"), 0),
+    xdm.source.user.domain = arrayindex(regextract(to_string(tmp_user), "^([^\\]+)\\"), 0),
     xdm.event.description = concat("process ", to_string(tmp_cmd))
 ;
 ```
@@ -359,7 +440,13 @@ accounting, emitted by the configuration logger. It takes the same
 treatment: the command to `xdm.target.process.command_line`,
 `xdm.event.operation = XDM_CONST.OPERATION_TYPE_AUDIT`, `xdm.event.type`
 a process value, and NO authentication tag. It is a command execution,
-not a login.
+not a login. One difference: on the local record the administered device
+is the device that WROTE it, so its identity is the syslog header host.
+That goes to `xdm.target.resource.name` and the virtualization
+`.vm.hostname`, neither read by Extended Threat Intelligence, gated on the
+command record class, and never to `xdm.target.ipv4` or
+`xdm.target.host.fqdn` (the observer law, O6, in
+[hard-rules.md](hard-rules.md); ERR-037).
 
 `CFGLOG_NOUSER` is the same event with the actor missing. Map the command
 and leave the identity NULL. Padding a user here would attribute a
@@ -430,8 +517,22 @@ logging, or to stop shipping to its collector, is the last thing the
 estate will see from it -- the record announcing the blind spot is the
 only evidence the blind spot exists. `RELOAD` has the same property.
 
-Map these to the process family with the operation verb that matches
-(`OPERATION_TYPE_STOP` / `OPERATION_TYPE_START` where the enum has a
-member), and keep the reason string, which is where "requested by
-console" versus "requested by user X" is recorded.
+Map these with `XDM_CONST.OPERATION_TYPE_STATUS_CHANGE`, and keep the
+reason string, which is where "requested by console" versus "requested
+by user X" is recorded. They report the device changing state, not a
+program starting or stopping on a host, so the process members
+(`XDM_CONST.OPERATION_TYPE_PROCESS_START`,
+`XDM_CONST.OPERATION_TYPE_PROCESS_TERMINATE`), which
+[xdm-const.md](xdm-const.md) keeps for endpoint telemetry, do not fit.
+One member serves both directions, so the direction is read from the
+record, not from the operation. `LOGGINGHOST_STARTSTOP` carries its
+direction only in `STATE` (its template has no `REASON`), so keep
+`STATE` with the reason string.
+
+The host `H` of `LOGGINGHOST_STARTSTOP` is a named PARTY, not observer
+identity: the record names the collector as the target of the device's own
+logging session, so it takes `xdm.target.ipv4` (or `.ipv6`) gated on this
+mnemonic, and the header names it in its NAMED PARTIES section. The device that wrote the record
+stays on `xdm.observer.name` (the observer law in
+[hard-rules.md](hard-rules.md)).
 

@@ -13,9 +13,21 @@ Structural and parser-conformance checks:
 
     ERR-009  Missing terminal semicolon.
     ERR-010  Trailing comma before the terminal semicolon.
+    WARN-060 Empty item in a comma list, outside literals, comments,
+             parentheses and brackets, in any stage: two top-level commas
+             with only whitespace or comments between (a stray ',,'), a
+             comma straight after the stage keyword, or one straight
+             before the next '|' (before the terminal ';' it is ERR-010).
+             That the platform refuses it is REASONED, not observed, so
+             it warns: this bundle does not add a new error-severity
+             check on an unobserved parser premise, and ERR-013, still
+             an error pending the owner's severity decision, is why.
+             verify_rule.py refuses the same text in an alter stage.
     ERR-011  Self-referencing xdm.* field (reads itself on its own RHS).
     ERR-012  Infix arithmetic in alter (use add / subtract / multiply / divide).
-    ERR-013  Compound null guard inside if() predicate (X != null and/or Y != null).
+    ERR-013  Compound null guard inside an if() condition (X != null and/or
+             Y != null), in any condition, operands as written. Reported
+             to be rejected by the parser; not established.
     ERR-014  Bareword true / false equality on a string-typed column.
     ERR-015  to_number() result assigned to an integer-typed XDM field without to_integer().
     ERR-016  Invented xdm.event.start_time / end_time path.
@@ -28,6 +40,44 @@ Structural and parser-conformance checks:
     WARN-018 _time assigned in a MODEL rule.
     ERR-028  A skill-authored scratch temp uses the reserved _ prefix; it
              must use tmp_ (the _ namespace is platform/system-only).
+    ERR-035  A pipeline stage with no body: a stage keyword followed
+             directly by the next '|' or the terminal ';', with only
+             comments or whitespace between, or a '|' with no stage
+             after it. Reported by the pack-building session: the pack
+             uploaded without error, the rule was never applied and the
+             platform kept serving the version installed before it, so
+             this blocks.
+    ERR-036  `contains "$"`: a bare one-character dollar literal as the
+             right operand of contains. Reported by the pack-building
+             session: two packs' modelling rules installed and then raised
+             "unable to resolve operator CONTAINS ... right operator must
+             be string" at each shared recompile, and replacing the test
+             with `~= "\\$$"` stopped it. Ad hoc queries accept the form.
+    WARN-064 An [INGEST:] parsing rule header whose target_dataset is a
+             platform-native Palo Alto Networks NGFW dataset name,
+             panw_ngfw_<type>_raw, quoted or not, outside comments and
+             literals. A parsing rule must target a dataset the pack
+             owns, <vendor>_<product>_raw: a pack-building session found
+             these names not permitted as a target (OBSERVED, relayed
+             2026-11-21). Its console message was NOT CAPTURED, so it
+             warns, as WARN-060 does with no refusal message recorded;
+             ERR-013, an error whose refusal message survives nowhere,
+             is why the bundle does not block on one. Lower case and
+             a one-word type are this bundle's narrowing of the family
+             the report names, not an observation: which types were
+             tried was not relayed. Whether every platform-native
+             dataset is refused is NOT ESTABLISHED, and no other name is
+             matched. Read once over the whole file, so a header outside
+             every [MODEL:] block is seen if it starts its own line; a
+             MODEL rule that reads such a dataset is not judged
+             (advisory).
+    WARN-065 A Recipe 17 key capture as 2.20.0's scaffold wrote it
+             (advisory). A quote straight after a value's first character
+             (msg=5" ...) or an empty value (note=;) leaves every later
+             key on the line unread, and a key spelled only inside the
+             first value (user=uid=bob,...) is read from inside it.
+             ERR-030 still exempts it, because it assumes no offset.
+             Scaffold the rule again with the current scaffold_rule.py.
     INFO-012 Cascade root-cause hint when two parser-conformance violations land adjacent.
 
 Schema-aware checks (XDM schema + XDM_CONST loaded from references):
@@ -71,10 +121,57 @@ Schema-aware checks (XDM schema + XDM_CONST loaded from references):
              regex instead of the PRI-anchored envelope idiom.
     WARN-041 Syslog priority captured but never decoded into
              xdm.event.log_level / xdm.alert.severity.
+    WARN-061 Regex literal whose ISO 8601 timestamp class after the
+             date's T (`\\d{2}T`, `\\d{1,2}T`, `\\d+T`, `[0-9][0-9]T`, a
+             lower-case `t`, a class holding T such as `[Tt]`, `[T]` or
+             `[T ]`, `(?:T)`, and whitespace after it such as `T\\s*`)
+             admits no Z, when what follows it cannot take the Z either:
+             each following token is tested against "Z" as the class is,
+             folding case (`Z?`, `z?`, `\\S*`, `.*?`, a group holding Z
+             all pass, `$` does not), the walk steps past the `)` of the
+             class's own group to the tokens after it, a group opening
+             between the T and the class (plain, non-capturing or named)
+             is seen, a group wrapping the class alone carries its
+             quantifier, a sibling alternative excuses the class only when
+             its own match runs through the Z of a Z-stamped timestamp and
+             what follows the group then matches, begun where the
+             alternative holding the class can begin: where that
+             alternative's own text runs to the T, narrowed to where the
+             text before the group can end, each tried whole and then with
+             its leading tokens dropped, on four Z-stamped strings; a
+             sibling's group may open with a scoped flag, `(?i:`; and a
+             class with nothing after it at all is not reported. RFC 5424
+             allows a UTC timestamp ending in Z, and on such a record every
+             capture keyed past the timestamp comes back null.
+             An advisory heuristic with KNOWN LIMITS, which it does not
+             read; tests/test_lint_rule.py pins its verdict on 150 probe
+             shapes. SILENT, though the host is lost or misread, on: a
+             sibling that stands in on some Z-stamped timestamps only, a
+             whole-second Z, `(?:<date>T[\\d:.+\\-]+|<date>T\\d{2}:\\d{2}:\\d{2}Z)`;
+             the T spelled `[T\\s]`, `(?:T|\\s)`, `.`, `[T ]?`, `T{1}` or
+             `\\x54`, `\\d{2}[T\\s][\\d:.+\\-]+\\s+(\\S+)`; a field that takes
+             the Z after skippable whitespace, behind the class's own group
+             too, `(?:<date>T[\\d:.+\\-]+)\\s*(\\S+)`; a scoped-flag group
+             between the T and the class, `\\d{2}T(?i:[\\d:.+\\-]+)`; and an
+             anchored prefix whose sibling lacks the alternative's vendor
+             literal, `^(?:ts=<date>T[\\d:.+\\-]+|<date>T\\S+)`. WARNS, though
+             the host is read, on: a sibling with the same vendor literal or
+             counted-token prefix, `(?:id=\\w{3}:<date>T[\\d:.+\\-]+|id=\\w{3}:\\S+)`;
+             and a tail that opens on a literal the Z-stamped test strings
+             lack, `\\[(?:<date>T[\\d:.+\\-]+|\\S+?)\\]\\s+(\\S+)`.
     WARN-042 Auto-detected authentication event missing a field from the
              authentication-story mandatory set (advisory, never blocks).
+             A field whose every assignment ERR-037 refuses or WARN-062
+             asks about is missing: an observer value never satisfies the
+             story, and a column WARN-062 asks about satisfies it only once
+             the header declares it as a resident agent. xdm.source.ipv4
+             left unassigned is not reported when a header NOT MAPPED row
+             names it with a reason, the honest answer on a record with
+             no client.
     WARN-043 Auto-detected network event missing a field from the
-             network-story mandatory set (advisory, never blocks).
+             network-story mandatory set (advisory, never blocks). A
+             field whose every assignment ERR-037 refuses or WARN-062
+             asks about is missing.
     WARN-044 Process / command-execution event mapping the executable to a
              parent-process field (advisory).
     WARN-045 xdm.event.tags assigned a value outside the closed six-member
@@ -86,12 +183,15 @@ Schema-aware checks (XDM schema + XDM_CONST loaded from references):
              it misses the direct or relay-prepended arrival form. BLOCKS
              at error severity: a rule that models only the arrival form
              its sample happened to show is incomplete, not merely
-             untidy.
+             untidy. Recipe 17's quote-aware scan, followed by a key
+             token, is exempt: it assumes no offset.
     WARN-048 Incomplete HTTP response-code mapping: xdm.network.http.
              response_code assigned via an if()-chain that covers fewer status
              codes than the authoritative crosswalk (advisory).
     WARN-049 Hardcoded sample-derived customer literal (path / host / IP /
-             ID) baked into a contains / = branch (advisory).
+             ID) baked into a contains / = branch (advisory). A literal
+             that is exactly one markup delimiter token, such as [/INST]
+             or </s>, is not read as a path.
     WARN-050 Endpoint event (process / file / registry / module entity mapped)
              with no xdm.event.operation verb assigned (advisory).
     WARN-055 Authentication event whose xdm.target.resource.name is padded
@@ -111,6 +211,20 @@ Schema-aware checks (XDM schema + XDM_CONST loaded from references):
              complete. Warning severity, matching the severity at
              which the twin's own mandatory-set check reports
              (advisory).
+    WARN-059 String literal outside the closed vocabulary this bundle
+             documents for an OPTIONAL authentication field:
+             xdm.event.operation_sub_type (the authentication method)
+             or xdm.source.host.device_category (the client class).
+             Judged only in a ';'-terminated statement that WARN-042's
+             classifier reads as an authentication event, because
+             outside that story both fields carry the source's own
+             vocabulary by design. Spelling is compared exactly. A
+             column passed straight in is not judged. A statement that
+             classifies several record kinds through if() chains is
+             judged as a whole, so a value on a branch that never
+             writes an authentication record is reported too, and can
+             be left alone. The string "null" is not a member: leave
+             the field null instead (advisory).
     INFO-013 Advisory: one underscore temp mapped across 3+ XDM entity
              families (likely over-mapping; event / observer excluded).
 
@@ -124,6 +238,269 @@ Dataflow checks (reach + array-typing over the rule's temps):
              never take that fallback. Dead when the fallback is a
              literal; silently LOSES A VALUE when it is another
              column (advisory).
+    ERR-037  Observer identity in an XTI-matched field. The fifteen
+             fields XTI matches (scripts/_xti.py) carry the PARTIES to
+             the event, never the device that wrote, relayed or
+             collected the record (the observer law,
+             references/hard-rules.md). A taint check over each
+             ';'-terminated statement of a block, alone. TIER (owner
+             ruling 2026-11-14, split by case): a value's tier is its
+             ROOT's, never whether a temp carries it. ERROR-TIER ROOTS:
+             (1) a
+             regextract of _raw_log whose pattern spells a syslog header
+             before its one capturing group -- a PRI token; a BSD
+             timestamp, a month ([A-Za-z]{3}, \\w{3}, [A-Z][a-z]{2},
+             \\S{3} or an alternation of month names), a day and a clock;
+             or an ISO date, but only behind a PRI token or a ^ anchor
+             -- and, run on fixed synthetic headers whose HOSTNAME is a
+             name, an IPv4 address and an IPv6 address, returns that
+             HOSTNAME or a relay's at its arrayindex, a negative index
+             counting from the end; (2) a platform column
+             _reporting_device_*, _final_reporting_device_* or
+             _collector_*; (3) a name the statement defines and writes
+             to xdm.observer.name or xdm.observer.unique_identifier,
+             bare or through coalesce(), the value branches AND the
+             default of if(), lowercase, uppercase, trim, ltrim, rtrim
+             or to_string, followed back through those same positions
+             of its own definitions, whose root is (1), (2) or the raw
+             line read as text -- _raw_log in any value position, a
+             regextract, a split() or the column itself: written to the
+             observer, that is the rule's own capture of its header,
+             O5's "the envelope host and any capture of it"
+             (coordinator ruling 2026-11-14); (4) a regextract at the
+             position of
+             a capture
+             that is itself a root by (1) or (3): the same
+             subject and arrayindex, the pattern equal outside its one
+             capturing group, and either the same group body or an
+             anchored context outside the group (a ^, or a literal
+             letter or digit such as a key). WARNING-TIER ROOTS: a
+             vendor self-column on the list in scripts/_xti.py read by
+             its own name or as an arrow or json_extract leaf (relay_ip
+             is not on it: a relay the record names is a different hop,
+             which O7 allows in xdm.intermediate.*); and a dataset
+             column,
+             or a field an arrow or json_extract reads, that the
+             statement writes to xdm.observer.name or .unique_identifier,
+             directly or through temps. A value with both is the error
+             tier. PROPAGATION: a name is
+             tainted when any definition of it in the statement holds a
+             tainted name or capture in a value position. Not a value
+             position: an operand only compared (=, !=, ~=, !~=, <, >,
+             contains, in, and, or, not, and incidr / incidr6 written as
+             an operator or a function), an if() condition, arrayfilter's
+             predicate, split()'s delimiter, the pattern of regextract()
+             or replex(), and the text replace() looks for; replace()'s
+             and replex()'s replacement IS a value. The object an arrow
+             or json_extract reads a field OF carries the error tier
+             only, and is never asked about by its name; a root path
+             ("$.") reads the object itself. _raw_log is never tainted.
+             GATE: a tainted value is allowed only where the INNERMOST
+             if() around it holds it in a value branch, not as its
+             default, in the XTI field's OWN right-hand side, not under
+             coalesce(), and the condition of that branch or of an
+             enclosing value branch has every or-separated part naming
+             a record-class temp: a name the statement defines,
+             untainted, whose every definition returns only literals,
+             tmp_is_x = if(<test>, "yes"), and reads no observer value
+             of either tier anywhere, its condition included, directly
+             or through another temp so excluded (probe p8:
+             tmp_has_dev = if(tmp_dev_ip != null, "yes") is a null test
+             of the device in disguise, not a record class), or one a
+             [RULE:] the statement calls defines that way, wherever in
+             the file the rule sits, since every block of a file can
+             call it (final review, F12), judged with
+             the calling statement's own temps beside it, since XQL
+             inlines the rule there, so a rule temp that tests the
+             caller's device value is no gate. VERDICT: on EITHER
+             tier, refused gated, declared or not, in (a) a *.host.fqdn
+             field, (b) any xdm.intermediate.* field, XTI-matched or not
+             (O7; a different hop the record names is not observer-rooted),
+             (c) the mirror and (d) an XTI field no host stands in, the
+             DNS question and the four hashes, where no resident agent
+             can stand (coordinator ruling 2026-11-14). The MIRROR is an
+             observer value in a source-side and an observer value in a
+             target-side XTI field that can hold on one record: every
+             observer value is the same device, so the two need not
+             share a name, and the record is decided by the SET of
+             record-class temps the conditions of each value's enclosing
+             value branches name, never by their spelling. Two gated
+             sides mirror when the sets share a temp (tmp_is_x = "yes"
+             and tmp_is_x != null are one gate, and an extra and-term or
+             a nested null test does not make another); an ungated side,
+             present on every record, mirrors with ANY gated or ungated
+             side, declared or not. A value carrying a platform column is
+             refused in every XTI field through any alias, gated or not.
+             In a field a resident agent can stand in (source and target
+             ipv4 and ipv6, target.host.ipv4_addresses) an error-tier
+             value is refused unless gated, and a warning-tier value is
+             WARN-062 unless gated or the header's OBSERVER AS PARTY
+             section declares that field with role "resident agent".
+             Source and target host.hostname are not XTI-matched, and
+             neither tier judges them. KNOWN LIMITS:
+             not seen -- a payload token naming the device (a review
+             judgement; verify_rule.py --observer counts it at runtime);
+             a value set in a [RULE:] the statement calls; a [RULE:]
+             before the first of several [MODEL:] blocks, which is not
+             linted itself; a header capture whose pattern spells no
+             header unless it is written to xdm.observer.name or
+             .unique_identifier through a temp or as a regextract (an
+             inline split() grab is not); a header shape the synthetic
+             lines lack; whether a gate's class or a declaration is true;
+             residency, which only the declaration states; a line whose
+             lexing depends
+             on the backslash reading. Refused though it may be a
+             party: a record that is not syslog but begins with a BSD
+             timestamp, where a value captured right after the timestamp
+             reads as the header host (anchor such a capture on a
+             payload literal); two sides whose gates name one
+             record-class temp but test it oppositely (tmp_is_x = "yes"
+             against tmp_is_x = null), which cannot hold on one record
+             and are still read as one gate; and a temp whose condition
+             pairs a real class test with a test of the device's value,
+             if(tmp_evt ~= "RADIUS" and tmp_dev_ip != null, "yes"),
+             which reads the device and so is no gate (keep the
+             class test in its own temp). tests/test_observer_law.py
+             pins the verdict on a probe set.
+    WARN-062 A warning-tier observer value (ERR-037's), a vendor
+             self-column or a dataset column the rule writes to
+             xdm.observer.name or .unique_identifier, raw or through
+             temps, in an XTI field where an agent resident on the host it
+             reports about could stand for that host: source and target
+             ipv4 and ipv6, and target.host.ipv4_addresses. A hostname
+             leaf is not XTI-matched and is not judged. A QUESTION,
+             silent under a
+             record-class gate or where the header's OBSERVER AS PARTY
+             section declares that field with role "resident agent"
+             (owner ruling 2026-11-14). The same value in a host.fqdn or
+             xdm.intermediate.* field, mirrored, or in the DNS question
+             or a hash is ERR-037 (advisory).
+    WARN-063 The XTI tier: a party indicator the rule writes where XTI
+             cannot see it (advisory, never blocks). XTI matches the
+             fifteen fields in scripts/_xti.py and no others, so the tier
+             is VALUE-FLOW, not presence: every party indicator a record
+             carries reaches an XTI field of its family, no field is
+             padded for XTI, and a pad never stands for a carried value
+             (references/xti-mapping.md). The linter sees the rule text
+             only, so it judges three shapes, each per ';'-terminated
+             statement together with the [RULE:]s it calls, which XQL
+             inlines into it, with ERR-037's parser and taint. A [RULE:]
+             is joined to every block of its file that calls it,
+             wherever it sits, and judged in each caller, not alone; one
+             no block calls is judged alone in its own block; a value a
+             [RULE:] outside the block writes (before the first of
+             several blocks, or in another block) counts unless it reads
+             an observer value, gated or not, since ERR-037 judges it, if
+             at all, in its own block (final review, F12). A header row
+             is read for the block it heads: the comment run immediately
+             above a block's [MODEL:] line, or one inside the block; the
+             run before the first [MODEL:] is the file's header, which
+             every block reads (final review, F3). (a) SIBLING: the
+             statement writes a field on the sibling list in
+             scripts/_xti.py -- a source or target host address array XTI
+             does not read (ipv4_addresses on the source side,
+             ipv4_public_addresses, ipv6_addresses, ipv6_public_addresses)
+             or, in a statement that names
+             XDM_CONST.OPERATION_TYPE_PROCESS_CREATE in a value, the source
+             process image hash (sha256, md5) -- from a value the record
+             carries (a column, a field, a capture or a temp that is not
+             literal-only), and writes none of that sibling's XTI fields
+             from such a value, where an assignment ERR-037 refuses or
+             WARN-062 asks about does not count, as WARN-042 and WARN-043
+             do not count it, and a literal-only assignment (a pad) does
+             not count. A sibling whose value holds an observer value of
+             either tier is not a party indicator and is not judged. Its
+             XTI fields: the same side's ipv4 or ipv6 scalar, and for the
+             target's public IPv4 array target.host.ipv4_addresses too;
+             for the image hash, target.process.executable or target.file
+             of the same algorithm. Worded three ways: a one-element
+             arraycreate(), through if() and coalesce() values and the
+             statement's temps, is a finding; a list or a bare column is a
+             question, because a host's interface inventory or a
+             configured list is not a party; the image hash is a question,
+             because only a record whose source process IS the created
+             one takes its hash on the target. (b) HASH LENGTH: an XTI
+             hash field takes, directly or through the statement's temps,
+             arrayindex(), arraystring() and the case, trim and to_string
+             wrappers, a regextract capture -- whatever the regextract's
+             subject, since only the pattern is read -- whose one group
+             matches a fixed number of characters other than the
+             field's length (32 for md5, 64 for sha256), the width
+             computed over classes, escapes, literals, non-capturing
+             groups and {N} counts, so ((?:[0-9a-f]{2}){32}) is 64; or,
+             into an md5 field, one whose pattern names IMPHASH before
+             the group. (c) WEB: XTI reads the host a client requested
+             only in target.host.fqdn, never in http.domain or a URL. The
+             statement writes xdm.network.http.domain, or a URL field
+             (xdm.network.http.url, xdm.target.url), from a value the
+             record carries that holds no observer value of either tier,
+             and writes no xdm.target.host.fqdn from a carried value
+             that counts, as for the sibling shape (a pad, a value
+             ERR-037 refuses and one WARN-062 asks about do not count).
+             Reported once per statement, at its http.domain assignment,
+             else its first URL assignment. Worded two ways: a finding
+             where the statement also derives xdm.network.http.url_category
+             from the record -- its value or a condition reads a column, a
+             capture or a temp that does, through the statement's temps,
+             and some value it can take is not a pad (null, "" or
+             URL_CATEGORY_UNKNOWN), so URL_CATEGORY_UNKNOWN, gated or
+             not, is not derived -- because a URL filter classified the
+             host the record names, which makes it a requested host; a
+             question where the statement writes
+             xdm.network.http.domain and derives no category, because the
+             linter cannot see whether the record is egress, where the
+             host goes to target.host.fqdn as well, or ingress (a WAF, a
+             reverse proxy, a load balancer, a web server), where it is
+             the site itself as the client named it. Silent where the
+             header's NOT MAPPED section names xdm.target.host.fqdn with a
+             reason and the statement assigns no xdm.target.host.fqdn at
+             all, the ingress answer. KNOWN
+             LIMITS: whether a value reaches an XTI field on a record is
+             a sample question (profile_log.py's xti block reports what a
+             sample carries), and a column the rule leaves unmapped
+             altogether is not seen; the side is the proxy for the party,
+             so a sibling whose value reaches an XTI field of another
+             side, or another value in its own side's scalar, is judged
+             by its side alone; the xdm.intermediate.host.* arrays are
+             not judged, because measured upstream the address in one is
+             most often the device's own or a configured one (O7); a
+             process-create record whose operation is not that constant
+             (a vendor string) is not recognised, and a creator's hash is
+             not told from the created process's; hash case and a DNS
+             name's trailing dot are not judged (normalisation, a sample
+             question), nor a capture whose width varies or cannot be
+             read (a range such as {32,64}, a ?, * or +, alternatives
+             of different widths); a pad in a
+             field no story requires is not judged
+             (measured: neither corpus pads one); for the web shape, a
+             URL field in a statement that derives no URL category is not
+             judged (measured: most such URLs are a link the record
+             mentions or an origin-form path, and a forward proxy that
+             logs no category, Squid's shape, is missed), nor are
+             xdm.network.tls.server_name and xdm.target.domain, which a
+             certificate's name and an account's domain share; the URL's
+             value is not read, so whether it carries a host is not
+             seen, nor is the record's direction, which is why the host
+             wording is a question; another value in target.host.fqdn
+             satisfies the shape, since the side is the proxy for the
+             party; and the NOT MAPPED answer covers every statement of
+             the block it heads, not one record class. Two false
+             positives are declared rather than patched, each reported
+             though no client requested the host: a link a message
+             carries, written to http.domain or, beside a category, to a
+             URL field (upstream Fortimail's categorised link, a finding;
+             the AzureEventsHub pack's EmailUrlInfo UrlDomain, a
+             question), which has no XTI home on a mail record and is
+             answered by leaving it; and navigation in the reporting
+             device's own management or user interface (upstream
+             ClearswiftDLP's User Interface Service log, a finding),
+             whose URL names the device, so its host is never mirrored
+             (O7). Excluding statements that write mail fields would
+             drop one true hit (Menlo Security) with two false ones
+             (Fortimail, and Clearswift, which is false for its UI, not
+             for its mail fields) and would still miss AzureEventsHub,
+             which writes none: the signal would match by coincidence.
+             tests/test_xti_tier.py pins the verdict on a probe set.
 
 ERR-019 is a hard block on EVERY dataset -- Cortex rejects an unused field
 ("Datamodel contains unused fields") regardless of the dataset suffix.
@@ -150,7 +527,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import Iterable, List, Tuple
+from typing import Iterable, List, Optional, Tuple
 
 # Sibling shared loader. The bundle ships scripts/ as a flat directory; this
 # insert lets lint_rule.py import _xdm_schema whether run as a script or
@@ -166,6 +543,21 @@ from _xdm_schema import (  # noqa: E402
     load_xdm_paths,
     xdm_path_exists,
     xdm_path_is_array,
+)
+from _xti import (  # noqa: E402
+    INTERMEDIATE_PREFIX,
+    OBSERVER_COLUMNS,
+    OBSERVER_SINKS,
+    PLATFORM_OBSERVER_RE,
+    RESIDENT_CAPABLE_FIELDS,
+    XTI_CREATE_SIBLINGS,
+    XTI_FIELDS,
+    XTI_FQDN_FIELDS,
+    XTI_HASH_LENGTH,
+    XTI_SIBLINGS,
+    XTI_SOURCE_SIDE,
+    XTI_TARGET_SIDE,
+    normalise_column,
 )
 
 
@@ -238,6 +630,152 @@ def _strip_strings(line: str) -> str:
     line = re.sub(r'"(?:\\.|[^"\\])*"', _blank, line)
     line = re.sub(r"'(?:\\.|[^'\\])*'", _blank, line)
     return line
+
+
+def _xql_spans(text: str, escapes: str = "pairs"):
+    r"""Yield ``(kind, start, end, closed)`` for every string literal,
+    backtick identifier, line comment and block comment in ``text``, found
+    in ONE left-to-right walk, so each construct is recognised only where
+    the others are not open.
+
+    That ordering is the point. A ``/*...*/`` regex run over the raw text
+    reads a ``/*`` INSIDE a string as the start of a comment and blanks
+    real code up to the next ``*/``. Upstream CiscoCatalyst_1_3.xif and
+    HPESwitch.xif both carry the regex literal
+    "Interface\s([^\/]+\/\d+\/*\d*)", and lose some 85 lines each that way.
+    The walk also keeps a ``/*`` inside a ``//`` comment from opening a
+    block comment, and a quote inside either comment from opening a string.
+
+    A string or backtick identifier ends at its closing quote or at the end
+    of the line, whichever comes first. An unclosed block comment runs to
+    the end of the text.
+
+    What a backslash does inside a string (never inside a backtick
+    identifier) is not settled by the shipped corpus, which needs three
+    readings in different rules (MEASURED over upstream modelling rules):
+
+      "pairs"  a backslash escapes whatever follows it, so "\\" is one
+               escaped backslash and closes. The default; split(user, "\\")
+               needs it.
+      "quote"  a backslash escapes only the quote that opened the literal,
+               so \\" is a backslash and then an escaped quote. The regex
+               literal "([^\"]+)\\"\s+from\s+" in AzureKubernetesServices.xif
+               needs it; "pairs" closes that literal early.
+      "none"   a backslash escapes nothing, so "\" is one backslash and
+               closes. Trellix_ePO.xif writes split(x, "\") and needs it.
+
+    A check that must not refuse valid XQL lexes with "pairs" and then
+    abstains wherever the readings disagree (_lexically_doubtful_lines).
+
+    ``verify_rule.py`` carries its own copy of this walk, kept local so the
+    two CLIs stay independent; a shared test vector pins the two
+    together."""
+    i, n = 0, len(text)
+    while i < n:
+        ch = text[i]
+        if ch in "\"'`":
+            j = i + 1
+            while j < n and text[j] != ch and text[j] != "\n":
+                if (ch != "`" and escapes != "none" and text[j] == "\\"
+                        and j + 1 < n and text[j + 1] != "\n"
+                        and (escapes == "pairs" or text[j + 1] == ch)):
+                    j += 2
+                    continue
+                j += 1
+            closed = j < n and text[j] == ch
+            if closed:
+                j += 1
+            yield ("backtick" if ch == "`" else "string", i, j, closed)
+            i = j
+            continue
+        if text.startswith("//", i):
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            yield ("line_comment", i, j, True)
+            i = j
+            continue
+        if text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            closed = j >= 0
+            j = j + 2 if closed else n
+            yield ("block_comment", i, j, closed)
+            i = j
+            continue
+        i += 1
+
+
+def _blank_keeping_newlines(chunk: str) -> str:
+    return "".join(c if c == "\n" else " " for c in chunk)
+
+
+def _blank_block_comments(text: str) -> str:
+    """Blank every ``/* ... */`` comment, keeping its newlines so line
+    numbers after it stay true. Strings, backtick identifiers and line
+    comments pass through untouched; only the walk in ``_xql_spans`` decides
+    where a block comment starts."""
+    out: List[str] = []
+    last = 0
+    for kind, start, end, _closed in _xql_spans(text):
+        if kind == "block_comment":
+            out.append(text[last:start])
+            out.append(_blank_keeping_newlines(text[start:end]))
+            last = end
+    out.append(text[last:])
+    return "".join(out)
+
+
+def _blank_comments(text: str) -> str:
+    """Blank both comment forms, keeping every newline and the column of
+    every other character. String literals and backtick identifiers pass
+    through whole, quotes and bodies; only the walk in ``_xql_spans``
+    decides where a comment starts, so a ``//`` inside a string is kept."""
+    out: List[str] = []
+    last = 0
+    for kind, start, end, _closed in _xql_spans(text):
+        if kind in ("line_comment", "block_comment"):
+            out.append(text[last:start])
+            out.append(_blank_keeping_newlines(text[start:end]))
+            last = end
+    out.append(text[last:])
+    return "".join(out)
+
+
+def _mask_literals_and_comments(text: str, escapes: str = "pairs") -> str:
+    """Blank both comment forms and the BODIES of string literals and
+    backtick identifiers, keeping every newline and the column of every
+    other character. The quotes and backticks themselves survive, so a
+    stretch holding only a literal is still not empty. ``escapes`` picks
+    the reading of a backslash inside a string (see ``_xql_spans``)."""
+    out: List[str] = []
+    last = 0
+    for kind, start, end, closed in _xql_spans(text, escapes):
+        out.append(text[last:start])
+        if kind in ("line_comment", "block_comment"):
+            out.append(_blank_keeping_newlines(text[start:end]))
+        else:
+            body_end = end - 1 if closed else end
+            out.append(text[start])
+            out.append(_blank_keeping_newlines(text[start + 1:body_end]))
+            out.append(text[body_end:end])
+        last = end
+    out.append(text[last:])
+    return "".join(out)
+
+
+def _lexically_doubtful_lines(text: str) -> set:
+    """1-based numbers of the lines whose lexing depends on what a
+    backslash means: the lines the three readings of ``_xql_spans`` mask
+    differently, and any line where the default reading leaves a literal
+    unclosed. A misread literal changes its own line and, through a block
+    comment it opens or hides, the lines after it, so both are caught."""
+    masks = [_mask_literals_and_comments(text, e).split("\n")
+             for e in ("pairs", "quote", "none")]
+    doubtful = {i + 1 for i, row in enumerate(zip(*masks))
+                if row[0] != row[1] or row[0] != row[2]}
+    for kind, start, _end, closed in _xql_spans(text):
+        if kind in ("string", "backtick") and not closed:
+            doubtful.add(text.count("\n", 0, start) + 1)
+    return doubtful
 
 
 _STAGE_KEYWORDS = {
@@ -580,29 +1118,114 @@ def _check_err012(code_lines: List[str], stage_of: List[str]) -> List[dict]:
 # --------------------------------------------------------------------
 
 
-_ERR013_RE = re.compile(
-    r"\bif\s*\(\s*[^,)]*?(?:!=|=)\s*null\s+(?:and|or)\s+[^,)]*?(?:!=|=)\s*null\s*,",
-    re.IGNORECASE,
+# The check reads every CONDITION of every if(), not only the first, and
+# reads each condition's and / or operands at paren depth zero, so an
+# operand may be a function call. Until 2.18.0 it was a regex anchored on
+# `if(` whose operands could not cross a comma or a ')', so it missed
+# `if(arrayindex(x, 0) = null and y = null, ...)`,
+# `if(lowercase(x) = null and y = null, ...)` and a guard in a later
+# branch, `if(c = 1, x, a = null and b = null, y, z)` (reported by the
+# pack-building session, 2026-10-31). That is the reach L20 asked for, and
+# no more: an operand is a null test only AS WRITTEN at depth zero, so a
+# parenthesised group, including a negated one such as `not (a = null)`,
+# is not looked into -- the old regex did not reach into one either, and
+# nothing asked for it. A null test under a bare `not` (`not a = null`)
+# still ends in `= null` and still counts, as it did under 2.17.4. One
+# null test per condition is not flagged: `if(a = null, x, b = null, y, z)`
+# was seen to work in read-only queries.
+#
+# The premise is weaker than the severity. No refusal of a compound null
+# guard is recorded anywhere this bundle can read: the claim predates its
+# records, upstream modelling rules ship the shape (the canonical WRONG
+# form among them), and the wider reach above extends the same unverified
+# premise (REASONED). Error severity stays until the owner decides it.
+
+_ERR013_NULL_TEST_RE = re.compile(
+    r"(?:!=|=)\s*null\s*\Z|\Anull\s*(?:!=|=)", re.IGNORECASE
 )
 
 
-def _check_err013(joined_text: str, line_starts: List[int]) -> List[dict]:
+def _split_bool_operands(expr: str) -> Tuple[List[str], bool]:
+    """Split a masked expression on `and` / `or` at paren depth zero.
+    Returns the operands and whether any connective joined them."""
+    operands: List[str] = []
+    depth = 0
+    cur = 0
+    i = 0
+    joined = False
+    while i < len(expr):
+        c = expr[i]
+        if c in "([":
+            depth += 1
+        elif c in ")]":
+            depth -= 1
+        elif depth == 0 and (i == 0 or not (expr[i - 1].isalnum() or expr[i - 1] in "_.")):
+            m = re.match(r"(and|or)\b", expr[i:], re.IGNORECASE)
+            if m:
+                operands.append(expr[cur:i])
+                i += m.end()
+                cur = i
+                joined = True
+                continue
+        i += 1
+    operands.append(expr[cur:])
+    return [o.strip() for o in operands], joined
+
+
+def _err013_null_tests(expr: str) -> Tuple[int, bool]:
+    """Count the depth-zero operands of a masked condition that are null
+    comparisons as written, and say whether an and / or joins them. A
+    parenthesised group, `not (...)` included, is one operand and is never
+    looked into; a bare `not a = null` still ends in `= null` and counts."""
+    operands, joined = _split_bool_operands(expr)
+    count = sum(1 for op in operands if _ERR013_NULL_TEST_RE.search(op))
+    return count, joined
+
+
+def _check_err013(code_lines: List[str]) -> List[dict]:
     out: List[dict] = []
-    for m in _ERR013_RE.finditer(joined_text):
-        line_no = _line_at(line_starts, m.start()) + 1
-        out.append(
-            _violation(
-                "ERR-013",
-                "error",
-                line_no,
-                "Compound null guard ('X != null and/or Y != null') as "
-                "the predicate of an if() is rejected by the Cortex "
-                "parser.",
-                "Drop the guard (null propagates through arithmetic "
-                "and most functions), or split the check into nested "
-                "if() / coalesce() calls.",
+    # Masked from the rule text itself, in one walk, so a '//' inside a
+    # block comment (a URL, say) cannot cut the line that closes it.
+    masked = _mask_literals_and_comments("\n".join(code_lines))
+    for m in _IF_CALL_RE.finditer(masked):
+        open_idx = m.end() - 1
+        close_idx = _matching_paren(masked, open_idx)
+        if close_idx < 0:
+            continue
+        inner = masked[open_idx + 1:close_idx]
+        # The depth-zero splitter. The text is masked, so no literal is
+        # open; each argument is found again in order for its line.
+        args = _split_top_level_args(inner)
+        offsets: List[int] = []
+        pos = 0
+        for arg in args:
+            at = inner.find(arg, pos)
+            offsets.append(at)
+            pos = at + len(arg)
+        # Conditions sit at even positions; a trailing odd argument is
+        # the default value, never a condition.
+        for k in range(0, len(args) - 1, 2):
+            count, joined = _err013_null_tests(args[k])
+            if not (joined and count >= 2):
+                continue
+            line_no = masked.count("\n", 0, open_idx + 1 + offsets[k]) + 1
+            branch = k // 2 + 1
+            out.append(
+                _violation(
+                    "ERR-013",
+                    "error",
+                    line_no,
+                    "Compound null guard ('X != null and/or Y != null') as "
+                    f"condition {branch} of an if(). It is reported to be "
+                    "rejected by the Cortex parser, which is not "
+                    "established: no refusal is recorded, and upstream "
+                    "modelling rules ship the shape.",
+                    "Split it: drop the guard (null propagates through "
+                    "arithmetic and most functions), or nest if() / "
+                    "coalesce() calls so each condition holds one null "
+                    "test.",
+                )
             )
-        )
     return out
 
 
@@ -1603,6 +2226,101 @@ def _check_err009_010(code_lines: List[str]) -> List[dict]:
     return []
 
 
+# ----- WARN-060  an empty item in a comma list
+
+# Reported by the pack-building session (2026-11-11): a stray `,,` in the
+# middle of an alter stage linted exit 0 with no code, and verify_rule.py
+# dropped the empty item, so its output was byte-identical to the clean
+# file's. A comma straight after the stage keyword, and one straight before
+# the next '|' (a stage's last assignment deleted, its comma left behind),
+# are the same defect. That the platform refuses an empty item is REASONED,
+# not observed: no refusal, and no editor message for it, has been
+# recorded. So this is a warning. This bundle does not add a new
+# error-severity check on an unobserved parser premise; ERR-013, still an
+# error pending the owner's severity decision, is why. A comma before the
+# terminal ';' is ERR-010's and is not reported here. verify_rule.py
+# refuses all of them in an alter stage.
+
+_WARN060_LEADING_RE = re.compile(r"\|\s*[A-Za-z_]\w*\s*(,)")
+_WARN060_TRAILING_RE = re.compile(r"(,)\s*\|")
+
+
+def _warn060_head_re() -> "re.Pattern[str]":
+    """A comma straight after the stage keyword that opens a pipeline, with
+    no '|' before it: a block's first stage, at the start of the text or
+    after a bracket header. Limited to the stage heads ERR-035 knows
+    (_ERR035_STAGE_HEADS, defined further down), so a list line such as
+    `    a,` is not read as a keyword."""
+    words = "|".join(sorted(_ERR035_STAGE_HEADS, key=len, reverse=True))
+    return re.compile(
+        r"(?:\A|^[ \t]*\[(?:MODEL|RULE|INGEST|CONST)\b[^\]\n]*\])\s*"
+        r"(?:" + words + r")\b\s*(,)", re.I | re.M)
+
+
+def _check_warn060(code_lines: List[str]) -> List[dict]:
+    """An empty item in a comma list at depth zero, outside literals,
+    comments, parentheses and brackets, in any stage: two commas with only
+    whitespace or comments between them, a comma straight after a stage
+    keyword (a first stage's, with no '|' before it, included), or a comma
+    straight before the next '|'. Reported on the line of the stray comma.
+    Silent where the stretch touches a line whose lexing depends on what a
+    backslash means (see _lexically_doubtful_lines), as ERR-035 is."""
+    text = "\n".join(code_lines)
+    masked = _mask_literals_and_comments(text)
+    found: List[Tuple[int, int, str]] = []
+    depth = 0
+    open_comma: Optional[int] = None
+    for i, ch in enumerate(masked):
+        if ch in "([":
+            depth += 1
+            open_comma = None
+        elif ch in ")]":
+            depth = max(0, depth - 1)
+            open_comma = None
+        elif ch == ";":
+            depth = 0
+            open_comma = None
+        elif ch == "," and depth == 0:
+            if open_comma is not None:
+                found.append((open_comma, i, "between"))
+            open_comma = i
+        elif not ch.isspace():
+            open_comma = None
+    for m in _WARN060_LEADING_RE.finditer(masked):
+        found.append((m.start(), m.start(1), "leading"))
+    for m in _warn060_head_re().finditer(masked):
+        found.append((m.start(1), m.start(1), "leading"))
+    for m in _WARN060_TRAILING_RE.finditer(masked):
+        found.append((m.start(1), m.end(), "trailing"))
+    if not found:
+        return []
+    doubtful = _lexically_doubtful_lines(text)
+    what = {
+        "between": "this comma closes an item with nothing in it but "
+                   "whitespace or comments (a stray ',,')",
+        "leading": "this comma opens the stage body with nothing before it",
+        "trailing": "this comma ends the stage with nothing after it before "
+                    "the next '|'",
+    }
+    out: List[dict] = []
+    for lo_off, hi_off, kind in sorted(found):
+        lo = text.count("\n", 0, lo_off) + 1
+        hi = text.count("\n", 0, hi_off) + 1
+        if any(ln in doubtful for ln in range(lo, hi + 1)):
+            continue
+        comma = hi_off if kind != "trailing" else lo_off
+        out.append(_violation(
+            "WARN-060", "warning", text.count("\n", 0, comma) + 1,
+            f"An empty item in a comma list: {what[kind]}. That the platform "
+            "refuses it is REASONED, not observed, so this warns rather than "
+            "blocks. verify_rule.py refuses the rule rather than evaluate it "
+            "as if the comma were not there.",
+            "Delete the stray comma. It is usually left behind when an "
+            "assignment is deleted.",
+        ))
+    return out
+
+
 # ----- ERR-011  self-referencing xdm field
 
 
@@ -1924,6 +2642,15 @@ def _top_level_xdm_assignments(code_lines: List[str]) -> List[dict]:
                 j += 1
             rhs = "\n".join(cleaned[k] for k in window)
             rhs = re.sub(r"^\s*xdm\.[\w.]+\s*=", "", rhs, count=1)
+            # The value ends at the statement's ';'. A ';' sharing the line
+            # with the last assignment used to stay in its value, so `"";`
+            # was not the literal `""` and every value check read past the
+            # statement's last field (found 2026-10-28); and the window can
+            # run on into the next statement's first line. Cut at the first
+            # ';' outside a literal or a comment.
+            semi = _mask_literals_and_comments(rhs).find(";")
+            if semi >= 0:
+                rhs = rhs[:semi]
             out.append({"path": m.group(1), "line": i + 1, "rhs": rhs})
             i = j
             continue
@@ -2279,6 +3006,116 @@ _ENVELOPE_ANCHOR_RE = re.compile(r"^\^(?:\\?<|\.\*)")
 # breaks the moment the header is absent (direct) or duplicated (relayed).
 _GREEDY_REST_RE = re.compile(r"\(\.[*+]\??\)")
 
+# Recipe 17's key captures, as written inside an XQL string. From the
+# line start a quote-aware scan crosses whole quoted values (a quote opens
+# a run only at a value's start) and stops before the key: after a key
+# boundary on a space-delimited line, after the delimiter on a comma or
+# semicolon line, or at the line's first key. None of it assumes an offset
+# or a prefix, so a relay header passes through like any other text, and
+# the key -- a literal token followed by its separator and the capture --
+# is the anchor. Exempt from ERR-030 in exactly these shapes, and in
+# 2.20.0's (_R17_LEGACY_PREFIXES), which WARN-065 reports.
+_R17_QS = r'\"(?:[^\"]|\"\")*\"'
+_R17_QS_WS = r'\"[^\"]*\"'
+
+
+def _r17_scan(openers: str, stop: str = "", legacy: bool = False) -> str:
+    o, x = openers, stop
+    run = _R17_QS if ":" in openers else _R17_QS_WS
+    if legacy:
+        # 2.20.0's scan: the opener alternative took no quote after a
+        # value's first character.
+        return (r'(?:[' + o + r']\s*' + run + r'(?:\s+' + run + r')*'
+                + r'|[' + o + r']\s*[^\"\s' + x + r']'
+                + r'|[^\"' + o + x + r']'
+                + r'|[^' + o + r'\s\"' + x + r']\s*\"+|^\"+)*?')
+    return (r'(?:[' + o + r']\s*' + run + r'(?:\s+' + run + r')*'
+            + r'|[' + o + r']\s*[^\"\s' + o + x + r'](?:\s*\"+)?'
+            + r'|[' + o + r']\s*[' + o + r'](?:\s*' + run + r'(?:\s+' + run + r')*)?'
+            + r'|[^\"' + o + x + r']'
+            + r'|[^' + o + r'\s\"' + x + r']\s*\"+|^\"+)*?')
+
+
+# The space-delimited shape (its scan opens quotes after = only; a later
+# key follows a space, an empty value or a quoted value), then the comma
+# and semicolon shapes: the scan and the delimiter, an empty value's
+# separator included, or the first key of the line or of the first
+# segment, or the line start for a key of several words.
+_R17_EQ_FIRST = (r'(?:\"?(?:[^=\"]|\[[^\]=]*(?:=\"[^\"]*\"[^\]=]*)+\])*?'
+                 r'[^\w.=-])?')
+_R17_EQ_FIRST_LEGACY = (r'(?:\"?(?:[^=\"]|\[[^\]=]*(?:=\"[^\"]*\"[^\]=]*)+\])*?'
+                        r'[^\w.-])?')
+_R17_PREFIXES = (
+    r'^(?:' + _r17_scan("=") + r'(?:\s|=\s+|=' + _R17_QS_WS + r'[,;]?)|' + _R17_EQ_FIRST + r')',
+) + tuple(
+    r'^(?:' + _r17_scan("=:") + r'(?:[=:]\s*)?' + d + r'\s*|' + first + r')'
+    for d in (";", ",")
+    for first in (_R17_EQ_FIRST, _r17_scan("=:", d) + r'(?:^|[^\w.-])', r'\s*')
+)
+# The same captures as 2.20.0's scaffold wrote them: a scan that strands
+# a quote straight after a value's first character and an empty value's
+# separator, and a first-key boundary that may be `=`. They assume no
+# offset either, so ERR-030 still exempts them; WARN-065 asks for the rule
+# to be scaffolded again.
+_R17_LEGACY_PREFIXES = (
+    r'^(?:' + _r17_scan("=", legacy=True) + r'(?:\s|=' + _R17_QS_WS + r'[,;]?)|' + _R17_EQ_FIRST_LEGACY + r')',
+) + tuple(
+    r'^(?:' + _r17_scan("=:", legacy=True) + d + r'\s*|' + first + r')'
+    for d in (";", ",")
+    for first in (_R17_EQ_FIRST_LEGACY, _r17_scan("=:", d, legacy=True) + r'(?:^|[^\w.-])', r'\s*')
+)
+# The key, bare or with its case pinned by a scoped (?-i:...).
+_R17_KEY_RE = re.compile(
+    r"(?:\(\?-i:[A-Za-z_](?:[\w -]|\\.)*?\)|[A-Za-z_](?:[\w -]|\\.)*?)(?:=|\\s\*:)\(")
+
+
+def _top_level_alternation(pat: str) -> bool:
+    """A `|` outside every group, or a `^` after the key, in what follows a
+    Recipe 17 key: either would let a second, offset-bound capture ride on
+    the exemption."""
+    depth, i, n = 0, 0, len(pat)
+    in_class = False
+    while i < n:
+        ch = pat[i]
+        if ch == "\\":
+            i += 2
+            continue
+        if in_class:
+            in_class = ch != "]"
+        elif ch == "[":
+            in_class = True
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        elif ch == "|" and depth == 0:
+            return True
+        elif ch == "^" and depth == 0:
+            return True
+        i += 1
+    return False
+
+
+def _is_quote_scan_key_capture(pat: str, prefixes=None) -> bool:
+    """True for a Recipe 17 key capture: one of the scan prefixes above,
+    then a literal key token, its separator and the capture group. The
+    current and the 2.20.0 shapes both qualify unless ``prefixes`` names
+    one set."""
+    for prefix in (prefixes if prefixes is not None
+                   else _R17_PREFIXES + _R17_LEGACY_PREFIXES):
+        if pat.startswith(prefix):
+            rest = pat[len(prefix):]
+            if bool(_R17_KEY_RE.match(rest)) and not _top_level_alternation(rest):
+                return True
+    return False
+
+
+def _is_legacy_r17_capture(pat: str) -> bool:
+    """A Recipe 17 key capture as 2.20.0's scaffold wrote it, and not as
+    the current scaffold writes it."""
+    return (_is_quote_scan_key_capture(pat, _R17_LEGACY_PREFIXES)
+            and not _is_quote_scan_key_capture(pat, _R17_PREFIXES))
+
 
 def _check_warn040(code_lines: List[str]) -> List[dict]:
     """A syslog header parsed with a vendor-anchored or positional regex
@@ -2360,6 +3197,542 @@ def _check_warn041(code_lines: List[str]) -> List[dict]:
     ]
 
 
+# ----- WARN-061  an ISO 8601 timestamp class that admits no Z
+
+# RFC 5424 section 6.2.3 lets TIME-OFFSET be "Z", so 2026-06-18T07:12:09Z
+# is a valid TIMESTAMP. A pattern that steps over it with a class after
+# the `\d{2}T` that admits no Z stops before the Z, the `\s+` after it
+# cannot match, and every capture keyed past the timestamp -- host,
+# APP-NAME, PROCID, MSGID, a positional MSG -- comes back null on a
+# record stamped in UTC. That is regex semantics, not an engine premise.
+# Reported by the pack-building session (2026-11-11); this bundle's own
+# syslog-envelope.md taught the class until 2.18.1. A warning, because a
+# source that never stamps in UTC loses nothing.
+# The day before the T is one or two digit atoms, `\d` or `[0-9]`, each
+# with or without a quantifier (`\d{2}`, `\d{1,2}`, `\d+`, `\d\d`,
+# `[0-9][0-9]`). The T may be written `t`, or as a class of T, t and
+# space holding a T (`[Tt]`, `[T]`, `[T ]`, `[Tt ]`), because regextract
+# folds case (OBSERVED 2026-11-11), and any of those may sit alone in a
+# group, `(?:T)` or `(T)`. Optional whitespace (`\s*`, `\s?`, ` *`, ` ?`)
+# may follow it. Date groups may close just before the T, and any number
+# of groups -- plain, non-capturing or named -- may open between the T and
+# the class (2.18.1 third review, F14; fourth review, F19; split review,
+# F12; split re-review, F6).
+_WARN061_T = r"(?:[Tt]|\[[Tt ]*[Tt][Tt ]*\])"
+_WARN061_WS = r"(?:\\s[*?]| [*?])?"
+_WARN061_TS_RE = re.compile(
+    r"(?:(?:\\d|\[0-9\])(?:\{\d*,?\d*\}|[+*])?){1,2}\)*"
+    r"(?:" + _WARN061_T + r"|\((?:\?:)?" + _WARN061_T + r"\))"
+    + _WARN061_WS + r"(?:\((?:\?(?::|P?<\w+>))?)*" + _WARN061_WS + r"(\[)")
+_WARN061_QUANT_RE = re.compile(r"[+*]\??|\{\d*,?\d*\}\??")
+
+
+def _class_end(pattern: str, start: int) -> int:
+    """Offset just past the character class opening at ``start`` (a
+    '['), or -1 when it is not closed. A ']' first in the class, or first
+    after '^', is a literal; a backslash escapes the next character."""
+    j = start + 1
+    if j < len(pattern) and pattern[j] == "^":
+        j += 1
+    if j < len(pattern) and pattern[j] == "]":
+        j += 1
+    while j < len(pattern):
+        if pattern[j] == "\\":
+            j += 2
+            continue
+        if pattern[j] == "]":
+            return j + 1
+        j += 1
+    return -1
+
+
+_WARN061_TOKEN_QUANT_RE = re.compile(r"[*+?]\??|\{\d*,?\d*\}\??")
+
+
+def _group_close(rest: str) -> int:
+    """Offset of the ')' that closes the group ``rest`` sits in, or -1 when
+    ``rest`` is at the top level. Escapes and classes are stepped over."""
+    depth, k = 0, 0
+    while k < len(rest):
+        ch = rest[k]
+        if ch == "\\":
+            k += 2
+            continue
+        if ch == "[":
+            k = _class_end(rest, k)
+            if k < 0:
+                return -1
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            if depth == 0:
+                return k
+            depth -= 1
+        k += 1
+    return -1
+
+
+# Z-stamped timestamps a sibling alternative is tried against.
+_Z_STAMPED = ("2026-06-18T07:12:09Z h1 x", "2026-06-18T07:12:09.512Z h1 x",
+              "<13>1 2026-06-18T07:12:09Z h1 x", "<13>2026-06-18T07:12:09Z h1 x")
+
+
+# A scoped-flag opener, `(?i:` or `(?i-s:`, opens a group as `(?:` does
+# (final check, F5: read as part of the alternative, it did not compile,
+# and the class was excused unjudged).
+_WARN061_OPENER_RE = re.compile(
+    r"\((?:\?(?:[:=!]|<[=!]|P?<\w+>|[a-zA-Z]+(?:-[a-zA-Z]+)?:|-[a-zA-Z]+:))?")
+
+
+def _path_text(pattern: str, start: int, end: int) -> str:
+    """``pattern[start:end]`` as the text a match runs through on its way
+    to ``end``, balanced so it compiles: a group closed before ``end`` is
+    kept whole, a group still open at ``end`` gives only its alternative
+    that holds ``end``, without its opener, and a '|' at the outer level
+    drops what came before it. Escapes and classes are copied whole."""
+    frames = [["", ""]]  # per open group: [whole text, current alternative]
+    openers: List[str] = []
+    k = start
+    while k < end:
+        ch = pattern[k]
+        if ch == "\\":
+            piece, k = pattern[k:k + 2], k + 2
+        elif ch == "[":
+            close = _class_end(pattern, k)
+            if close < 0 or close > end:
+                return frames[0][1]
+            piece, k = pattern[k:close], close
+        elif ch == "(":
+            flags = re.match(r"\(\?[a-zA-Z]*(?:-[a-zA-Z]+)?\)", pattern[k:])
+            if flags:
+                piece, k = flags.group(0), k + flags.end()
+            else:
+                m = _WARN061_OPENER_RE.match(pattern, k)
+                openers.append(m.group(0))
+                frames.append(["", ""])
+                k = m.end()
+                continue
+        elif ch == ")" and len(frames) > 1:
+            whole = frames.pop()[0]
+            piece, k = openers.pop() + whole + ")", k + 1
+        elif ch == "|":
+            frames[-1][0] += "|"
+            frames[-1][1] = ""
+            k += 1
+            continue
+        else:
+            piece, k = ch, k + 1
+        frames[-1][0] += piece
+        frames[-1][1] += piece
+    return "".join(f[1] for f in frames)
+
+
+def _regex_tokens(text: str) -> List[str]:
+    """``text`` cut into its outer tokens, each with its quantifier: a
+    group, a class, an escape or one character."""
+    out, k = [], 0
+    while k < len(text):
+        ch = text[k]
+        if ch == "\\":
+            end = k + 2
+        elif ch == "[":
+            end = _class_end(text, k)
+            if end < 0:
+                return out + [text[k:]]
+        elif ch == "(":
+            close = _group_close(text[k + 1:])
+            end = k + 2 + close if close >= 0 else len(text)
+        else:
+            end = k + 1
+        q = _WARN061_TOKEN_QUANT_RE.match(text, end)
+        if q:
+            end = q.end()
+        out.append(text[k:end])
+        k = end
+    return out
+
+
+def _sibling_starts(pattern: str, group_open: int, class_start: int,
+                    z: str) -> Optional[set]:
+    """Where, in the Z-stamped string ``z``, the alternative that holds
+    the class can begin in the group opening at ``group_open``, and so
+    where a sibling standing in for it must begin (split re-review, F2).
+    Derived from the pattern: the alternative's own text up to the class
+    must run from there to the T (so an alternative that opens after the
+    T begins just past it, and one holding the date or the whitespace
+    before it begins there), and the text before the group must be able
+    to end there. Each is tried whole first and then with its leading
+    tokens dropped, one at a time, so a prefix the Z-stamped strings do
+    not carry (a vendor's literal, a `^`) narrows the starts only where it
+    can match. None when the alternative's text does not compile."""
+    body = _WARN061_OPENER_RE.match(pattern, group_open).end() if group_open >= 0 else 0
+    head = _path_text(pattern, body, class_start)
+    t = z.index("T", z.index("2026"))
+    starts: set = set()
+    tokens = _regex_tokens(head)
+    for drop in range(len(tokens) + 1):
+        try:
+            rx = re.compile("(?:" + "".join(tokens[drop:]) + ")", re.IGNORECASE)
+        except re.error:
+            return None
+        starts = {k for k in range(t + 2) if rx.fullmatch(z, k, t + 1)}
+        if starts:
+            break
+    pre = _regex_tokens(_path_text(pattern, 0, group_open))
+    for drop in range(len(pre) + 1):
+        try:
+            rx = re.compile("(?:" + "".join(pre[drop:]) + ")", re.IGNORECASE)
+        except re.error:
+            return starts
+        ends = {k for k in starts if any(rx.fullmatch(z, s0, k) for s0 in range(k + 1))}
+        if ends:
+            return ends
+    return starts
+
+
+def _open_group_at(pattern: str, pos: int) -> int:
+    """Offset of the '(' of the innermost group around offset ``pos``, or
+    -1 at the top level. Escapes and classes are stepped over."""
+    stack: List[int] = []
+    k = 0
+    while k < len(pattern) and k < pos:
+        ch = pattern[k]
+        if ch == "\\":
+            k += 2
+            continue
+        if ch == "[":
+            k = _class_end(pattern, k)
+            if k < 0:
+                return -1
+            continue
+        if ch == "(":
+            stack.append(k)
+        elif ch == ")" and stack:
+            stack.pop()
+        k += 1
+    return stack[-1] if stack else -1
+
+
+def _top_level_alternatives(text: str) -> List[str]:
+    """``text`` cut at its depth-zero '|'. Escapes and classes are
+    stepped over."""
+    out, depth, k, start = [], 0, 0, 0
+    while k < len(text):
+        ch = text[k]
+        if ch == "\\":
+            k += 2
+            continue
+        if ch == "[":
+            k = _class_end(text, k)
+            if k < 0:
+                break
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        elif ch == "|" and depth == 0:
+            out.append(text[start:k])
+            start = k + 1
+        k += 1
+    out.append(text[start:])
+    return out
+
+
+def _balanced_tail(after: str) -> str:
+    """What follows a group, up to the end of the group around it: a ')'
+    or a '|' at depth zero ends it, so the tail compiles on its own."""
+    depth, k = 0, 0
+    while k < len(after):
+        ch = after[k]
+        if ch == "\\":
+            k += 2
+            continue
+        if ch == "[":
+            k = _class_end(after, k)
+            if k < 0:
+                return after
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            if depth == 0:
+                return after[:k]
+            depth -= 1
+        elif ch == "|" and depth == 0:
+            return after[:k]
+        k += 1
+    return after
+
+
+def _alternatives_take_z(alts, after: str, pattern: str, group_open: int,
+                         class_start: int) -> bool:
+    """True when a sibling alternative of the group opening at
+    ``group_open`` can stand in for the alternative that holds the class
+    on a Z-stamped timestamp: begun where that alternative can begin
+    (_sibling_starts, derived from the pattern), the sibling's OWN match
+    runs through the timestamp's Z, and what follows the group then
+    matches. Then such a record matches the group by that sibling, and the
+    class is not judged. Decided by matching (_Z_STAMPED), folding case.
+    In the fourth review (F14) a month-name sibling whose class holds the
+    letter Z switched the check off; in the split review (F1) an unanchored
+    search let `\\d+`, `\\w+` and `[A-Za-z]+` siblings excuse the class by
+    matching "1 x", "24Z h1" or "Z h1" rather than the timestamp; in the
+    split re-review (F2) fixed start offsets missed an alternative that
+    opens after the T or on the whitespace before the date, and let
+    `[\\w:]+`, `[^\\s-]+` and `\\d+T\\S+` begin inside the date. A sibling, or
+    an alternative, that does not compile is not judged."""
+    if isinstance(alts, str):
+        alts = _top_level_alternatives(alts)
+    tail = _balanced_tail(after)
+    starts = {}
+    for z in _Z_STAMPED:
+        starts[z] = _sibling_starts(pattern, group_open, class_start, z)
+        if starts[z] is None:
+            return True
+    for alt in alts:
+        try:
+            rx = re.compile("(?P<_sib>(?:" + alt + "))" + tail, re.IGNORECASE)
+        except re.error:
+            return True
+        for z in _Z_STAMPED:
+            zpos = z.index("Z", z.index("T"))
+            for k in sorted(starts[z]):
+                m = rx.match(z, k)
+                if m and m.end("_sib") > zpos:
+                    return True
+    return False
+
+
+def _next_token(rest: str, pattern: str = "", class_start: int = -1
+                ) -> Optional[Tuple[str, str, str]]:
+    """``(token, quantifier, remainder)`` for the next real token of
+    ``rest``, a suffix of ``pattern``: a group, a class, an escape, `$` or
+    one character. A ')' that closes the group the class sits in is stepped
+    past, with its quantifier, and so is the rest of an alternative after a
+    '|' inside a group, so the tokens AFTER the group are judged; the
+    siblings after that '|' are tried first (_alternatives_take_z), with
+    their start derived from ``pattern`` and the class at ``class_start``.
+    None only at the true end of the pattern, or after a top-level '|'."""
+    while True:
+        if not rest:
+            return None
+        if rest[0] == ")":
+            q = _WARN061_TOKEN_QUANT_RE.match(rest, 1)
+            rest = rest[1 + (len(q.group(0)) if q else 0):]
+            continue
+        if rest[0] == "|":
+            close = _group_close(rest[1:])
+            if close < 0:
+                return None
+            after = rest[2 + close:]
+            q = _WARN061_TOKEN_QUANT_RE.match(after)
+            bar = len(pattern) - len(rest)
+            if _alternatives_take_z(rest[1:1 + close], after[len(q.group(0)) if q else 0:],
+                                    pattern, _open_group_at(pattern, bar), class_start):
+                return "|", "", rest[1 + close:]
+            rest = rest[1 + close:]
+            continue
+        break
+    if rest[0] == "$":
+        return "$", "", rest[1:]
+    if rest[0] == "(":
+        depth, k = 0, 0
+        while k < len(rest):
+            ch = rest[k]
+            if ch == "\\":
+                k += 2
+                continue
+            if ch == "[":
+                k = _class_end(rest, k)
+                if k < 0:
+                    return None
+                continue
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            k += 1
+        else:
+            return None
+        end = k + 1
+    elif rest[0] == "[":
+        end = _class_end(rest, 0)
+        if end < 0:
+            return None
+    elif rest[0] == "\\":
+        end = 2
+        if rest[1:2] == "x":
+            end = rest.find("}", 2) + 1 if rest[2:3] == "{" else 4
+    else:
+        end = 1
+    q = _WARN061_TOKEN_QUANT_RE.match(rest, end)
+    quant = q.group(0) if q else ""
+    return rest[:end], quant, rest[end + len(quant):]
+
+
+def _admits_z_after(rest: str, pattern: str = "", class_start: int = -1) -> bool:
+    """True when what follows the quantified class can take a Z, judged as
+    the class is judged: each token is compiled and tested against "Z",
+    folding case as the engine does (OBSERVED 2026-11-11), so a literal Z
+    or z, `Z?`, a class holding Z, `\\S`, `.`, a negated class without Z
+    and a group such as `(?:Z|[+\\-]\\d{2}:\\d{2})` or `(\\S*)` all count. A
+    token that can be skipped (`?`, `*`, `{0,...}`) passes the question to
+    the next one. A ')' closing the class's own group is stepped past, so a
+    grouped timestamp followed by a host is judged. `$` cannot take a Z.
+    True when nothing follows the class at all: the match then succeeds on
+    a Z-stamped record and nothing after it comes back null."""
+    while True:
+        tok = _next_token(rest, pattern or rest, class_start)
+        if tok is None:
+            return True
+        token, quant, rest = tok
+        if token == "|":
+            return True  # a sibling alternative can take the Z
+        if token == "$":
+            return False
+        try:
+            if re.fullmatch(token, "Z", re.IGNORECASE):
+                return True
+        except re.error:
+            return True  # not judged
+        if not (quant.startswith(("?", "*")) or quant.startswith("{0")
+                or quant.startswith("{,")):
+            return False
+
+
+def _other_alternatives(pattern: str, pos: int) -> Tuple[List[str], str]:
+    """The alternatives, other than the one holding offset ``pos``, of the
+    innermost group around ``pos``, and the text after that group and its
+    quantifier; ([], "") at the top level or in a group of one
+    alternative. Escapes and classes are stepped over."""
+    stack: List[Tuple[int, List[int]]] = []
+    k = 0
+    while k < len(pattern) and k < pos:
+        ch = pattern[k]
+        if ch == "\\":
+            k += 2
+            continue
+        if ch == "[":
+            k = _class_end(pattern, k)
+            if k < 0:
+                return [], ""
+            continue
+        if ch == "(":
+            stack.append((k, []))
+        elif ch == ")" and stack:
+            stack.pop()
+        elif ch == "|" and stack:
+            stack[-1][1].append(k)
+        k += 1
+    if not stack:
+        return [], ""
+    start, bars = stack[-1]
+    close = _group_close(pattern[start + 1:])
+    if close < 0:
+        return [], ""
+    end = start + 1 + close
+    body_start = start + 1
+    m = re.match(r"\?(?:[:=!]|P?<\w+>|[a-zA-Z]+(?:-[a-zA-Z]+)?:|-[a-zA-Z]+:)",
+                 pattern[body_start:end])
+    if m:
+        body_start += m.end()
+    cuts = [body_start - 1] + bars
+    rest = pattern[pos:end]
+    depth, k = 0, 0
+    while k < len(rest):
+        ch = rest[k]
+        if ch == "\\":
+            k += 2
+            continue
+        if ch == "[":
+            k = _class_end(rest, k)
+            if k < 0:
+                break
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        elif ch == "|" and depth == 0:
+            cuts.append(pos + k)
+        k += 1
+    cuts.append(end)
+    alts = [(cuts[n] + 1, cuts[n + 1]) for n in range(len(cuts) - 1)]
+    if len(alts) < 2:
+        return [], ""
+    after = pattern[end + 1:]
+    q = _WARN061_TOKEN_QUANT_RE.match(after)
+    after = after[len(q.group(0)) if q else 0:]
+    return [pattern[a:b] for a, b in alts if not (a <= pos < b)], after
+
+
+def timestamp_class_without_z(pattern: str) -> List[str]:
+    """Every class, as written, that follows the day and the T of a date
+    in ``pattern`` (see _WARN061_TS_RE) with a quantifier, its own or that
+    of a group wrapping it alone, and admits no Z, when something after it would then
+    have to take the Z and cannot (see _admits_z_after). The class is
+    tested against "Z" in Python, folding case, so `\\S`, `\\w`, `.`, `z`
+    and a negated class count."""
+    found: List[str] = []
+    for m in _WARN061_TS_RE.finditer(pattern):
+        start = m.start(1)
+        end = _class_end(pattern, start)
+        if end < 0:
+            continue
+        q = _WARN061_QUANT_RE.match(pattern, end)
+        if not q and pattern[end:end + 1] == ")":
+            # A group that wraps the class alone and carries the quantifier,
+            # `T(?:[\\d:.+\\-])+`, quantifies the class (split review, F12).
+            q = _WARN061_QUANT_RE.match(pattern, end + 1)
+        if not q:
+            continue
+        cls = pattern[start:end]
+        try:
+            if re.fullmatch(cls, "Z", re.IGNORECASE):
+                continue
+        except re.error:
+            continue
+        if _admits_z_after(pattern[q.end():], pattern, start):
+            continue
+        others, after = _other_alternatives(pattern, start)
+        if others and _alternatives_take_z(others, after, pattern,
+                                           _open_group_at(pattern, start), start):
+            continue  # a sibling alternative can match the Z-stamped record
+        found.append(cls + q.group(0))
+    return found
+
+
+def _check_warn061(code_lines: List[str]) -> List[dict]:
+    """A string literal, outside comments, whose ISO 8601 timestamp class
+    after `\\d{2}T` admits no Z (see timestamp_class_without_z). No literal
+    is exempt: Stage 0 as references/syslog-envelope.md writes it lets the
+    Z through, so it lints clean on its own text."""
+    text = "\n".join(code_lines)
+    out: List[dict] = []
+    spans = [(start, end) for kind, start, end, closed in _xql_spans(text)
+             if kind == "string" and closed]
+    for start, end in spans:
+        lit = text[start + 1:end - 1]
+        for cls in timestamp_class_without_z(lit):
+            out.append(_violation(
+                "WARN-061", "warning", text.count("\n", 0, start) + 1,
+                f"Timestamp class {cls} after the date's 'T' admits no Z. "
+                "RFC 5424 allows a timestamp stamped in UTC with a trailing "
+                "Z (2026-06-18T07:12:09Z): the class stops before the Z, "
+                "what follows it cannot match, and every capture keyed "
+                "past the timestamp -- host, APP-NAME, PROCID, MSGID, a "
+                "positional MSG -- comes back null on such a record.",
+                "Let the Z through: write `Z?` after the class, as in "
+                "T[\\d:.+\\-]+Z?\\s+, or admit Z in the class. See "
+                "references/syslog-envelope.md.",
+            ))
+    return out
+
+
 # ----- ERR-030  prepend-fragile syslog extraction (support both forms)
 
 
@@ -2402,6 +3775,8 @@ def _check_warn047(code_lines: List[str]) -> List[dict]:
             pat = m.group(1)
             if not pat.startswith("^"):
                 continue  # token-anchored -> position independent, fine
+            if _is_quote_scan_key_capture(pat) and not _GREEDY_REST_RE.search(pat):
+                continue  # Recipe 17: anchored on the key, not on ^
             # An envelope capture is prepend-robust (^< / ^.*) or is a
             # header field (host / tag, carries a timestamp-header
             # signature) -- the latter is WARN-040's domain, not ours.
@@ -2427,6 +3802,38 @@ def _check_warn047(code_lines: List[str]) -> List[dict]:
                     "%FAC-SEV-MNEMONIC token) so extraction is identical for "
                     "both forms; leave the envelope to the relay-aware Stage "
                     "0 (^.*<) -- see references/syslog-envelope.md.",
+                )
+            )
+    return out
+
+
+# ----- WARN-065  a Recipe 17 capture as 2.20.0 wrote it
+
+
+def _check_warn065(code_lines: List[str]) -> List[dict]:
+    """One advisory per line holding a Recipe 17 key capture in 2.20.0's
+    shape (_R17_LEGACY_PREFIXES)."""
+    if not _is_model(code_lines):
+        return []
+    out: List[dict] = []
+    for i, raw in enumerate(code_lines):
+        cp = _strip_line_comment(raw)
+        if any(_is_legacy_r17_capture(m.group(1))
+               for m in _REGEXTRACT_RAW_RE.finditer(cp)):
+            out.append(
+                _violation(
+                    "WARN-065",
+                    "warning",
+                    i + 1,
+                    "Recipe 17 key capture in the shape 2.20.0's scaffold "
+                    "wrote: a quote straight after a value's first character, "
+                    "or an empty value, leaves every later key on the line "
+                    "unread, and a key spelled only inside the first value is "
+                    "read from inside it.",
+                    "Scaffold the rule again with the current "
+                    "scripts/scaffold_rule.py, whose scan crosses such a quote "
+                    "and an empty value's separator "
+                    "(references/extraction-recipes.md, Recipe 17).",
                 )
             )
     return out
@@ -2526,6 +3933,46 @@ _UUID_LIT_RE = re.compile(
     r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
     r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 )
+# A literal that is, in its entirety, ONE markup delimiter token: a tag in
+# <...>, <<...>> or [...] form, opening or closing, whose name is one
+# identifier (a letter, then letters, digits or underscores). Chat templates
+# delimit turns with these -- [INST] / [/INST] and <<SYS>> / <</SYS>>,
+# <s> / </s>, <system> / </system> -- and the closing form carries a '/'
+# that the path test reads as a URL path. For a single closing tag that
+# diagnosis is simply wrong, so the token is not read as a path.
+#
+# The exemption is the WHOLE literal, never a slash somewhere inside
+# brackets: "[/api/v1/keys]", "</var/log/secure>", "[/INST] /keys/" and
+# "</tool-call>" still fire. A bracket-wrapped multi-segment path is still
+# a path (REASONED; in every WARN-049 position in every estate measured the
+# looser "slash inside brackets" form gave the same findings as this one).
+#
+# Stated limits, both deliberate:
+#   - A one-segment path written wholly inside brackets -- "[/admin]",
+#     "</tmp>" -- has the same characters as a closing tag and is exempt.
+#     No shape separates "[/admin]" from "[/INST]"; only a vocabulary list
+#     would, and a list goes stale with each template family. None exists
+#     in a WARN-049 position in any estate measured.
+#   - A RUN of tokens, or a token with anything beside it -- "[/INST] "
+#     with a trailing space, "</s><s>[INST]", "[/INST]</s>", a namespaced
+#     "</soap:Envelope>" -- still fires. Exempting runs measured no
+#     different on any estate and opens holes such as "[/admin] [/keys]".
+#
+# What this does NOT decide is whether the literal belongs in a MODEL rule
+# at all. A tag that is the source's own record vocabulary does, like the
+# bracketed log levels some upstream rules test for. A chat-template
+# delimiter inside free text does not: the untrusted party can type it, so
+# it neither classifies the record nor marks where one author's text ends,
+# and matching it as an injection marker is a classification the source
+# does not define, which belongs in a correlation over the mapped field.
+# Inventing a classification is not linted -- the same shape is legitimate
+# in the vocabulary case -- and on the one rule measured that did invent
+# one with these tokens, WARN-049 had been its only finding, by accident.
+_MARKUP_TOKEN_RE = re.compile(
+    r"^(?:</?[A-Za-z][A-Za-z0-9_]*>"
+    r"|<</?[A-Za-z][A-Za-z0-9_]*>>"
+    r"|\[/?[A-Za-z][A-Za-z0-9_]*\])$"
+)
 
 
 def _looks_customer_specific(lit: str) -> bool:
@@ -2533,8 +3980,13 @@ def _looks_customer_specific(lit: str) -> bool:
     '/'), a bare IPv4 address, or a UUID. Standard vendor-agnostic tokens
     (``kerberos``, ``$``, ``PERMIT``, category words) carry none of these,
     so they are not flagged; nor are identity strings like ``"Cisco"`` or
-    normalised categories like ``"authentication"``."""
+    normalised categories like ``"authentication"``. A literal that is
+    exactly one markup delimiter token (``[/INST]``, ``</s>``,
+    ``</system>``, ``<</SYS>>``) is a delimiter, not a path, so its slash
+    is not read as one -- see ``_MARKUP_TOKEN_RE``."""
     if not lit:
+        return False
+    if _MARKUP_TOKEN_RE.match(lit):
         return False
     if "/" in lit:
         return True
@@ -3048,14 +4500,15 @@ def _check_err033(code_lines: List[str]) -> List[dict]:
 # configuration word certain to recur on SaaS, cloud and appliance
 # sources, absent from the corpus purely for want of evidence, and fatal.
 #
-# Kept deliberately identical to RESERVED_COLUMNS in the content-pack
-# bundle's scripts/preflight_release.py, which gates the same fault at
-# upload time. The two must not disagree: a rule this check passes and that
-# gate rejects costs a burned version number per upload.
+# Kept deliberately identical to the hand copy in a pack-building release
+# gate, which gates the same fault at upload time. The two must not
+# disagree: a rule this check passes and that gate rejects costs a burned
+# version number per upload.
 #
-# The copy is by hand and neither repository can see the other, so changing
-# the MEMBERSHIP of this tuple is not a local edit: message the
-# cortex-content-pack-go-again bundle in the same change. SKILL.md records
+# The gate's copy is by hand and nothing in this bundle can see it, so
+# changing the MEMBERSHIP of this tuple is not a local edit: open an issue
+# at https://github.com/gocortexio/skills/issues in the same change, so
+# that copy moves with it. SKILL.md records
 # that as a standing commitment under "Called as an instrument", and
 # test_lint_rule.py pins the nine members so an addition cannot land
 # silently -- both existing tests iterate a hard-coded name list and would
@@ -3097,11 +4550,19 @@ _ERR034_TARGET = re.compile(
 _ERR034_FILTER = re.compile(
     rf"\bfilter\s+`?({_ERR034_ALT})\b(?!\s*[(`])", re.IGNORECASE
 )
-# Nothing else in this linter strips block comments. Upstream rules carry
-# long block headers naming the very fields they map, so a check that scans
-# for bare identifiers cannot read them as code. Blanking preserves the
-# newlines, or every line number after a block comment would be wrong.
-_ERR034_BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.S)
+# Upstream rules carry long block headers naming the very fields they map,
+# so a check that scans for bare identifiers cannot read them as code.
+# Blanking preserves the newlines, or every line number after a block
+# comment would be wrong.
+#
+# Until 2.16.0 this was a /\*.*?\*/ regex run over the raw text, before
+# strings were masked. That form reads a '/*' INSIDE a string literal as
+# the start of a comment and blanks real code up to the next '*/' --
+# measured on upstream CiscoCatalyst_1_3.xif and HPESwitch.xif, where a
+# regex literal ending '\/*\d*' swallowed some 85 lines each. The blanking
+# is now _blank_block_comments, the string-aware walk ERR-035 shares.
+# Swapping it in changed no ERR-034 finding on any rule measured, so the
+# fix closes a blind spot rather than moving a result.
 
 
 def _check_err034(code_lines: List[str]) -> List[dict]:
@@ -3115,11 +4576,8 @@ def _check_err034(code_lines: List[str]) -> List[dict]:
     # Block comments first, then strings, then line comments -- in that
     # order, so a JSON path or a URL inside a literal cannot leave a '//'
     # behind for the line-comment strip, and so a literal never reads as a
-    # column.
-    text = _ERR034_BLOCK_COMMENT.sub(
-        lambda m: "".join(c if c == "\n" else " " for c in m.group(0)),
-        "\n".join(code_lines),
-    )
+    # column. The block-comment pass is string-aware (see above).
+    text = _blank_block_comments("\n".join(code_lines))
     out: List[dict] = []
     for i, raw in enumerate(text.split("\n")):
         line = _strip_line_comment(_strip_strings(raw))
@@ -3146,6 +4604,297 @@ def _check_err034(code_lines: List[str]) -> List[dict]:
                 "way.",
             )
         )
+    return out
+
+
+# ----- ERR-035  a pipeline stage with no body
+
+# A stage keyword with nothing after it -- `| alter` followed directly by
+# the next `| alter`, or by the terminal `;` -- is not a no-op on the
+# platform. Reported by the pack-building session on a Huawei NE modelling
+# rule (OBSERVED on its tenant): the pack uploaded without error, the rule
+# was never applied, and the platform kept serving the version installed
+# before it, with nothing reported anywhere. A one-line change deleting the
+# empty stage was the fix. The stage was left behind when its only
+# assignment was deleted. It sat directly above the next `| alter`, whose
+# own comment block followed, so on screen the bare keyword read as the
+# header of a commented stage. Comments are not a body either way, which is
+# why the test is applied AFTER comments are stripped: it fires on the
+# adjacent shape and on the comment-separated one alike.
+#
+# Neither this linter nor verify_rule.py caught it, and the offline
+# verifier evaluated the rule as if the empty stage were a no-op. Both now
+# refuse it.
+#
+# Measured before it was made an error (MEASURED, 2026-10): no hit in any
+# upstream modelling or parsing rule, in any .xif the content-pack
+# repository ships, or in any fixture or worked-example block in this
+# bundle; over the content-pack repository's history, the only hits are
+# the one rule inside the window the defect was live. No working rule
+# anywhere measured has a stage without a body.
+#
+# Two places a stage word may appear. After a pipe, ANY lone word is a
+# stage with no body. At the head of a pipeline, a lone word is reported
+# when it names a processing stage (_ERR035_STAGE_HEADS). That set is
+# wider than _STAGE_KEYWORDS on purpose: it carries `call`, which upstream
+# modelling rules use as a stage head 474 times (MEASURED) and which
+# _STAGE_KEYWORDS does not list, and the other processing stages. Adding
+# them to _STAGE_KEYWORDS itself would change how _classify_stages labels
+# lines for every other check, so they are listed here only. Source
+# stages (dataset / datamodel / preset) are left out: a MODEL rule never
+# opens with one, and `datamodel` alone is a whole query, so naming it
+# could refuse valid XQL if this linter were ever handed a query.
+#
+# A bracket header ends one pipeline and starts the next: [RULE:] blocks
+# sit inside a MODEL file as call targets. Code after a header on the same
+# line belongs to the new pipeline.
+#
+# Comments and literals are blanked by _mask_literals_and_comments, the
+# string-aware walk, never by a /*...*/ regex: the regex form reads a '/*'
+# inside a string literal as a comment opener and blanks real code to the
+# next '*/', where an empty stage would hide. What a backslash inside a
+# literal means is not settled by the shipped corpus (see _xql_spans), and
+# a misread literal can expose a '|' or ';' that is really inside it. The
+# check blocks, and a refusal of valid XQL is the expensive direction, so
+# it lexes with the default reading and abstains on any stage whose lines
+# the readings disagree on. The cost is recall: an empty stage written on
+# such a line is not reported, and where the default reading leaves a
+# literal unclosed, its unbalanced brackets can hide the rest of the file.
+_ERR035_HEADER = re.compile(r"^\s*\[(?:MODEL|RULE|INGEST|CONST)\b[^\]]*\]", re.I)
+_ERR035_WORD = re.compile(r"[A-Za-z_]\w*\Z")
+_ERR035_STAGE_HEADS = frozenset(_STAGE_KEYWORDS) | {
+    "call", "arrayexpand", "getrole", "iploc", "replacenull", "tag",
+    "top", "transaction", "view", "windowcomp",
+}
+
+
+def _err035_segments(code_lines: List[str]) -> List[tuple]:
+    """Cut the masked text into pipeline segments at paren / bracket depth
+    0 on '|' and ';', with a bracket header closing a segment too. Returns
+    ``(intro, open_line, line, words, end, end_line)`` per segment, where
+    ``intro`` is "pipe" when a '|' opened it and "start" otherwise,
+    ``open_line`` is the line it opened on, ``line`` is the line of its
+    first word (or ``open_line`` when it has none) and ``end`` is the
+    '|' / ';' that closed it, or "header" / "eof"."""
+    lines = _mask_literals_and_comments("\n".join(code_lines)).split("\n")
+    segs: List[tuple] = []
+    seg = {"intro": "start", "open": 1, "first": None, "chars": []}
+
+    def close(end: str, end_line: int) -> None:
+        segs.append((seg["intro"], seg["open"], seg["first"] or seg["open"],
+                     "".join(seg["chars"]).split(), end, end_line))
+        seg.update(intro="pipe" if end == "|" else "start",
+                   open=end_line, first=None, chars=[])
+
+    depth = 0
+    for i, raw in enumerate(lines):
+        ln = i + 1
+        hdr = _ERR035_HEADER.match(raw)
+        if hdr:
+            close("header", ln)
+            depth = 0
+            raw = " " * hdr.end() + raw[hdr.end():]
+        for ch in raw:
+            if ch in "([":
+                depth += 1
+            elif ch in ")]":
+                depth = max(0, depth - 1)
+            elif depth == 0 and ch in "|;":
+                close(ch, ln)
+                continue
+            if seg["first"] is None and not ch.isspace():
+                seg["first"] = ln
+            seg["chars"].append(ch)
+        seg["chars"].append(" ")
+    close("eof", len(lines))
+    return segs
+
+
+def _err035_empty(segs: List[tuple], doubtful: set) -> List[tuple]:
+    """``(line, word, end, end_line)`` for each segment that is a stage
+    with no body; ``word`` is None for a '|' with no stage after it. A
+    segment touching a lexically doubtful line is skipped."""
+    found: List[tuple] = []
+    for intro, open_line, line_no, words, end, end_line in segs:
+        if end not in ("|", ";"):
+            continue
+        if any(ln in doubtful for ln in range(open_line, end_line + 1)):
+            continue
+        if intro == "pipe" and not words:
+            found.append((line_no, None, end, end_line))
+            continue
+        if len(words) != 1 or not _ERR035_WORD.match(words[0]):
+            continue
+        word = words[0].lower()
+        if intro == "start" and word not in _ERR035_STAGE_HEADS:
+            continue
+        found.append((line_no, word, end, end_line))
+    return found
+
+
+def _check_err035(code_lines: List[str], line_offset: int = 0) -> List[dict]:
+    """A stage keyword with no body, or a '|' with no stage after it.
+    Reported on the line of the stage keyword, or of the pipe when there is
+    no keyword, and never across a line whose lexing depends on what a
+    backslash means (see _lexically_doubtful_lines).
+
+    ``line_offset`` is added to the SECOND line the message names, which
+    lint() cannot renumber (the WARN-058 precedent)."""
+    segs = _err035_segments(code_lines)
+    found = _err035_empty(segs, set())
+    if found:
+        found = _err035_empty(
+            segs, _lexically_doubtful_lines("\n".join(code_lines)))
+    out: List[dict] = []
+    for line_no, word, end, end_line in found:
+        nxt = ("the next '|'" if end == "|" else "the terminal ';'")
+        where = f"{nxt} on line {end_line + line_offset}"
+        if word is None:
+            out.append(_violation(
+                "ERR-035", "error", line_no,
+                f"A '|' with no stage after it: it is followed directly by "
+                f"{where}. The rule text is malformed. What the platform "
+                "does with a bare '|' has not been observed; an empty "
+                "stage was observed to upload WITHOUT ERROR and never be "
+                "applied, so this blocks.",
+                "Delete the stray '|'.",
+            ))
+            continue
+        out.append(_violation(
+            "ERR-035", "error", line_no,
+            f"The '{word}' stage has no body: it is followed directly by "
+            f"{where}, with only comments or whitespace between. An empty "
+            "stage was observed to upload WITHOUT ERROR while the rule was "
+            "never applied and the platform kept serving the version "
+            "installed before it. Nothing reports the failure, so it reads "
+            "as a mapping that does not work rather than a rule that did "
+            "not land.",
+            f"Delete the empty '{word}' line, or restore the assignment it "
+            "was written for. Comments are not a body. It is usually left "
+            "behind when a stage's only assignment is deleted.",
+        ))
+    return out
+
+
+
+# ----- ERR-036  `contains "$"`: a one-character dollar literal
+
+# Reported by the pack-building session (2026-11-08), discharging the
+# hold placed on its 2026-10-31 report: two packs' modelling rules raised
+# the health error "unable to resolve operator CONTAINS ... right
+# operator must be string" from `contains "$"`. In one of them a release
+# whose only model change was those tests rewritten as `~= "\$$"`
+# stopped the error, while `contains "@"` stayed in the model and raised
+# nothing, so the operator is not the fault. Ad hoc XQL and
+# `datamodel dataset =` queries both accept the failing form, so no
+# query reproduces it. Upstream modelling rules carry no
+# `contains "$"` and do carry `~= "\$$"` (MEASURED at demisto/content
+# 0e5f21b0b6). Scoped to the bare one-character literal: a longer
+# literal containing `$` is not linted, because it has not been tried.
+_ERR036_RE = re.compile(r"""\bcontains\s*("\$"|'\$')""", re.IGNORECASE)
+
+
+def _check_err036(code_lines: List[str]) -> List[dict]:
+    """``contains "$"`` written in a MODEL rule, outside literals and
+    comments. Silent on anything else: the evidence is for modelling
+    rules, and ad hoc queries accept the form."""
+    if not _is_model(code_lines):
+        return []
+    text = "\n".join(code_lines)
+    masked = _mask_literals_and_comments(text)
+    out: List[dict] = []
+    for m in _ERR036_RE.finditer(text):
+        if masked[m.start():m.start() + 8].lower() != "contains":
+            continue  # inside a literal or a comment
+        line_no = text.count("\n", 0, m.start()) + 1
+        out.append(_violation(
+            "ERR-036", "error", line_no,
+            "`contains \"$\"` -- a bare one-character dollar literal as the "
+            "right operand of contains -- installed in two packs' modelling "
+            "rules and then raised the health error 'unable to resolve "
+            "operator CONTAINS ... right operator must be string' at each "
+            "shared recompile while the dataset received data, under either "
+            "health label. Ad hoc XQL and "
+            "datamodel queries accept it, so no query reproduces the "
+            "fault.",
+            "Write `~= \"\\$$\"` (a trailing dollar, the machine-account "
+            "marker): replacing the contains test with it stopped the error. "
+            "A UPN-shaped value puts the dollar before the @ (HOST$@REALM), "
+            "which the trailing anchor does not match; `~= \"\\$@\"` would "
+            "cover it, but that form has not been compiled in a model rule.",
+        ))
+    return out
+
+
+# ----- WARN-064  a parsing rule that targets a platform-native NGFW dataset
+
+# OBSERVED by a pack-building session and relayed by the owner on
+# 2026-11-21: the platform's native Palo Alto Networks NGFW dataset names,
+# panw_ngfw_<type>_raw, are not permitted as a parsing rule's
+# target_dataset. The console or install message was not captured, so this
+# warns: a refusal is not blocked on until its message can be cited (see
+# ERR-013 in references/parser-idioms.md, and WARN-060). Scoped to the
+# family the report names, panw_ngfw_; lower case and a one-word type are
+# this bundle's narrowing choice, not what was seen, as which types were
+# tried was not relayed. Whether every platform-native dataset is refused
+# is not established.
+# MEASURED at demisto/content 0e5f21b0b6: the 153 upstream parsing rules
+# carry 169 [INGEST:] headers, every target ends _raw, none is a
+# panw_ngfw_ name, and upstream names one only as a dataset a query
+# reads.
+#
+# An [INGEST:] header sits outside every [MODEL:] block -- in a parsing
+# rule file of its own, or before, between or after a multi-block file's
+# blocks -- so this reads the WHOLE file once, from lint(), rather than
+# per block. Only a header starting its own line is matched, spaces or
+# tabs before it, as _MODEL_BLOCK_RE matches a [MODEL:] header; one after
+# a ';' on the same line is not read. MEASURED at demisto/content
+# 0e5f21b0b6: all 169 upstream headers start their own line.
+_WARN064_HEADER_RE = re.compile(r"^[ \t]*\[INGEST:", re.IGNORECASE | re.MULTILINE)
+_WARN064_TARGET_RE = re.compile(
+    r"""\btarget_dataset\s*=\s*(["']?)(panw_ngfw_[a-z0-9]+_raw)\1(?=\s*[,\]])"""
+)
+
+
+def _check_warn064(source: str) -> List[dict]:
+    """An ``[INGEST:]`` header, outside comments and literals, whose
+    ``target_dataset`` is ``panw_ngfw_<type>_raw``. Line numbers are the
+    file's own, as this runs over the whole file."""
+    masked = _mask_literals_and_comments(source)
+    # The target is read in a copy with only the comments blanked, columns
+    # kept: a commented-out target is not judged, and a comment between
+    # the target and its ',' or ']' reads as spaces, so it does not hide
+    # the target. The value's quotes survive for the regex to read.
+    uncommented = _blank_comments(source)
+    out: List[dict] = []
+    for hm in _WARN064_HEADER_RE.finditer(masked):
+        # The header ends at the first ']' outside a comment or literal;
+        # the masked text has both blanked, so one in a quoted value does
+        # not end it.
+        end = masked.find("]", hm.end())
+        if end < 0:
+            continue
+        # A key inside a string literal is blank in the masked text, so a
+        # match that starts there is a value's text, not the key.
+        tm = next((m for m in _WARN064_TARGET_RE.finditer(uncommented, hm.start(), end + 1)
+                   if masked.startswith("target_dataset", m.start())), None)
+        if not tm:
+            continue
+        name = tm.group(2)
+        out.append(_violation(
+            "WARN-064", "warning", source.count("\n", 0, tm.start(2)) + 1,
+            f"Parsing rule target_dataset {name} is a platform-native Palo "
+            "Alto Networks NGFW dataset name. A pack-building session found "
+            "these names not permitted as a parsing rule's target (OBSERVED, "
+            "relayed 2026-11-21; the console message was not captured). "
+            "Whether every platform-native dataset is refused is not "
+            "established.",
+            "Target a dataset the pack owns, <vendor>_<product>_raw, and "
+            "model that same name in the pack's [MODEL: dataset=...] header. "
+            "If the platform refuses a target, raise its console or install "
+            "message as an issue at https://github.com/gocortexio/skills/issues "
+            "(references/install-blockers.md).",
+        ))
     return out
 
 
@@ -3314,7 +5063,9 @@ _AUTH_MANDATORY = [
 
 _AUTH_FIELD_HINT = {
     "xdm.source.ipv4": "map the real client address from the raw log "
-    "(never a static value, list, or empty string)",
+    "(never a static value, list, empty string, or the reporting device); "
+    "a record that carries no client may leave it unmapped with a NOT "
+    "MAPPED row in the header saying so",
     "xdm.source.port": "map the value, else xdm.source.port = to_integer(0)",
     "xdm.target.ipv4": 'map the value, else xdm.target.ipv4 = "" '
     "(string here, never a list)",
@@ -3324,7 +5075,9 @@ _AUTH_FIELD_HINT = {
     "target or application field, a Kerberos service principal, the "
     "accessed device name, else its address); set it IN ADDITION to "
     "xdm.target.host.hostname / xdm.target.application.name / "
-    "xdm.target.ipv4, and never pad it",
+    "xdm.target.ipv4 when the target is a party other than the device "
+    "that wrote the record; on a login INTO that device it carries the "
+    "device and xdm.target.ipv4 is \"\" (O6); never pad it",
     "xdm.network.ip_protocol": "assign XDM_CONST.IP_PROTOCOL_* "
     "(pad IP_PROTOCOL_IP when the protocol is absent)",
     "xdm.event.type": 'resolve to a value containing "authentication"',
@@ -3480,10 +5233,16 @@ def _rhs_is_static_literal(rhs: str) -> bool:
 def _auth_value_issues(path: str, rhs: str) -> List[tuple]:
     """Return [(message, suggestion)] for a mapped mandatory auth field
     whose value violates the closed vocabulary the authentication story
-    demands. Conservative on purpose: only a definitively wrong,
-    self-contained literal is flagged. Anything sourced from a temp, an
-    xdm read, an XDM_CONST expression, or a function call is left alone so
-    that legitimate runtime-resolved mappings never false-fire."""
+    demands. Conservative on purpose. A definitively wrong, self-contained
+    literal is flagged; the XDM_CONST members xdm.event.outcome,
+    xdm.event.operation and xdm.event.tags use are judged wherever they sit
+    in the value, if() branches included; a list in xdm.target.ipv4 is
+    flagged; and one branch reads a column, a bare xdm.source.user.upn
+    whose own name does not say it holds a UPN, because the upn must be
+    UPN-shaped and only the shape guard makes it so. xdm.auth.service is
+    judged by _auth_service_bad_literals. An xdm read, and a function call
+    in any other field, is left alone so that legitimate runtime-resolved
+    mappings never false-fire."""
     issues: List[tuple] = []
     lits = re.findall(r'"([^"]*)"', rhs)
 
@@ -3743,7 +5502,100 @@ def _split_top_level_args(inner: str) -> List[str]:
     return [a.strip() for a in args if a.strip()]
 
 
-def _check_warn042(code_lines: List[str]) -> List[dict]:
+def _auth_marker_line(assigns: List[dict]) -> Optional[int]:
+    """The line of the first assignment that classifies the assignments
+    as an authentication event, or None. ``assigns`` is what
+    ``_top_level_xdm_assignments`` returns, over a whole block (WARN-042)
+    or over one statement (WARN-059)."""
+    for a in assigns:
+        path, rhs = a["path"], a["rhs"]
+        if path == "xdm.event.tags" and "EVENT_TAG_AUTHENTICATION" in rhs:
+            return a["line"]
+        if path == "xdm.event.operation" and _AUTH_OPERATION_RE.search(rhs):
+            return a["line"]
+        # Marker words are matched against QUOTED LITERALS only -- a temp
+        # named _authentication_kind on the RHS must not classify the rule.
+        if path == "xdm.event.type" and any(
+            "authentication" in lit.lower()
+            for lit in re.findall(r'"([^"]*)"', rhs)
+        ):
+            return a["line"]
+        # Broader event signal: an auth literal in an event-classification
+        # field (e.g. xdm.event.original_event_type = "user.login") models
+        # an authentication event even without an explicit XDM auth marker.
+        if path in _AUTH_SIGNAL_FIELDS:
+            if any(_AUTH_LITERAL_RE.search(lit) for lit in re.findall(r'"([^"]*)"', rhs)):
+                return a["line"]
+    return None
+
+
+_NOT_MAPPED_ROW_RE = re.compile(r"^\s*//\s+(xdm\.[\w.]+)\s+--\s+(\S.*)$")
+# The scaffold's own TODO rows, which instruct the author to map a field:
+# a leading TODO, its AUTH / NETWORK MANDATORY and RECOMMENDED markers and
+# its "(map from raw)". Case-sensitive, so a reason that merely uses the
+# word "mandatory" is still a reason.
+_NOT_MAPPED_TODO_RE = re.compile(
+    r"^(?:TODO\b|(?:AUTH|NETWORK) MANDATORY\b|AUTH RECOMMENDED\b|"
+    r"PROCESS \(recommended)|\(map from raw\)")
+# The headings a header carries, as the template and the scaffolder write
+# them. A section runs from its heading, across any prose, to the next of
+# these or the end of the comment run, so a section that keeps the
+# template's explanatory paragraph still holds its rows.
+_HEADER_HEADING_RE = re.compile(
+    r"^(?:OBSERVER AS PARTY|NAMED PARTIES|NOTES|NOT MAPPED|TODO / NOT MAPPED|"
+    r"REVIEW UNMODELLED|RAISE SKILL ISSUES|ALERT / EVENT FIELD MAPPING|"
+    r"SOURCE FIELD MAPPING|EVENT FIELD MAPPING|FIELD MAPPING|MAPPED)\b")
+
+
+def _header_section_rows(lines: Iterable[str], heading: str) -> List[Tuple[str, str]]:
+    """``[(xdm path, text after --)]`` for every ``//   xdm.x -- text``
+    row inside the header section that opens at ``heading``. A row still
+    holding a template placeholder (``<...>``) is not a row."""
+    out: List[Tuple[str, str]] = []
+    inside = False
+    for raw in lines:
+        stripped = raw.lstrip()
+        if not stripped.startswith("//"):
+            inside = False
+            continue
+        text = stripped[2:].strip()
+        known = _HEADER_HEADING_RE.match(text)
+        if known:
+            inside = known.group(0) == heading
+            continue
+        m = _NOT_MAPPED_ROW_RE.match(raw)
+        if inside and m and not re.search(r"<[^<>]+>", m.group(2)):
+            out.append((m.group(1), m.group(2)))
+    return out
+
+
+def _not_mapped_rows(lines: Iterable[str]) -> set:
+    """The xdm.* paths a header's NOT MAPPED section names with a reason,
+    as ``//   xdm.source.ipv4   -- <reason>`` rows (see
+    _header_section_rows). A reason that is one of the scaffold's TODO
+    rows, an instruction to map the field, is not a reason."""
+    return {path for path, reason in _header_section_rows(lines, "NOT MAPPED")
+            if not _NOT_MAPPED_TODO_RE.search(reason)}
+
+
+def _story_satisfied(code_lines: List[str], assigns: List[dict],
+                     preamble: Iterable[str] = ()) -> set:
+    """The paths a story check may count as mapped: assigned at least once
+    with a value ERR-037 does not refuse. An observer value never
+    satisfies the authentication or network story."""
+    refused = _observer_refused(code_lines, preamble)
+    return {a["path"] for a in assigns if (a["path"], a["line"]) not in refused}
+
+
+_STORY_OBSERVER_NOTE = (
+    " It is assigned, but only from the identity of the device that wrote "
+    "the record (ERR-037), or from a column WARN-062 asks about that the "
+    "header does not declare as a resident agent, and such a value never "
+    "satisfies the story."
+)
+
+
+def _check_warn042(code_lines: List[str], preamble: Iterable[str] = ()) -> List[dict]:
     """Auto-detect an authentication event and warn (never block) when a
     field in the authoritative authentication-story mandatory set is not
     mapped. A rule is treated as an authentication rule when it carries a
@@ -3760,45 +5612,31 @@ def _check_warn042(code_lines: List[str]) -> List[dict]:
     vocabulary the authentication story demands (the wrong const, a static
     source address, a list where a string is required, and so on) is
     reported at its own line. Advisory only (warning severity), so the
-    exit code stays 0. Value conformance is conservative: only a
-    definitively wrong, self-contained literal is flagged -- temps, xdm
-    reads and const expressions are never second-guessed. See
+    exit code stays 0. Value conformance is conservative: it judges
+    self-contained literals, the XDM_CONST members of outcome, operation and
+    tags, a list in target.ipv4, the literals an auth.service value can
+    return, and one column, a bare upn whose name does not say it holds a
+    UPN; xdm reads are never second-guessed. See
     references/authentication-mapping.md."""
     if not _is_model(code_lines):
         return []
     assigns = _top_level_xdm_assignments(code_lines)
     targets = {a["path"]: a["line"] for a in assigns}
     rhs_by_path = {a["path"]: a["rhs"] for a in assigns}
-    marker_line = None
-    for a in assigns:
-        path, rhs = a["path"], a["rhs"]
-        if path == "xdm.event.tags" and "EVENT_TAG_AUTHENTICATION" in rhs:
-            marker_line = a["line"]
-            break
-        if path == "xdm.event.operation" and _AUTH_OPERATION_RE.search(rhs):
-            marker_line = a["line"]
-            break
-        # Marker words are matched against QUOTED LITERALS only -- a temp
-        # named _authentication_kind on the RHS must not classify the rule.
-        if path == "xdm.event.type" and any(
-            "authentication" in lit.lower()
-            for lit in re.findall(r'"([^"]*)"', rhs)
-        ):
-            marker_line = a["line"]
-            break
-        # Broader event signal: an auth literal in an event-classification
-        # field (e.g. xdm.event.original_event_type = "user.login") models
-        # an authentication event even without an explicit XDM auth marker.
-        if path in _AUTH_SIGNAL_FIELDS:
-            if any(_AUTH_LITERAL_RE.search(lit) for lit in re.findall(r'"([^"]*)"', rhs)):
-                marker_line = a["line"]
-                break
+    marker_line = _auth_marker_line(assigns)
     if marker_line is None:
         return []
+    satisfied = _story_satisfied(code_lines, assigns, preamble)
+    declared = _not_mapped_rows(list(preamble) + list(code_lines))
     out: List[dict] = []
     for field in _AUTH_MANDATORY:
-        if field in targets:
+        if field in satisfied:
             continue
+        # A record with no client: the header's NOT MAPPED section says so,
+        # which is the honest answer, never the reporting device's address.
+        if field == "xdm.source.ipv4" and field not in targets and field in declared:
+            continue
+        note = _STORY_OBSERVER_NOTE if field in targets else ""
         out.append(
             _violation(
                 "WARN-042",
@@ -3806,8 +5644,8 @@ def _check_warn042(code_lines: List[str]) -> List[dict]:
                 marker_line,
                 f"This rule models an authentication event, so {field} is "
                 "mandatory for the XDM authentication story but is not "
-                "mapped. A mandatory field left unmapped drops the event "
-                "from the story and from identity analytics.",
+                f"mapped.{note} A mandatory field left unmapped drops the "
+                "event from the story and from identity analytics.",
                 f"Map {field}: {_AUTH_FIELD_HINT[field]} "
                 "(see references/authentication-mapping.md).",
             )
@@ -3880,6 +5718,188 @@ def _check_warn042(code_lines: List[str]) -> List[dict]:
                     targets[field],
                     f"{msg} (see references/authentication-mapping.md).",
                     fix,
+                )
+            )
+    return out
+
+
+# ----- WARN-059  closed vocabulary on an OPTIONAL authentication field
+#
+# WARN-042 checks the values of the MANDATORY authentication fields. Two
+# OPTIONAL fields also have a vocabulary this bundle documents as a closed
+# list, and nothing checked them: a rule could write its source's own
+# words into either and lint clean. The sets are the "Optional fields"
+# table of references/authentication-mapping.md, the values the vendor's
+# authentication-mapping page lists as supported; a test keeps the two
+# copies equal.
+#
+# The scope is exactly where the bundle states the sets: an
+# AUTHENTICATION event, and xdm.source.host.device_category only (no set
+# is stated for the target or intermediate host). Outside the
+# authentication story both fields carry the source's own vocabulary by
+# design -- virtualization-mapping.md takes a vendor label into
+# operation_sub_type, and asset feeds write vendor device classes into
+# device_category -- so the check does not run there.
+#
+# Authentication is judged per STATEMENT, not per block. A MODEL block can
+# hold several ';'-terminated statements over different record kinds, and
+# a marker in one says nothing about the records another writes: judged
+# per block, an upstream rule with an authentication statement beside its
+# VM-lifecycle statements had its VM-lifecycle labels flagged. The marker
+# is WARN-042's. A marker set inside a [RULE:] the statement calls is not
+# seen, so such a statement goes unjudged.
+#
+# The same reasoning applies inside one statement, and this check does
+# not follow it there. A statement can classify several record kinds
+# through if() chains, which is the shape this bundle prescribes
+# (per-record classification), so a marker in a statement does not make
+# every record it writes an authentication record. The statement is
+# judged as a whole: every literal branch of the field's chain is read,
+# including a branch that only ever writes a command or audit record, and
+# such a value is reported although the list does not apply to it. The
+# finding and the reference page say so. Following the branches was
+# prototyped (a field branch keyed on the same conditions, in the same
+# order, as a marker branch that writes no marker is left unjudged) and
+# measured: it left no branch unjudged in the shipped content-pack rules,
+# their history, the upstream modelling rules or this bundle's worked
+# examples, because real field chains are keyed on other conditions than
+# the marker chains, so it was not taken.
+#
+# Only literals are judged: a self-contained string, the VALUE positions
+# of an if() chain and the arguments of coalesce(), recursively. A column
+# or temp passed straight in is not judged, because its value is not
+# visible here. Spelling is compared exactly, where WARN-042's role check
+# folds case: matching the documented spelling costs nothing, and whether
+# every consumer of these fields folds case is not established.
+#
+# The documented operation_sub_type list ends in null, read here as the
+# field left null (a bare null, or no default branch), which is what the
+# finding's remedy asks for and how the reference page leaves an optional
+# field with no value. The four-character string "null" is not a null, so
+# it is reported like any other non-member.
+_AUTH_OPTIONAL_VOCAB = {
+    "xdm.event.operation_sub_type": (
+        "hardware_token", "password", "application", "email", "sms",
+        "voice", "trusted_login", "Generic SSO",
+    ),
+    "xdm.source.host.device_category": ("Computer", "Mobile", "Tablet", "IOT"),
+}
+
+
+def _statement_numbers(code_lines: List[str]) -> List[int]:
+    """The statement each line belongs to, by line index. A statement ends
+    at a ';' outside strings and comments, so the line holding the ';'
+    belongs to the statement it closes."""
+    masked = _mask_literals_and_comments("\n".join(code_lines))
+    out: List[int] = []
+    n = 0
+    for ln in masked.split("\n"):
+        out.append(n)
+        n += ln.count(";")
+    return out
+
+
+def _value_literals(rhs: str) -> List[str]:
+    """The string literals a value can resolve to: a self-contained
+    literal, the value positions of if() and the arguments of coalesce(),
+    recursively. Anything else -- a column, a temp, a function that BUILDS
+    a value -- contributes nothing, because its value is not visible. A
+    trailing ',' is not part of the value, and nor is anything from the
+    statement's ';' on: the assignment window can run past a ';' into the
+    next statement's first line."""
+    semi = _mask_literals_and_comments(rhs).find(";")
+    if semi >= 0:
+        rhs = rhs[:semi]
+    body = rhs.strip().rstrip(",").strip()
+    if re.fullmatch(r'"[^"]*"', body):
+        return [body[1:-1]]
+    m = re.match(r"(if|coalesce)\s*\(", body, re.IGNORECASE)
+    if not m or _matching_paren(body, m.end() - 1) != len(body) - 1:
+        return []
+    args = _split_top_level_args(body[m.end():-1])
+    if m.group(1).lower() == "if":
+        vals = [a for i, a in enumerate(args) if i % 2 == 1]
+        if len(args) % 2 == 1:
+            vals.append(args[-1])
+    else:
+        vals = args
+    out: List[str] = []
+    for v in vals:
+        out += _value_literals(v)
+    return out
+
+
+def _check_warn059(code_lines: List[str]) -> List[dict]:
+    """Warn (never block) when a statement that carries an authentication
+    marker writes a string literal outside the closed vocabulary this
+    bundle documents for an optional authentication field. See the comment
+    above _AUTH_OPTIONAL_VOCAB for the scope and what is not judged."""
+    if not _is_model(code_lines):
+        return []
+    assigns = _top_level_xdm_assignments(code_lines)
+    stmt_of = _statement_numbers(code_lines)
+    by_stmt: dict = {}
+    for a in assigns:
+        by_stmt.setdefault(stmt_of[a["line"] - 1], []).append(a)
+    out: List[dict] = []
+    for stmt_assigns in by_stmt.values():
+        if _auth_marker_line(stmt_assigns) is None:
+            continue
+        for a in stmt_assigns:
+            members = _AUTH_OPTIONAL_VOCAB.get(a["path"])
+            if members is None:
+                continue
+            bad: List[str] = []
+            for lit in _value_literals(a["rhs"]):
+                if lit not in members and lit not in bad:
+                    bad.append(lit)
+            if not bad:
+                continue
+            shown = ", ".join(f'"{b}"' for b in bad)
+            listed = ", ".join(f'"{m}"' for m in members)
+            case_only = [
+                f'"{b}" differs from the member "{m}" only in letter case'
+                for b in bad
+                for m in members
+                if b.lower() == m.lower()
+            ]
+            case_note = (" " + "; ".join(case_only) + ".") if case_only else ""
+            null_note = (
+                ' The string "null" is not a null: leave the field null '
+                "with a bare null or no default branch."
+                if any(x.lower() == "null" for x in bad)
+                else ""
+            )
+            fix = (
+                "Map the source's value onto a member with an if() chain "
+                "keyed on the raw value, and let a value with no member "
+                "resolve to null (omit the default branch)."
+            )
+            if a["path"] == "xdm.event.operation_sub_type":
+                fix += (
+                    " The field records the authentication METHOD; an "
+                    "access channel (CLI, GUI, Dashboard, API) belongs in "
+                    "xdm.target.application.name."
+                )
+            out.append(
+                _violation(
+                    "WARN-059",
+                    "warning",
+                    a["line"],
+                    "This statement carries an authentication marker, and "
+                    f"{a['path']} is assigned {shown}, outside the closed "
+                    "list this bundle documents for that field on an "
+                    f"authentication event: {listed}, or null.{case_note}"
+                    f"{null_note} The list is the vendor's documented "
+                    "supported values; what a consumer of the field does "
+                    "with any other value is not established, so this is "
+                    "advisory. A statement that classifies several record "
+                    "kinds through if() chains is judged as a whole, so a "
+                    "value written only on records that are not "
+                    "authentication is reported too; the list does not "
+                    "apply to such a value, and it can be left alone.",
+                    fix + " See the Optional fields table in "
+                    "references/authentication-mapping.md.",
                 )
             )
     return out
@@ -3975,8 +5995,10 @@ _NETWORK_FIELD_HINT = {
     "xdm.network.protocol_layers": "arraycreate(...) over the known layers "
     '(highest last); pure pad arraycreate("IP")',
     "xdm.source.host.device_id": 'map the client device id, else ""',
-    "xdm.source.ipv4": 'map the observed client address; pad "" only when '
-    "the source is IPv6-only",
+    "xdm.source.ipv4": 'map the observed client address, never the '
+    'reporting device; pad "" only when the source is IPv6-only. A record '
+    "whose only address is the device's own has no peer and does not claim "
+    "the network story",
     "xdm.source.ipv6": 'map the observed client address; pad "" when '
     "IPv4-only",
     "xdm.source.is_internal_ip": "derive via incidr() over RFC 1918; pure "
@@ -3984,8 +6006,10 @@ _NETWORK_FIELD_HINT = {
     "xdm.source.port": "map the value, else xdm.source.port = to_integer(0)",
     "xdm.source.sent_bytes": "bytes sent by the source, else to_integer(0)",
     "xdm.target.host.device_id": 'map when known, else ""',
-    "xdm.target.ipv4": 'map the observed address; pad ""',
-    "xdm.target.ipv6": 'map the observed address; pad ""',
+    "xdm.target.ipv4": 'map the observed peer address, never the reporting '
+    'device; pad ""',
+    "xdm.target.ipv6": 'map the observed peer address, never the reporting '
+    'device; pad ""',
     "xdm.target.is_internal_ip": "derive via incidr() over RFC 1918; pure "
     "pad false",
     "xdm.target.port": "map the value, else xdm.target.port = to_integer(0)",
@@ -4000,9 +6024,10 @@ _NETWORK_OUTCOME_OK = {"OUTCOME_SUCCESS", "OUTCOME_FAILED", "OUTCOME_UNKNOWN"}
 def _network_value_issues(path: str, rhs: str) -> List[tuple]:
     """Return [(message, suggestion)] for a mapped mandatory network field
     whose value violates what the network story demands. Same conservatism
-    as the authentication twin: only a definitively wrong, self-contained
-    construct is flagged; temps, xdm reads, const expressions and function
-    calls are never second-guessed."""
+    as the authentication twin: a definitively wrong, self-contained
+    construct is flagged, and so are the XDM_CONST members xdm.event.outcome
+    and xdm.event.tags use; temps, xdm reads and function calls are never
+    second-guessed."""
     issues: List[tuple] = []
     lits = re.findall(r'"([^"]*)"', rhs)
 
@@ -4067,7 +6092,7 @@ def _network_value_issues(path: str, rhs: str) -> List[tuple]:
     return issues
 
 
-def _check_warn043(code_lines: List[str]) -> List[dict]:
+def _check_warn043(code_lines: List[str], preamble: Iterable[str] = ()) -> List[dict]:
     """Auto-detect a network event and warn (never block) when a field in
     the authoritative network-story mandatory set is not mapped. Detection
     is deliberately conservative -- transport fields alone never classify a
@@ -4105,11 +6130,12 @@ def _check_warn043(code_lines: List[str]) -> List[dict]:
     if marker_line is None:
         return []
     out: List[dict] = []
+    satisfied = _story_satisfied(code_lines, assigns, preamble)
     required = list(_NETWORK_MANDATORY)
     if _rule_claims_http_layer(code_lines, targets):
         required += _NETWORK_HTTP_MANDATORY
     for field in required:
-        if field in targets:
+        if field in satisfied:
             continue
         http_note = (
             " This rule claims an HTTP layer, so the HTTP set must be "
@@ -4117,14 +6143,16 @@ def _check_warn043(code_lines: List[str]) -> List[dict]:
             if field in _NETWORK_HTTP_MANDATORY
             else ""
         )
+        note = _STORY_OBSERVER_NOTE if field in targets else ""
         out.append(
             _violation(
                 "WARN-043",
                 "warning",
                 marker_line,
                 f"This rule models a network event, so {field} is mandatory "
-                "for the XDM network story but is not mapped. A mandatory "
-                f"field left unmapped drops the event from the story.{http_note}",
+                f"for the XDM network story but is not mapped.{note} A "
+                f"mandatory field left unmapped drops the event from the "
+                f"story.{http_note}",
                 f"Map {field}: {_NETWORK_FIELD_HINT[field]} "
                 "(see references/network-mapping.md).",
             )
@@ -4164,6 +6192,1569 @@ def _check_warn043(code_lines: List[str]) -> List[dict]:
                     fix,
                 )
             )
+    return out
+
+
+# --------------------------------------------------------------------
+# ERR-037 / WARN-062  observer identity in an XTI-matched field
+# --------------------------------------------------------------------
+#
+# The semantics are fixed in the module docstring and in
+# references/hard-rules.md, and the verdict is pinned on a probe set in
+# tests/test_observer_law.py. Change all three together or not at all: a
+# check grown by patching one shape at a time does not converge.
+#
+# The pieces, in the order the analysis uses them:
+#   a tolerant tokenizer and expression parser over ONE statement, which
+#   only has to say where a name sits (a value position or a comparison),
+#   inside which if() branch, under which coalesce();
+#   the four error-tier roots, the warning-tier roots, forward closure;
+#   the gate test; the verdict on each XTI assignment.
+
+_E37_TOKEN_RE = re.compile(
+    r"""
+    (?P<ws>\s+)
+  | (?P<num>\d+(?:\.\d+)?)
+  | (?P<arrow>->)
+  | (?P<op>!~=|!=|>=|<=|~=|==|=|<|>|\+|\*|/|-)
+  | (?P<lp>\()
+  | (?P<rp>\))
+  | (?P<lb>\[)
+  | (?P<rb>\])
+  | (?P<comma>,)
+  | (?P<pipe>\|)
+  | (?P<semi>;)
+  | (?P<name>@?[A-Za-z_]\w*(?:\.[A-Za-z_@]\w*)*)
+  | (?P<other>.)
+    """,
+    re.VERBOSE,
+)
+_E37_WORD_OPS = {"and", "or", "not", "in", "contains", "incidr", "incidr6"}
+_E37_CMP = {"=", "==", "!=", "~=", "!~=", "<", ">", "<=", ">="}
+# Wrappers through which a value is still the same value. Everything else
+# (an extraction, concat, arrayindex of a temp) makes a different value.
+_E37_PRESERVING = {
+    "coalesce", "if", "lowercase", "uppercase", "trim", "ltrim", "rtrim",
+    "to_string",
+}
+# Functions whose arguments after the first are not values that reach the
+# result: a split delimiter, a regex pattern, the text a replace() looks
+# for. Their SUBJECT carries the value; replace's and replex's
+# replacement does too, since it is written into the result.
+_E37_SUBJECT_ONLY = {
+    "split": (0,),
+    "regextract": (0,),
+    "regexcapture": (0,),
+    "replace": (0, 2),
+    "replex": (0, 2),
+}
+# incidr() and incidr6() written as functions are tests, like the
+# operator form: every argument is compared, none is a value.
+_E37_PREDICATE_FNS = {"incidr", "incidr6"}
+
+
+def _e37_tokens(text: str) -> List[tuple]:
+    """``(kind, value, line)`` over one statement. Literals and backtick
+    identifiers are found by _xql_spans; comments are dropped. A word
+    operator immediately followed by ``(`` is a function name."""
+    out: List[tuple] = []
+
+    def code(chunk: str, base: int) -> None:
+        i = 0
+        while i < len(chunk):
+            m = _E37_TOKEN_RE.match(chunk, i)
+            kind, val = m.lastgroup, m.group()
+            if kind != "ws":
+                line = text.count("\n", 0, base + i) + 1
+                is_call = chunk[m.end():].lstrip().startswith("(")
+                if kind == "name" and val.lower() in _E37_WORD_OPS and not (
+                        is_call and val.lower() in _E37_PREDICATE_FNS):
+                    out.append(("wop", val.lower(), line))
+                else:
+                    out.append((kind, val, line))
+            i = m.end()
+
+    last = 0
+    for kind, start, end, closed in _xql_spans(text):
+        code(text[last:start], last)
+        body = text[start + 1:end - 1 if closed else end]
+        line = text.count("\n", 0, start) + 1
+        if kind == "string":
+            out.append(("str", body, line))
+        elif kind == "backtick":
+            out.append(("name", body, line))
+        last = end
+    code(text[last:], last)
+    return out
+
+
+class _E37Parser:
+    """Recursive descent over the token list. Nodes are tuples:
+    ("name", n), ("lit", kind, text), ("call", fn, [args]),
+    ("cmp", [l, r]), ("bool", [operands]) for and / not, ("or", l, r),
+    ("arith", [l, r]), ("tuple", [items]), ("arrow", base, path).
+    An unknown token is consumed as a literal, so the walk always ends."""
+
+    def __init__(self, toks: List[tuple]):
+        self.t = toks
+        self.i = 0
+
+    def peek(self, k: int = 0) -> tuple:
+        j = self.i + k
+        return self.t[j] if j < len(self.t) else ("eof", "", 0)
+
+    def nxt(self) -> tuple:
+        tok = self.peek()
+        self.i += 1
+        return tok
+
+    def expr(self):
+        node = self.conj()
+        while self.peek()[:2] == ("wop", "or"):
+            self.nxt()
+            node = ("or", node, self.conj())
+        return node
+
+    def conj(self):
+        node = self.neg()
+        while self.peek()[:2] == ("wop", "and"):
+            self.nxt()
+            node = ("bool", [node, self.neg()])
+        return node
+
+    def neg(self):
+        if self.peek()[:2] == ("wop", "not"):
+            self.nxt()
+            return ("bool", [self.neg()])
+        return self.cmp()
+
+    def cmp(self):
+        node = self.arith()
+        kind, val, _ = self.peek()
+        if (kind == "op" and val in _E37_CMP) or (
+                kind == "wop" and val in ("in", "contains", "incidr", "incidr6")):
+            self.nxt()
+            return ("cmp", [node, self.arith()])
+        if kind == "wop" and val == "not" and self.peek(1)[0] == "wop":
+            self.nxt()
+            self.nxt()
+            return ("cmp", [node, self.arith()])
+        return node
+
+    def arith(self):
+        node = self.unary()
+        while self.peek()[0] == "op" and self.peek()[1] in ("+", "-", "*", "/"):
+            self.nxt()
+            node = ("arith", [node, self.unary()])
+        return node
+
+    def unary(self):
+        if self.peek()[:2] == ("op", "-"):
+            self.nxt()
+            node = self.unary()
+            # A negative number stays a number: arrayindex(x, -1) reads the
+            # LAST element, and dropping the sign read it as index 1.
+            if node[:2] == ("lit", "num"):
+                return ("lit", "num", "-" + node[2])
+            return node
+        node = self.primary()
+        while self.peek()[0] == "arrow":
+            self.nxt()
+            path = []
+            while self.peek()[0] in ("name", "lb", "rb", "num"):
+                path.append(self.nxt()[1])
+            node = ("arrow", node, "".join(path))
+        return node
+
+    def primary(self):
+        kind, val, line = self.peek()
+        if kind == "lp":
+            self.nxt()
+            items = self.items("rp")
+            return items[0] if len(items) == 1 else ("tuple", items)
+        if kind in ("str", "num"):
+            self.nxt()
+            return ("lit", kind, val)
+        if kind == "name":
+            self.nxt()
+            if self.peek()[0] == "lp":
+                self.nxt()
+                return ("call", val.lower(), self.items("rp"))
+            low = val.lower()
+            if low in ("null", "true", "false") or val.startswith("XDM_CONST."):
+                return ("lit", "kw", val)
+            return ("name", val)
+        self.nxt()
+        return ("lit", "other", val)
+
+    def items(self, close: str) -> list:
+        out: list = []
+        if self.peek()[0] == close:
+            self.nxt()
+            return out
+        while True:
+            start = self.i
+            out.append(self.expr())
+            kind = self.peek()[0]
+            if kind == "comma":
+                self.nxt()
+                continue
+            if kind == close:
+                self.nxt()
+                return out
+            if kind == "eof":
+                return out
+            if self.i == start:
+                self.nxt()
+
+
+def _e37_split(toks: List[tuple], kind: str) -> List[List[tuple]]:
+    parts: List[List[tuple]] = [[]]
+    depth = 0
+    for tok in toks:
+        if tok[0] in ("lp", "lb"):
+            depth += 1
+        elif tok[0] in ("rp", "rb"):
+            depth = max(0, depth - 1)
+        if tok[0] == kind and depth == 0:
+            parts.append([])
+            continue
+        parts[-1].append(tok)
+    return parts
+
+
+def _e37_parse(text: str) -> dict:
+    """One statement: ``{rule, calls, defs}``. ``rule`` is the name of a
+    ``[RULE: name]`` header, ``calls`` the rules its ``call`` stages name,
+    and ``defs`` every alter assignment, ``{lhs, node, line, last}``,
+    lines relative to the statement's first line."""
+    out: dict = {"rule": None, "calls": [], "defs": []}
+    for n, seg in enumerate(_e37_split(_e37_tokens(text), "pipe")):
+        if seg and seg[0][0] == "lb":  # [MODEL: ...] / [RULE: ...]
+            head = []
+            depth = 0
+            for j, tok in enumerate(seg):
+                depth += {"lb": 1, "rb": -1}.get(tok[0], 0)
+                head.append(tok)
+                if depth == 0:
+                    seg = seg[j + 1:]
+                    break
+            names = [t[1] for t in head if t[0] == "name"]
+            if n == 0 and names and names[0].upper() == "RULE" and len(names) > 1:
+                out["rule"] = names[1]
+        if not seg or seg[0][0] != "name":
+            continue
+        stage = seg[0][1].lower()
+        if stage == "call" and len(seg) > 1 and seg[1][0] == "name":
+            out["calls"].append(seg[1][1])
+            continue
+        if stage != "alter":
+            continue
+        for item in _e37_split(seg[1:], "comma"):
+            if len(item) < 3 or item[0][0] != "name" or item[1][:2] != ("op", "="):
+                continue
+            out["defs"].append({
+                "lhs": item[0][1],
+                "node": _E37Parser(item[2:]).expr(),
+                "line": item[0][2],
+                "last": item[-1][2],
+            })
+    return out
+
+
+def _e37_walk(node, frames: tuple = (), pred: bool = False):
+    """Yield ``(atom, frames, pred)`` for every name and capture in a
+    value. ``pred`` is True where the atom is only compared or otherwise
+    does not reach the value. ``frames`` records each enclosing
+    ("branch", condition), ("default", None), ("coalesce", None) or
+    ("call", fn), outermost first. Atoms: ("name", n); ("base", n), the
+    object an arrow or json_extract reads a field OF; ("rx", subject,
+    pattern, index); ("leaf", field) and ("path", base, path), the field
+    an arrow or json_extract reads."""
+    kind = node[0]
+    if kind == "name":
+        yield ("name", node[1]), frames, pred
+    elif kind == "call":
+        fn, args = node[1], node[2]
+        if fn == "if":
+            pairs = len(args) // 2
+            for i in range(pairs):
+                yield from _e37_walk(args[2 * i], frames, True)
+                yield from _e37_walk(
+                    args[2 * i + 1], frames + (("branch", args[2 * i]),), pred)
+            if len(args) % 2 == 1:
+                yield from _e37_walk(args[-1], frames + (("default", None),), pred)
+            return
+        if fn == "coalesce":
+            for a in args:
+                yield from _e37_walk(a, frames + (("coalesce", None),), pred)
+            return
+        if fn in _E37_PREDICATE_FNS:
+            for a in args:
+                yield from _e37_walk(a, frames + (("call", fn),), True)
+            return
+        cap = _e37_capture(node)
+        if cap is not None:
+            yield cap, frames, pred
+            if fn == "arrayindex":
+                # The capture was read at its index; walk the regextract's
+                # own operands, not the regextract again at index 0.
+                fn, args = args[0][1], args[0][2]
+        if fn.startswith("json_extract") and len(args) >= 2 and args[1][:2] == ("lit", "str"):
+            leaf = [p for p in re.split(r"[.\[\]'\"$]+", args[1][2]) if p]
+            if leaf:
+                yield ("leaf", leaf[-1]), frames, pred
+            if args[0][0] == "name" and leaf:
+                # A field OF the object is read, so the object's own name is
+                # not what the value is. A root path ("$.") reads the object
+                # itself, which stays a name.
+                yield ("path", args[0][1], args[1][2].strip()), frames, pred
+                yield ("base", args[0][1]), frames + (("call", fn),), pred
+                args = args[1:]
+        keep = _E37_SUBJECT_ONLY.get(fn)
+        for idx, a in enumerate(args):
+            yield from _e37_walk(
+                a, frames + (("call", fn),),
+                pred or (fn == "arrayfilter" and idx == 1)
+                or (keep is not None and idx not in keep))
+    elif kind in ("cmp", "bool"):
+        for c in node[1]:
+            yield from _e37_walk(c, frames, True)
+    elif kind == "or":
+        yield from _e37_walk(node[1], frames, True)
+        yield from _e37_walk(node[2], frames, True)
+    elif kind in ("arith", "tuple"):
+        for c in node[1]:
+            yield from _e37_walk(c, frames, pred)
+    elif kind == "arrow":
+        if node[1][0] == "name":
+            yield ("base", node[1][1]), frames, pred
+            yield ("path", node[1][1], "$." + node[2]), frames, pred
+        else:
+            yield from _e37_walk(node[1], frames, pred)
+        leaf = [p for p in re.split(r"[.\[\]]+", node[2]) if p]
+        if leaf:
+            yield ("leaf", leaf[-1]), frames, pred
+
+
+def _e37_capture(node) -> Optional[tuple]:
+    """("rx", subject, pattern, index) for regextract(subject, "p") and
+    arrayindex(regextract(subject, "p"), n); else None."""
+    if node[0] != "call":
+        return None
+    fn, args = node[1], node[2]
+    index = 0
+    if fn == "arrayindex" and len(args) == 2 and args[0][0] == "call" \
+            and args[1][:2] == ("lit", "num"):
+        index = int(float(args[1][2]))
+        fn, args = args[0][1], args[0][2]
+    if fn == "regextract" and len(args) >= 2 and args[0][0] == "name" \
+            and args[1][:2] == ("lit", "str"):
+        return ("rx", args[0][1], args[1][2], index)
+    return None
+
+
+def _e37_identity(node, out: list) -> list:
+    """What a value IS, through value-preserving wrappers only: a bare
+    name, a capture, or a structured field ("path", base, path). An if()
+    contributes its value branches AND its default."""
+    kind = node[0]
+    if kind == "name":
+        out.append(("name", node[1]))
+    elif kind == "call":
+        cap = _e37_capture(node)
+        fn, args = node[1], node[2]
+        if cap is not None:
+            out.append(cap)
+        elif fn == "if":
+            for i in range(len(args) // 2):
+                _e37_identity(args[2 * i + 1], out)
+            if len(args) % 2 == 1:
+                _e37_identity(args[-1], out)
+        elif fn == "coalesce":
+            for a in args:
+                _e37_identity(a, out)
+        elif fn in _E37_PRESERVING and args:
+            _e37_identity(args[0], out)
+        elif fn.startswith("json_extract") and len(args) >= 2 \
+                and args[0][0] == "name" and args[1][:2] == ("lit", "str"):
+            out.append(("path", args[0][1], args[1][2].strip()))
+    elif kind == "arrow" and node[1][0] == "name":
+        out.append(("path", node[1][1], "$." + node[2]))
+    return out
+
+
+def _e37_canon(node) -> str:
+    if isinstance(node, tuple) and node and node[0] == "name":
+        return node[1]
+    if isinstance(node, (tuple, list)):
+        return "(" + " ".join(_e37_canon(x) for x in node) + ")"
+    return str(node)
+
+
+def _e37_names(node) -> set:
+    return {a[1] for a, _f, _p in _e37_walk(node) if a[0] == "name"}
+
+
+# Root (1): a capture of the syslog header's HOSTNAME. A pattern is one
+# when it spells a header before its capturing group -- a PRI token; a BSD
+# timestamp (a month, a day, a clock); or an ISO date, but only behind a
+# PRI token or a ^ anchor, because an application log line may itself start
+# with one -- AND, run by Python's re with case folding on these fixed
+# lines, returns the line's HOSTNAME (or a relay's) at its arrayindex. The
+# HOSTNAME is written as a name, an IPv4 address and an IPv6 address,
+# because the slot holds an address on some sources on every record.
+# Measured, not reasoned: what the pattern does on a header is what decides.
+_E37_HOSTS = ("obsvhost01", "192.0.2.77", "2001:db8::77")
+_E37_RELAY = "relayhost77"
+_E37_ENVELOPE_LINES = (
+    "<134>Jan  1 00:00:00 {h} app[123]: msg text one",
+    "<134>Jan 11 00:00:00 {h} app: msg text one",
+    "<134>Jan 11 00:00:00.123 2026 {h} app: msg text one",
+    "Jan 11 00:00:00 {h} app: msg text one",
+    "<134>1 2026-01-11T00:00:00.000Z {h} app 123 - - msg text one",
+    "<134>1 2026-01-11T00:00:00+00:00 {h} app 123 ID47 - msg text one",
+    "<190>Jan 11 00:00:05 {r} <134>Jan 11 00:00:00 {h} app: msg text one",
+    "<190>Jan 11 00:00:05 {r} app: msg text one",
+)
+_E37_PRI_SIG = re.compile(r"<(?:\\d|\[0-9\])")
+_E37_ISO_SIG = re.compile(r"(?:\\d|\[0-9\])\{4\}\\?-")
+_E37_MONTH = (r"(?:\[A-Za-z\]\{3\}|\[a-zA-Z\]\{3\}|\[A-Z\]\[a-z\]\{2\}|\\w\{3\}"
+              r"|\\S\{3\}|\b(?i:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\|)")
+# A digit is \d or [0-9]; a clock is a digit run then a colon, [\d:] or
+# [0-9:], and the day is a digit, in either spelling.
+_E37_DIGIT = r"(?:\\d|\[0-9\])"
+_E37_CLOCK = (r"(?:\[(?:\\d|0-9):\]|" + _E37_DIGIT + r"(?:\{\d(?:,\d)?\}|\+)?\\?:|\\?:"
+              + _E37_DIGIT + r")")
+_E37_BSD_SIG = re.compile(_E37_MONTH + r".{0,16}?" + _E37_DIGIT + r".{0,24}?" + _E37_CLOCK)
+_E37_ENVELOPE_CACHE: dict = {}
+
+
+def _e37_group_bounds(pattern: str) -> List[Tuple[int, int]]:
+    """(open, close) of every capturing group, outside classes."""
+    out: List[Tuple[int, int]] = []
+    stack: List[Tuple[int, bool]] = []
+    i, n = 0, len(pattern)
+    while i < n:
+        ch = pattern[i]
+        if ch == "\\":
+            i += 2
+            continue
+        if ch == "[":
+            j = i + 1
+            if j < n and pattern[j] == "^":
+                j += 1
+            if j < n and pattern[j] == "]":
+                j += 1
+            while j < n and pattern[j] != "]":
+                j += 2 if pattern[j] == "\\" else 1
+            i = j + 1
+            continue
+        if ch == "(":
+            capturing = not pattern.startswith("(?", i) or pattern.startswith("(?P<", i)
+            stack.append((i, capturing))
+        elif ch == ")" and stack:
+            start, capturing = stack.pop()
+            if capturing:
+                out.append((start, i))
+        i += 1
+    return sorted(out)
+
+
+def _e37_header_shaped(pattern: str, pre: str) -> bool:
+    if _E37_PRI_SIG.search(pre) or _E37_BSD_SIG.search(pre):
+        return True
+    return bool(_E37_ISO_SIG.search(pre)) and pattern.startswith("^")
+
+
+def _e37_envelope_capture(pattern: str, index: int) -> bool:
+    key = (pattern, index)
+    if key in _E37_ENVELOPE_CACHE:
+        return _E37_ENVELOPE_CACHE[key]
+    hit = False
+    groups = _e37_group_bounds(pattern)
+    if len(groups) == 1 and _e37_header_shaped(pattern, pattern[:groups[0][0]]):
+        try:
+            rx = re.compile(pattern, re.IGNORECASE)
+        except re.error:
+            rx = None
+        if rx is not None and rx.groups == 1:
+            hosts = {h.lower() for h in _E37_HOSTS} | {_E37_RELAY}
+            for tpl in _E37_ENVELOPE_LINES:
+                for host in _E37_HOSTS:
+                    found = rx.findall(tpl.format(h=host, r=_E37_RELAY))
+                    if -len(found) <= index < len(found) \
+                            and str(found[index]).lower() in hosts:
+                        hit = True
+                        break
+                if hit:
+                    break
+    _E37_ENVELOPE_CACHE[key] = hit
+    return hit
+
+
+def _e37_anchored(context: str) -> bool:
+    """True when a pattern's text outside its capturing group pins the
+    position: a ^ anchor, or a literal letter or digit (a key, a vendor
+    word), as opposed to bare classes like ``\\s(...)\\s`` that any token
+    satisfies."""
+    if context.startswith("^"):
+        return True
+    t = re.sub(r"\\.", "", context)
+    t = re.sub(r"\[(?:\\.|[^\]])*\]", "", t)
+    t = re.sub(r"\{\d*,?\d*\}", "", t)
+    t = re.sub(r"\(\?(?:P?<\w+>|[:!=]|<[=!])?", "", t)
+    return bool(re.search(r"[A-Za-z0-9]", t))
+
+
+def _e37_position(cap: tuple) -> Optional[tuple]:
+    """Root (4): ``(key, body, anchored)``. Two captures read the same
+    position when their keys match -- the same subject and arrayindex, the
+    pattern equal outside its one capturing group -- AND either the group
+    bodies are equal or that outside context is anchored."""
+    _rx, subject, pattern, index = cap
+    groups = _e37_group_bounds(pattern)
+    if len(groups) != 1:
+        return None
+    start, end = groups[0]
+    pre, post = pattern[:start], pattern[end + 1:]
+    key = "%s\x00%s()%s\x00%d" % (subject, pre, post, index)
+    return key, pattern[start:end + 1], _e37_anchored(pre + "\x00" + post)
+
+
+def _e37_same_position(cap: tuple, roots: dict) -> bool:
+    pos = _e37_position(cap) if cap[0] == "rx" else None
+    if pos is None or pos[0] not in roots:
+        return False
+    key, body, anchored = pos
+    return any(anchored or body == b for b in roots[key])
+
+
+def _e37_literal_temps(defs: List[dict]) -> set:
+    """Names whose every definition here returns only literals."""
+    by_lhs: dict = {}
+    for d in defs:
+        by_lhs.setdefault(d["lhs"], []).append(d)
+    return {
+        nm for nm, ds in by_lhs.items()
+        if not nm.startswith("xdm.") and all(
+            not any(not p and a[0] in ("name", "base", "rx", "leaf", "path")
+                    for a, _f, p in _e37_walk(d["node"]))
+            for d in ds)
+    }
+
+
+def _e37_taint(parsed: dict) -> dict:
+    """The observer taint of one statement: the error-tier and
+    warning-tier names, the names carrying a platform column, and the
+    predicates the verdict and the gate test read (``err_name``,
+    ``err_capture``, ``warn_atom``, ``is_observer``). Annotates each
+    definition with its ``atoms`` and its value positions, ``vals``."""
+    defs = parsed["defs"]
+    defined = {d["lhs"] for d in defs}
+    by_lhs: dict = {}
+    for d in defs:
+        by_lhs.setdefault(d["lhs"], []).append(d)
+        d["atoms"] = list(_e37_walk(d["node"]))
+        d["vals"] = [a for a, _f, p in d["atoms"] if not p]
+
+    err: dict = {}    # name -> why, error tier
+    warn: dict = {}   # name -> why, warning tier
+    plat: set = set()  # names carrying a platform column
+    err_keys: dict = {}  # root (4) position key -> group bodies
+    warn_cols: set = set()
+    warn_paths: set = set()
+
+    def is_platform(nm: str) -> bool:
+        return PLATFORM_OBSERVER_RE.match(nm) is not None
+
+    def add_key(cap: tuple) -> None:
+        pos = _e37_position(cap)
+        if pos:
+            err_keys.setdefault(pos[0], set()).add(pos[1])
+
+    # Roots (1) and (2).
+    for d in defs:
+        for a in d["vals"]:
+            if a[0] == "rx" and a[1] == "_raw_log" and _e37_envelope_capture(a[2], a[3]):
+                err.setdefault(d["lhs"], "a capture of the syslog header host")
+                add_key(a)
+            elif a[0] in ("name", "base") and is_platform(a[1]):
+                err.setdefault(d["lhs"], "the platform column " + a[1])
+                plat.add(d["lhs"])
+    # Root (3), and the warning tier's column root: what the statement
+    # writes to xdm.observer.name / unique_identifier, followed back. Its
+    # tier is its ROOT's, never whether a temp carries it (owner ruling
+    # 2026-11-14, split by case): the raw line read as text (a capture of
+    # it), the envelope or a platform column is the error tier; a dataset
+    # column or a structured field (an arrow or json_extract read) is the
+    # warning tier.
+    memo: dict = {}
+
+    def root_class(atom: tuple, stack: frozenset = frozenset()) -> set:
+        if atom[0] == "rx":
+            return {"error"} if atom[1] == "_raw_log" else root_class(("name", atom[1]), stack)
+        if atom[0] == "path":
+            return {"warning"}
+        if atom[0] != "name":
+            return set()
+        nm = atom[1]
+        if nm == "_raw_log" or is_platform(nm):
+            return {"error"}
+        if nm not in defined:
+            return {"warning"}
+        if nm in memo:
+            return memo[nm]
+        if nm in stack:
+            return set()
+        found: set = set()
+        for d in by_lhs[nm]:
+            ids = _e37_identity(d["node"], [])
+            if ids:
+                for i in ids:
+                    found |= root_class(i, stack | {nm})
+                continue
+            for a in d["vals"]:
+                if a[0] == "rx" and a[1] == "_raw_log":
+                    found.add("error")
+                elif a[0] == "name":
+                    found |= root_class(a, stack | {nm})
+                elif a[0] == "base":
+                    found |= ({"error"} if is_platform(a[1]) else
+                              root_class(("name", a[1]), stack | {nm})
+                              if a[1] in defined else {"warning"})
+                elif a[0] in ("path", "leaf"):
+                    found.add("warning")
+        memo[nm] = found or {"error"}
+        return memo[nm]
+
+    stack = [(a, sink) for sink in OBSERVER_SINKS
+             for d in by_lhs.get(sink, []) for a in _e37_identity(d["node"], [])]
+    seen: set = set()
+    while stack:
+        atom, sink = stack.pop()
+        if atom in seen:
+            continue
+        seen.add(atom)
+        if atom[0] == "name":
+            nm = atom[1]
+            if nm == "_raw_log" or is_platform(nm):
+                continue
+            if nm in defined:
+                store = err if "error" in root_class(atom) else warn
+                store.setdefault(nm, "written to " + sink)
+                for d in by_lhs[nm]:
+                    stack += [(a, sink) for a in _e37_identity(d["node"], [])]
+            else:
+                warn_cols.add(nm)
+        elif atom[0] == "rx":
+            if "error" in root_class(atom):
+                add_key(atom)
+        elif atom[0] == "path":
+            warn_paths.add((atom[1], atom[2]))
+
+    def err_name(nm: str) -> bool:
+        return nm in err or is_platform(nm)
+
+    def warn_name(nm: str) -> bool:
+        return nm in warn or (nm not in defined and (
+            nm in warn_cols or normalise_column(nm) in OBSERVER_COLUMNS))
+
+    def err_capture(a: tuple) -> bool:
+        return a[0] == "rx" and (_e37_same_position(a, err_keys) or (
+            a[1] == "_raw_log" and _e37_envelope_capture(a[2], a[3])))
+
+    def warn_atom(a: tuple) -> Optional[str]:
+        if a[0] == "name" and warn_name(a[1]):
+            return warn.get(a[1]) or ("a column this rule writes to xdm.observer.*"
+                                      if a[1] in warn_cols else "a vendor column naming the device")
+        if a[0] == "leaf" and normalise_column(a[1]) in OBSERVER_COLUMNS:
+            return "a vendor column naming the device"
+        if a[0] == "path" and (a[1], a[2]) in warn_paths:
+            return "the field the rule writes to the observer"
+        return None
+
+    # Forward closure. Root (4)'s positions are the root captures' own,
+    # never a capture that merely sits inside a tainted value, which may be
+    # a party's (coalesce(<party capture>, <device>)). An object read
+    # through an arrow or json_extract carries the error tier only.
+    changed = True
+    while changed:
+        changed = False
+        for d in defs:
+            lhs = d["lhs"]
+            for a in d["vals"]:
+                if a[0] in ("name", "base") and (a[1] in plat or is_platform(a[1])) \
+                        and lhs not in plat:
+                    plat.add(lhs)
+                    changed = True
+            if lhs not in err:
+                for a in d["vals"]:
+                    if a[0] in ("name", "base") and err_name(a[1]):
+                        err[lhs] = err.get(a[1], "the platform column " + a[1])
+                    elif err_capture(a):
+                        err[lhs] = "a capture at the observer's position"
+                    else:
+                        continue
+                    changed = True
+                    break
+            if lhs in err or lhs in warn:
+                continue
+            for a in d["vals"]:
+                why = warn_atom(a)
+                if why:
+                    warn[lhs] = ("derived from " + a[1]) if a[0] == "name" else why
+                    changed = True
+                    break
+
+    def is_observer(a: tuple) -> bool:
+        return (a[0] in ("name", "base") and err_name(a[1])) or err_capture(a) \
+            or warn_atom(a) is not None
+
+    return {"defs": defs, "defined": defined, "err": err, "warn": warn,
+            "plat": plat, "err_name": err_name, "err_capture": err_capture,
+            "warn_atom": warn_atom, "is_observer": is_observer,
+            "is_platform": is_platform}
+
+
+def _e37_record_class(parsed: dict, taint: dict) -> set:
+    """The record-class temps a statement defines: untainted, every
+    definition returning only literals in its value positions, and no
+    definition reading an observer value of either tier anywhere, its
+    condition included, directly or through another temp so excluded.
+    ``tmp_has_dev = if(tmp_dev_ip != null, "yes")`` returns only literals,
+    but it is a null test of the device in disguise, not a record class
+    (stage 2 fix, probe p8)."""
+    defs = parsed["defs"]
+    candidates = {nm for nm in _e37_literal_temps(defs)
+                  if nm not in taint["err"] and nm not in taint["warn"]}
+    reads_device: set = set()
+    changed = True
+    while changed:
+        changed = False
+        for d in defs:
+            nm = d["lhs"]
+            if nm not in candidates or nm in reads_device:
+                continue
+            if any(taint["is_observer"](a) or (a[0] == "name" and a[1] in reads_device)
+                   for a, _f, _p in d["atoms"]):
+                reads_device.add(nm)
+                changed = True
+    return candidates - reads_device
+
+
+def _e37_statement(parsed: dict, called_class: set = frozenset(),
+                   resident: set = frozenset()) -> List[dict]:
+    """The verdicts for one statement: ``{line, last, field, atom, tier,
+    shape, why}``, tier "error" (ERR-037) or "warning" (WARN-062).
+    ``called_class`` holds the record-class temps of the [RULE:]s the
+    statement calls; ``resident`` the fields the header declares under
+    OBSERVER AS PARTY with role "resident agent"."""
+    taint = _e37_taint(parsed)
+    defs, defined = taint["defs"], taint["defined"]
+    err, warn, plat = taint["err"], taint["warn"], taint["plat"]
+    err_name, err_capture = taint["err_name"], taint["err_capture"]
+    warn_atom, is_platform = taint["warn_atom"], taint["is_platform"]
+
+    # A record-class temp: see _e37_record_class; or one a called [RULE:]
+    # defines that way and this statement does not define.
+    record_class = _e37_record_class(parsed, taint)
+    record_class |= {nm for nm in called_class if nm not in defined}
+
+    def disjuncts(node) -> list:
+        if node[0] == "or":
+            return disjuncts(node[1]) + disjuncts(node[2])
+        return [node]
+
+    def is_gate(cond) -> bool:
+        return all(_e37_names(part) & record_class for part in disjuncts(cond))
+
+    out: List[dict] = []
+    uses: List[tuple] = []  # (def, atom label, gate context, tier, why)
+    for d in defs:
+        lhs = d["lhs"]
+        if lhs not in XTI_FIELDS and lhs not in RESIDENT_CAPABLE_FIELDS \
+                and not lhs.startswith(INTERMEDIATE_PREFIX):
+            continue
+        for a, frames, pred in d["atoms"]:
+            if pred:
+                continue
+            tier = why = None
+            if a[0] in ("name", "base") and err_name(a[1]):
+                tier, why, label = "error", err.get(a[1], "the platform column " + a[1]), a[1]
+            elif err_capture(a):
+                tier, why, label = "error", "a capture at the observer's position", "regextract(" + a[1] + ", ...)"
+            else:
+                why = warn_atom(a)
+                if why:
+                    tier = "warning"
+                    label = a[1] if a[0] != "path" else a[1] + " " + a[2]
+            if tier is None:
+                continue
+            ifs = [f for f in frames if f[0] in ("branch", "default")]
+            branches = [f[1] for f in ifs if f[0] == "branch"]
+            platform = a[0] in ("name", "base") and (a[1] in plat or is_platform(a[1]))
+            if any(f[0] == "coalesce" for f in frames):
+                shape = "coalesce"
+            elif ifs and ifs[-1][0] == "default":
+                # The innermost if() decides: a value that is the default of
+                # its own if() is a fallback; a gated value branch nested in
+                # an outer default is not.
+                shape = "default"
+            elif not ifs:
+                shape = "ungated"
+            elif not any(is_gate(c) for c in branches):
+                shape = "nogate"
+            else:
+                shape = None
+            if lhs in XTI_FIELDS:
+                gates = frozenset().union(*[_e37_names(c) & record_class for c in branches])
+                uses.append((d, label, gates, tier, why))
+            verdict = _e37_judge(tier, shape, lhs, platform, lhs in resident)
+            if verdict:
+                out.append({"line": d["line"], "last": d["last"], "field": lhs,
+                            "atom": label, "tier": verdict[0], "shape": verdict[1],
+                            "why": why})
+    # The mirror: an observer value on a source-side and an observer value
+    # on a target-side XTI field of the same record. Every observer value is
+    # the same device, so the two need not share a name: an alias temp does
+    # not hide a mirror. "The same record" is decided by the record-class
+    # temps the enclosing value branches name, never by how the condition is
+    # spelled: two sides whose gates share a record-class temp meet, and a
+    # side with no gate is on every record, so it meets any gate. Never
+    # right on either tier, declared or not.
+    mirrored: dict = {}  # (def, label) -> whether some pairing had both sides ungated
+    for u1 in uses:
+        for u2 in uses:
+            if u1[0]["lhs"] in XTI_SOURCE_SIDE and u2[0]["lhs"] in XTI_TARGET_SIDE \
+                    and (not u1[2] or not u2[2] or u1[2] & u2[2]):
+                both_ungated = not u1[2] and not u2[2]
+                for key in ((id(u1[0]), u1[1]), (id(u2[0]), u2[1])):
+                    mirrored[key] = mirrored.get(key, False) or both_ungated
+    for d, label, _ctx, _tier, why in uses:
+        if (id(d), label) in mirrored:
+            out = [f for f in out if not (
+                f["line"] == d["line"] and f["field"] == d["lhs"] and f["atom"] == label)]
+            out.append({"line": d["line"], "last": d["last"], "field": d["lhs"],
+                        "atom": label, "tier": "error",
+                        "shape": "mirror_ungated" if mirrored[(id(d), label)] else "mirror",
+                        "why": why})
+    # One verdict per assignment: the error tier over the warning tier, and
+    # the first atom in reading order within a tier.
+    best: dict = {}
+    for f in out:
+        key = (f["line"], f["field"])
+        if key not in best or (best[key]["tier"] == "warning" and f["tier"] == "error"):
+            best[key] = f
+    return [best[k] for k in sorted(best)]
+
+
+def _e37_judge(tier: str, shape: Optional[str], field: str, platform: bool,
+               declared_resident: bool) -> Optional[Tuple[str, str]]:
+    """``(finding tier, shape)`` or None, by the value's ROOT tier and the
+    field (owner ruling 2026-11-14, split by case). ``shape`` is the gate
+    verdict: None when gated, else ungated / nogate / coalesce / default.
+    The mirror is decided by the caller.
+
+    Any observer value, on either tier, is refused in an xdm.intermediate.*
+    field (O7), in a *.host.fqdn field and in an XTI field no host stands
+    in (the DNS question, a hash), gated or declared or not; that is
+    tested BEFORE any gate. A platform column is refused in every XTI
+    field, gated or not. Elsewhere, in a field a resident agent can stand
+    in, an error-tier value is refused unless gated, and a warning-tier
+    value is asked about unless gated or declared as a resident agent. A
+    hostname leaf, which XTI does not read, is not judged."""
+    if field.startswith(INTERMEDIATE_PREFIX):
+        return ("error", "intermediate")
+    if field in XTI_FQDN_FIELDS:
+        return ("error", "fqdn")
+    if field in XTI_FIELDS and field not in RESIDENT_CAPABLE_FIELDS:
+        return ("error", "nothere")
+    if platform:
+        return ("error", "platform") if field in XTI_FIELDS else None
+    if tier == "error":
+        if field not in XTI_FIELDS or not shape:
+            return None
+        return ("error", shape)
+    if declared_resident or not shape:
+        return None
+    return ("warning", shape)
+
+
+_E37_CACHE: dict = {}
+
+
+def _e37_statements(text: str):
+    """``(start offset, statement text)`` for each ';'-terminated
+    statement of ``text``."""
+    masked = _mask_literals_and_comments(text)
+    bounds = [m.end() for m in re.finditer(";", masked)]
+    if text[bounds[-1] if bounds else 0:].strip():
+        bounds.append(len(text))
+    start = 0
+    for end in bounds:
+        yield start, text[start:end]
+        start = end
+
+
+def _e37_rule_defs(pre_parsed: List[dict], block_parsed: List[dict]) -> dict:
+    """``{rule name: [definitions]}`` for the [RULE:]s the block can call:
+    those in the text lint() hands it beside itself (the file's text
+    before its first block and the other blocks' rules) and its own."""
+    out: dict = {}
+    for p in pre_parsed + block_parsed:
+        if p["rule"]:
+            out.setdefault(p["rule"], []).extend(p["defs"])
+    return out
+
+
+def _observer_analysis(code_lines: List[str], preamble: Iterable[str] = ()) -> List[dict]:
+    """ERR-037 / WARN-062 verdicts for one block, line numbers 1-based in
+    the block. Each statement is analysed alone, with the record-class
+    temps of the [RULE:]s it calls, wherever in the file they sit. A verdict whose lines depend on how a
+    backslash is read is dropped, since a misread literal can move a name
+    into or out of a value."""
+    text = "\n".join(code_lines)
+    pre = "\n".join(preamble)
+    key = (text, pre)
+    if key in _E37_CACHE:
+        return _E37_CACHE[key]
+    doubtful = _lexically_doubtful_lines(text)
+    resident = {f for f, roles in _observer_party_rows(
+        list(preamble) + list(code_lines)).items()
+        if any("resident agent" in r for r in roles)}
+    parsed = [(start, _e37_parse(stmt)) for start, stmt in _e37_statements(text)]
+    rule_defs = _e37_rule_defs([_e37_parse(s) for _o, s in _e37_statements(pre)],
+                               [p for _s, p in parsed])
+    out: List[dict] = []
+    for start, p in parsed:
+        base = text.count("\n", 0, start)
+        called = set()
+        if p["calls"]:
+            # A called [RULE:]'s record-class temps, judged together with
+            # the calling statement's own definitions, because XQL inlines
+            # the rule's alters there: a rule temp that tests the caller's
+            # device value is no gate (fix round, F15).
+            inlined = [dict(d) for name in p["calls"] for d in rule_defs.get(name, [])]
+            merged = {"rule": None, "calls": [],
+                      "defs": inlined + [dict(d) for d in p["defs"]]}
+            from_rules = {d["lhs"] for d in inlined}
+            called = _e37_record_class(merged, _e37_taint(merged)) & from_rules
+        for f in _e37_statement(p, called, resident):
+            f = dict(f, line=f["line"] + base, last=f["last"] + base)
+            if not any(ln in doubtful for ln in range(f["line"], f["last"] + 1)):
+                out.append(f)
+    if len(_E37_CACHE) > 8:
+        _E37_CACHE.clear()
+    _E37_CACHE[key] = out
+    return out
+
+
+def _observer_refused(code_lines: List[str], preamble: Iterable[str] = ()) -> set:
+    """``{(path, line)}`` of every assignment ERR-037 refuses or WARN-062
+    asks about. The story checks read this: an observer value never
+    satisfies the authentication or network story, and a column WARN-062
+    asks about satisfies it only once the header declares it as a resident
+    agent, which is what silences the question (owner ruling 2026-11-14)."""
+    return {(f["field"], f["line"]) for f in _observer_analysis(code_lines, preamble)}
+
+
+_PARTY_ROW_RE = re.compile(r"^\s*//\s+(xdm\.[\w.]+)\s+--\s+(\S.*)$")
+
+
+def _observer_party_rows(lines: Iterable[str]) -> dict:
+    """``{xdm path: [role, ...]}`` from the header's OBSERVER AS PARTY
+    section: ``//   <field> -- gate <temp>; class <value>; role <role>``,
+    read by _header_section_rows, which verify_rule.py mirrors."""
+    out: dict = {}
+    for path, text in _header_section_rows(lines, "OBSERVER AS PARTY"):
+        role = re.search(r"\brole\s+(.+?)\s*$", text, re.IGNORECASE)
+        out.setdefault(path, []).append(role.group(1).lower() if role else "")
+    return out
+
+
+_E37_SHAPE_TEXT = {
+    "ungated": "with no gate at all",
+    "nogate": "inside an if() whose condition names no record-class temp, "
+              "a temp whose every definition returns only literals and reads "
+              'no device value, such as tmp_is_aaa = if(<test>, "yes") (a null '
+              "test of the value itself, or a temp built on one, is a "
+              "fallback, not a gate)",
+    "coalesce": "as a coalesce() argument, a fallback that puts the device "
+                "wherever the party is absent",
+    "default": "as the default of its if(), a fallback that puts the device "
+               "on every record no branch matched",
+    "platform": "from a platform column, the device that delivered the "
+                "record, which is never a party, gated or not",
+    "fqdn": "into a host.fqdn field, which never takes an observer-derived "
+            "name, gated, declared or not",
+    "intermediate": "into an xdm.intermediate.* field: a device reporting "
+                    "its own traffic is never the intermediate (O7), gated, "
+                    "declared or not; a DIFFERENT hop the record names is "
+                    "not observer-rooted and is not refused",
+    "nothere": "into an XTI field no host can stand in (the DNS question, a "
+               "hash), where nothing excuses it",
+    "mirror": "into both a source-side and a target-side XTI field of the "
+              "same record -- the two gates share a record-class temp, or one "
+              "side has no gate and so is on every record -- so one device is "
+              "both ends of the event, gated, declared or not",
+    "mirror_ungated": "into both a source-side and a target-side XTI field, "
+                      "both ungated, so one device is both ends of every "
+                      "record's event",
+}
+
+
+# The shapes no gate and no declaration clear (owner ruling 2026-11-14).
+_E37_CATEGORICAL = {"fqdn", "intermediate", "nothere", "platform", "mirror",
+                    "mirror_ungated"}
+
+
+def _check_err037(code_lines: List[str], preamble: Iterable[str] = ()) -> List[dict]:
+    """ERR-037 and WARN-062. See the module docstring for the semantics
+    and references/hard-rules.md for the law."""
+    if not _is_model(code_lines):
+        return []
+    out: List[dict] = []
+    for f in _observer_analysis(code_lines, preamble):
+        how = _E37_SHAPE_TEXT.get(f["shape"], "")
+        if f["tier"] == "error" and f["shape"] in _E37_CATEGORICAL:
+            why_wrong = (
+                "The fifteen XTI-matched fields carry the PARTIES to the event, "
+                "so XTI would test indicators against the device itself."
+                if f["field"] in XTI_FIELDS else
+                "XTI does not read this field, but a device reporting its own "
+                "traffic is never its own intermediate hop (O7).")
+            out.append(_violation(
+                "ERR-037", "error", f["line"],
+                f"{f['field']} takes {f['atom']}, the identity of the device "
+                f"that wrote, relayed or collected the record ({f['why']}), "
+                f"{how}. {why_wrong} No gate or declaration makes this shape "
+                "right.",
+                "Take the device out of this field: its identity belongs in "
+                "xdm.observer.name or .unique_identifier. Map this field only "
+                "from a party the record names (a different hop, a remote "
+                "host), or leave it unmapped. See the observer law in "
+                "references/hard-rules.md.",
+            ))
+        elif f["tier"] == "error":
+            out.append(_violation(
+                "ERR-037", "error", f["line"],
+                f"{f['field']} takes {f['atom']}, the identity of the device "
+                f"that wrote, relayed or collected the record ({f['why']}), "
+                f"{how}. The fifteen XTI-matched fields carry the PARTIES to "
+                "the event, so XTI would test indicators against the device "
+                "itself, and an observer value never satisfies the "
+                "authentication, network or virtualization story.",
+                "Put the device in xdm.observer.name (its name, or its address "
+                "when the record carries only an address) or "
+                "xdm.observer.unique_identifier (a serial). On a login, command "
+                "or configuration change INTO the device, name it in "
+                'xdm.target.resource.name and set xdm.target.ipv4 = "". Where '
+                "the device is genuinely a party -- the source of a connection "
+                "it initiates, or its own interface named by a payload token on "
+                "a flow or tunnel record -- classify the record first, "
+                'tmp_is_x = if(<a test that does not read the device>, "yes"), '
+                'write the value only inside '
+                "if(tmp_is_x ..., value) in this assignment, and declare it in "
+                "the header's OBSERVER AS PARTY section. A client-less "
+                "authentication record may leave xdm.source.ipv4 unmapped with "
+                "a NOT MAPPED reason. See the observer law in "
+                "references/hard-rules.md.",
+            ))
+        else:
+            out.append(_violation(
+                "WARN-062", "warning", f["line"],
+                f"{f['field']} takes {f['atom']} ({f['why']}) {how}. IF this "
+                "column is the device that wrote or relayed the record it is "
+                "the observer, never a party; it stands for a host only when "
+                "it is an agent RESIDENT on the host it reports about, on a "
+                "host-scoped record. The linter cannot see which, so this is "
+                "a question, not an instruction.",
+                "Decide what the column names before editing. The reporting "
+                "device goes to xdm.observer.name or .unique_identifier. A "
+                "resident agent's host may stay: declare the field in the "
+                "header's OBSERVER AS PARTY section with role resident agent, "
+                "which answers this question and lets the value count for the "
+                "authentication or network story, as a record-class gate "
+                "does. Nothing excuses it in a host.fqdn or "
+                "xdm.intermediate.* field, the DNS question or a hash, or "
+                "mirrored into both sides. See the observer law in "
+                "references/hard-rules.md.",
+            ))
+    return out
+
+
+# --------------------------------------------------------------------
+# WARN-063  the XTI tier
+# --------------------------------------------------------------------
+#
+# The semantics are fixed in the module docstring and in
+# references/xti-mapping.md, and the verdict is pinned on a probe set in
+# tests/test_xti_tier.py. It reuses ERR-037's parser and taint: an
+# observer value is never a party indicator, and an XTI field written only
+# from one does not carry the party (owner decision O5).
+
+_W63_CREATE = "XDM_CONST.OPERATION_TYPE_PROCESS_CREATE"
+_W63_QUANT_RE = re.compile(r"\{(\d+)(,(\d*))?\}")
+_W63_IMPHASH_RE = re.compile(r"imphash", re.IGNORECASE)
+# The web shape (stage 3, O9): where a requested host can sit that XTI
+# does not read, in the order the hit is reported, and the one field it
+# reads a requested host in.
+_W63_WEB_HOST = "xdm.network.http.domain"
+_W63_WEB_FIELDS = (_W63_WEB_HOST, "xdm.network.http.url", "xdm.target.url")
+_W63_WEB_XTI = "xdm.target.host.fqdn"
+_W63_URL_CATEGORY = "xdm.network.http.url_category"
+
+
+def _w63_names_const(node, const: str) -> bool:
+    """True when ``node`` holds the literal XDM_CONST member ``const``."""
+    if isinstance(node, tuple):
+        if node[:2] == ("lit", "kw") and node[2] == const:
+            return True
+        return any(_w63_names_const(c, const) for c in node[1:]
+                   if isinstance(c, (tuple, list)))
+    if isinstance(node, list):
+        return any(_w63_names_const(c, const) for c in node)
+    return False
+
+
+def _w63_single_element(node, by_lhs: dict, seen: frozenset = frozenset()) -> bool:
+    """True when every value the expression can take is a literal or a
+    one-element arraycreate(), through if() value branches and default,
+    coalesce() arguments and the statement's own temps: one party address,
+    not a host's inventory."""
+    if node[0] == "lit":
+        return True
+    if node[0] == "name":
+        defs = by_lhs.get(node[1], [])
+        return bool(defs) and node[1] not in seen and all(
+            _w63_single_element(d["node"], by_lhs, seen | {node[1]}) for d in defs)
+    if node[0] != "call":
+        return False
+    fn, args = node[1], node[2]
+    if fn == "arraycreate":
+        return len(args) == 1
+    if fn == "if":
+        vals = [args[2 * i + 1] for i in range(len(args) // 2)]
+        if len(args) % 2 == 1:
+            vals.append(args[-1])
+        return bool(vals) and all(_w63_single_element(v, by_lhs, seen) for v in vals)
+    if fn == "coalesce":
+        return bool(args) and all(_w63_single_element(a, by_lhs, seen) for a in args)
+    return False
+
+
+_W63_CATEGORY_PADS = {"null", "XDM_CONST.URL_CATEGORY_UNKNOWN"}
+
+
+def _w63_category_derived(node, by_lhs: dict) -> bool:
+    """True when a URL category is derived from the record: the value or
+    a condition reads a column, a capture or a temp that does, followed
+    through the statement's temps, AND some value it can take is not a pad
+    (null, "" or URL_CATEGORY_UNKNOWN). A vendor if() chain over a column
+    is derived; URL_CATEGORY_UNKNOWN, gated or not, is not."""
+
+    def reads(n, seen: frozenset) -> bool:
+        for a, _f, _p in _e37_walk(n):
+            if a[0] in ("rx", "leaf", "path", "base"):
+                return True
+            if a[0] == "name":
+                if a[1] not in by_lhs:
+                    return True
+                if a[1] not in seen and any(
+                        reads(d["node"], seen | {a[1]}) for d in by_lhs[a[1]]):
+                    return True
+        return False
+
+    def informative(n, seen: frozenset) -> bool:
+        kind = n[0]
+        if kind == "lit":
+            return not (n[2] in _W63_CATEGORY_PADS or n[2].lower() == "null"
+                        or (n[1] == "str" and n[2] == ""))
+        if kind == "name":
+            if n[1] not in by_lhs:
+                return True
+            return n[1] not in seen and any(
+                informative(d["node"], seen | {n[1]}) for d in by_lhs[n[1]])
+        if kind == "call" and n[1] == "if":
+            args = n[2]
+            vals = [args[2 * i + 1] for i in range(len(args) // 2)]
+            if len(args) % 2 == 1:
+                vals.append(args[-1])
+            return any(informative(v, seen) for v in vals)
+        if kind == "call" and n[1] == "coalesce":
+            return any(informative(a, seen) for a in n[2])
+        return True
+
+    return reads(node, frozenset()) and informative(node, frozenset())
+
+
+def _w63_patterns(node, by_lhs: dict, seen: frozenset = frozenset()) -> List[str]:
+    """The regextract patterns a value can be a capture of, whatever the
+    regextract's subject: the length test reads the pattern only. Followed
+    through arrayindex(), arraystring(), the case, trim and to_string
+    wrappers, the value positions of if() and coalesce(), and the
+    statement's own temps."""
+    kind = node[0]
+    if kind == "name":
+        if node[1] in by_lhs and node[1] not in seen:
+            return [pat for d in by_lhs[node[1]]
+                    for pat in _w63_patterns(d["node"], by_lhs, seen | {node[1]})]
+        return []
+    if kind != "call":
+        return []
+    fn, args = node[1], node[2]
+    if fn == "regextract":
+        return [args[1][2]] if len(args) >= 2 and args[1][:2] == ("lit", "str") else []
+    if fn == "if":
+        vals = [args[2 * i + 1] for i in range(len(args) // 2)]
+        if len(args) % 2 == 1:
+            vals.append(args[-1])
+    elif fn == "coalesce":
+        vals = args
+    elif fn in ("arrayindex", "arraystring") or fn in _E37_PRESERVING:
+        vals = args[:1]
+    else:
+        return []
+    return [pat for v in vals for pat in _w63_patterns(v, by_lhs, seen)]
+
+
+def _w63_split_alternatives(text: str) -> List[str]:
+    """``text`` split at its top-level ``|``, outside classes and groups."""
+    out, depth, i, last = [], 0, 0, 0
+    while i < len(text):
+        ch = text[i]
+        if ch == "\\":
+            i += 2
+            continue
+        if ch == "[":
+            end = _class_end(text, i)
+            i = end if end > 0 else len(text)
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        elif ch == "|" and depth == 0:
+            out.append(text[last:i])
+            last = i + 1
+        i += 1
+    out.append(text[last:])
+    return out
+
+
+def _w63_width(text: str) -> Optional[int]:
+    """The fixed number of characters a regex fragment matches, or None
+    when it varies (a ?, *, + or an open range, alternatives of different
+    widths) or the fragment cannot be read. ``(?:[0-9a-f]{2}){32}`` is 64."""
+    widths = set()
+    for alt in _w63_split_alternatives(text):
+        w = _w63_seq_width(alt)
+        if w is None:
+            return None
+        widths.add(w)
+    return widths.pop() if len(widths) == 1 else None
+
+
+def _w63_seq_width(s: str) -> Optional[int]:
+    total, i = 0, 0
+    while i < len(s):
+        ch = s[i]
+        if ch == "(":
+            depth, j = 0, i
+            while j < len(s):
+                if s[j] == "\\":
+                    j += 2
+                    continue
+                if s[j] == "[":
+                    end = _class_end(s, j)
+                    if end < 0:
+                        return None
+                    j = end
+                    continue
+                if s[j] == "(":
+                    depth += 1
+                elif s[j] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                j += 1
+            if j >= len(s):
+                return None
+            inner = s[i + 1:j]
+            if inner.startswith("?"):
+                m = re.match(r"\?(?:P?<\w+>|[a-zA-Z-]*:)", inner)
+                if not m:
+                    return None
+                inner = inner[m.end():]
+            width = _w63_width(inner)
+            j += 1
+        elif ch == "[":
+            j = _class_end(s, i)
+            if j < 0:
+                return None
+            width = 1
+        elif ch == "\\":
+            if i + 1 >= len(s):
+                return None
+            nxt = s[i + 1]
+            if nxt in "bBAzZ":
+                width, j = 0, i + 2
+            elif nxt in "xpP" and i + 2 < len(s) and s[i + 2] == "{":
+                close = s.find("}", i + 2)
+                if close < 0:
+                    return None
+                width, j = 1, close + 1
+            elif nxt == "x":
+                width, j = 1, i + 4
+            else:
+                width, j = 1, i + 2
+        elif ch in "^$":
+            width, j = 0, i + 1
+        elif ch in "*+?{|)":
+            return None
+        else:
+            width, j = 1, i + 1
+        if width is None:
+            return None
+        if j < len(s) and s[j] in "*+?":
+            return None
+        if j < len(s) and s[j] == "{":
+            m = _W63_QUANT_RE.match(s, j)
+            if not m:
+                return None
+            if m.group(2) and (not m.group(3) or int(m.group(3)) != int(m.group(1))):
+                return None
+            width *= int(m.group(1))
+            j = m.end()
+            if j < len(s) and s[j] in "?+":
+                j += 1
+        total += width
+        i = j
+    return total
+
+
+def _w63_capture_width(pattern: str) -> Optional[int]:
+    """The fixed width of a pattern's one capturing group, or None."""
+    groups = _e37_group_bounds(pattern)
+    if len(groups) != 1:
+        return None
+    g_open, g_close = groups[0]
+    inner = pattern[g_open + 1:g_close]
+    m = re.match(r"\?P?<\w+>", inner)
+    if m:
+        inner = inner[m.end():]
+    return _w63_width(inner)
+
+
+def _xti_tier_analysis(code_lines: List[str], preamble: Iterable[str] = (),
+                       file_calls: frozenset = frozenset()) -> List[dict]:
+    """WARN-063 verdicts for one block: ``{line, field, shape, xti, why}``,
+    lines 1-based in the block. See the module docstring."""
+    refused = _observer_refused(code_lines, preamble)
+    text = "\n".join(code_lines)
+    doubtful = _lexically_doubtful_lines(text)
+    # The web shape's ingress answer: target.host.fqdn named under NOT
+    # MAPPED with a reason, in the file's header or the block's.
+    fqdn_declared = _W63_WEB_XTI in _not_mapped_rows(list(preamble) + list(code_lines))
+    out: List[dict] = []
+    # XQL inlines a called [RULE:]'s alters into the calling statement, so
+    # a statement is judged together with the rules it calls, and a rule
+    # its block calls is judged there, not alone (fix round, F5, F11, F16).
+    # A rule's definition keeps its block line; one from the file's text
+    # before the first block has none.
+    blocks = [(start, _e37_parse(stmt)) for start, stmt in _e37_statements(text)]
+    rule_defs: dict = {}
+    for p in [_e37_parse(st) for _o, st in _e37_statements("\n".join(preamble))]:
+        if p["rule"]:
+            rule_defs.setdefault(p["rule"], []).extend(dict(d, bline=None) for d in p["defs"])
+    for start, p in blocks:
+        if p["rule"]:
+            base = text.count("\n", 0, start)
+            rule_defs.setdefault(p["rule"], []).extend(
+                dict(d, bline=d["line"] + base) for d in p["defs"])
+    # A rule some block of the file calls is judged where it is called.
+    called_here = {name for _s, p in blocks for name in p["calls"]} | set(file_calls)
+    for start, own in blocks:
+        if own["rule"] and own["rule"] in called_here:
+            continue
+        base = text.count("\n", 0, start)
+        defs = [dict(d) for name in own["calls"] for d in rule_defs.get(name, [])]
+        defs += [dict(d, bline=d["line"] + base) for d in own["defs"]]
+        parsed = {"rule": own["rule"], "calls": own["calls"], "defs": defs}
+        first = min([d["bline"] for d in defs if d["bline"] is not None] or [base + 1])
+        taint = _e37_taint(parsed)
+        defs = taint["defs"]
+        by_lhs: dict = {}
+        for d in defs:
+            by_lhs.setdefault(d["lhs"], []).append(d)
+        literal = _e37_literal_temps(defs)
+
+        def carries(d: dict) -> bool:
+            return any(a[0] in ("rx", "leaf", "path", "base")
+                       or (a[0] == "name" and a[1] not in literal)
+                       for a in d["vals"])
+
+        def counts(d: dict) -> bool:
+            # A definition in the block counts unless ERR-037 refuses it or
+            # WARN-062 asks about it; one in a [RULE:] before the first
+            # block, which ERR-037 does not judge, counts unless it reads
+            # an observer value at all.
+            if d["bline"] is None:
+                return not any(taint["is_observer"](a) for a in d["vals"])
+            return (d["lhs"], d["bline"]) not in refused
+
+        def written(field: str) -> bool:
+            # An XTI field counts when one assignment carries a value from
+            # the record that ERR-037 does not refuse and WARN-062 does not
+            # ask about: a pad never satisfies a carried value.
+            return any(carries(d) and counts(d) for d in by_lhs.get(field, []))
+
+        create = any(_w63_names_const(d["node"], _W63_CREATE) for d in defs)
+        siblings = dict(XTI_SIBLINGS)
+        if create:
+            siblings.update(XTI_CREATE_SIBLINGS)
+        for d in defs:
+            field = d["lhs"]
+            line = d["bline"] if d["bline"] is not None else first
+            if field in siblings and carries(d) \
+                    and not any(taint["is_observer"](a) for a in d["vals"]) \
+                    and not any(written(x) for x in siblings[field]):
+                if field in XTI_CREATE_SIBLINGS:
+                    shape = "create"
+                elif _w63_single_element(d["node"], by_lhs):
+                    shape = "sibling"
+                else:
+                    shape = "inventory"
+                out.append({"line": line, "field": field, "shape": shape,
+                            "xti": siblings[field], "why": ""})
+            if field in XTI_HASH_LENGTH:
+                want = XTI_HASH_LENGTH[field]
+                for pattern in _w63_patterns(d["node"], by_lhs):
+                    groups = _e37_group_bounds(pattern)
+                    if len(groups) != 1:
+                        continue
+                    width = _w63_capture_width(pattern)
+                    why = ""
+                    if width is not None and width != want:
+                        why = "exactly %d characters" % width
+                    elif want == 32 and _W63_IMPHASH_RE.search(pattern[:groups[0][0]]):
+                        why = "an IMPHASH, the import-table hash, not the file's"
+                    if why:
+                        out.append({"line": line, "field": field, "shape": "length",
+                                    "xti": (field,), "why": why})
+                        break
+        # (c) WEB: a requested host written where XTI cannot see it, with
+        # no target.host.fqdn from a carried value beside it.
+        web = [d for d in defs if d["lhs"] in _W63_WEB_FIELDS and carries(d)
+               and not any(taint["is_observer"](a) for a in d["vals"])]
+        if web and not written(_W63_WEB_XTI) \
+                and not (fqdn_declared and _W63_WEB_XTI not in by_lhs):
+            host = [d for d in web if d["lhs"] == _W63_WEB_HOST]
+            # A category derived from the record, in a value or a
+            # condition, never a pad: a URL filter classified the host.
+            category = any(_w63_category_derived(d["node"], by_lhs)
+                           for d in by_lhs.get(_W63_URL_CATEGORY, []))
+            if category or host:
+                d = (host or web)[0]
+                out.append({"line": d["bline"] if d["bline"] is not None else first,
+                            "field": d["lhs"],
+                            "shape": "web" if category else "webhost",
+                            "xti": (_W63_WEB_XTI,), "why": ""})
+    best: dict = {}
+    for f in out:
+        if f["line"] in doubtful:
+            continue
+        best.setdefault((f["line"], f["field"]), f)
+    return [best[k] for k in sorted(best)]
+
+
+def _check_warn063(code_lines: List[str], preamble: Iterable[str] = (),
+                   file_calls: frozenset = frozenset()) -> List[dict]:
+    """WARN-063, the XTI tier. See the module docstring for the semantics
+    and references/xti-mapping.md for the tier."""
+    if not _is_model(code_lines):
+        return []
+    out: List[dict] = []
+    for f in _xti_tier_analysis(code_lines, preamble, file_calls):
+        xti = " or ".join(f["xti"])
+        if f["shape"] == "length":
+            msg = (f"{f['field']} takes a capture of {f['why']}, "
+                   f"where a value in this field is {XTI_HASH_LENGTH[f['field']]} "
+                   "hex characters. XTI matches the field against hash "
+                   "indicators of that algorithm, so a value of another kind "
+                   "never matches and reads as a hash it is not.")
+            fix = ("Capture the hash of the field's own algorithm, or leave the "
+                   "field unmapped: a SHA-1 (40 hex) and an import hash have no "
+                   "XTI field. See references/xti-mapping.md.")
+        elif f["shape"] == "sibling":
+            msg = (f"{f['field']} takes a single party address, and this "
+                   f"statement writes {xti} only as a pad or from the device "
+                   "that wrote the record, or not at all. XTI reads "
+                   f"{xti} and never {f['field']}, so this address is invisible "
+                   "to it.")
+            fix = (f"Write the same value to {xti} as well, from a value the "
+                   f"record carries, and keep {f['field']} (append, never "
+                   "instead). See the XTI tier in references/xti-mapping.md.")
+        elif f["shape"] == "inventory":
+            msg = (f"{f['field']} takes a list or a column, and this statement "
+                   f"writes {xti} only as a pad or from the device that wrote "
+                   "the record, or not at all. XTI never reads "
+                   f"{f['field']}. IF one of these addresses is the party the "
+                   "record is about, XTI cannot see it; if the list is an "
+                   "inventory of a host's interfaces, this does not apply. The "
+                   "linter cannot see which, so this is a question.")
+            fix = (f"Decide what the list is. Where it holds the party's "
+                   f"address, write that address to {xti} as well. Where it is "
+                   "an inventory, leave it. See references/xti-mapping.md.")
+        elif f["shape"] == "web":
+            msg = (f"{f['field']} takes a requested host, alone or inside a URL, "
+                   "and this statement derives a URL category, so a URL filter "
+                   "classified that host. It writes xdm.target.host.fqdn only as a "
+                   "pad or from the device that wrote the record, or not at all. "
+                   "XTI reads a requested host only in xdm.target.host.fqdn, never "
+                   f"in {f['field']}, so this host is invisible to it.")
+            fix = ("Derive the host once into one temp -- the vendor's host "
+                   "field, else the CONNECT authority, else the URL's host by "
+                   "Recipe 16 in references/extraction-recipes.md -- and write "
+                   "that temp to xdm.target.host.fqdn as well as "
+                   "xdm.network.http.domain: a dotted name only, an address "
+                   "literal to xdm.target.ipv4 or .ipv6 instead, never the DNS "
+                   "question. Never mirror a host that names the device "
+                   "itself, such as the URL of its own management or user "
+                   "interface (O7). Where the record is ingress, declare "
+                   "xdm.target.host.fqdn under NOT MAPPED with the reason. See "
+                   "the web and proxy section of references/xti-mapping.md.")
+        elif f["shape"] == "webhost":
+            msg = (f"{f['field']} takes the host a client requested, and this "
+                   "statement writes xdm.target.host.fqdn only as a pad or from "
+                   "the device that wrote the record, or not at all. XTI reads a "
+                   "requested host only in xdm.target.host.fqdn. IF the record is "
+                   "egress, a client's request leaving through a proxy, gateway "
+                   "or firewall, that host is invisible to XTI; if it is ingress, "
+                   "a WAF, reverse proxy, load balancer or web server, the host is "
+                   "the site itself as the client named it, and this does not "
+                   "apply. The linter cannot see which, so this is a question.")
+            fix = ("On egress, write the same temp to xdm.target.host.fqdn as "
+                   "well, a dotted name only, gated on the egress class where the "
+                   "source logs both directions. On ingress, declare "
+                   "xdm.target.host.fqdn under NOT MAPPED with the reason. See "
+                   "the web and proxy section of references/xti-mapping.md.")
+        else:
+            msg = (f"This statement can write a process-create record, and "
+                   f"{f['field']} takes an image hash that reaches no XTI field: "
+                   f"XTI reads process hashes only in {xti}. IF the source "
+                   "process is the process the record created (Sysmon 1, "
+                   "Windows 4688, an execve), its hash is the indicator XTI "
+                   "should see. If the source is the creator and the record "
+                   "names the created process separately, this does not apply. "
+                   "The linter cannot see which, so this is a question.")
+            fix = ("Where the source is the created process, ALSO write its "
+                   f"image hash to {f['xti'][0]}, gated on the process-create "
+                   "class, and keep the source-side hash (owner decision O8). "
+                   "Never copy a creator's hash to the target. See "
+                   "references/process-mapping.md and references/xti-mapping.md.")
+        out.append(_violation("WARN-063", "warning", f["line"], msg, fix))
     return out
 
 
@@ -4538,8 +8129,8 @@ def _check_warn045(code_lines: List[str]) -> List[dict]:
             # derived advice below is CORRECT for an invented tag and WRONG
             # for this one: it offers six alternatives, none of which is the
             # answer, so an author following it bands a virtualization record
-            # into a story it does not belong to or drops the tag. A54 -- a
-            # check whose finding is wrong advice does not ship.
+            # into a story it does not belong to or drops the tag. A check
+            # whose finding is wrong advice does not ship.
             if bad == ["EVENT_TAG_VIRTUALIZATION"]:
                 out.append(
                     _violation(
@@ -4721,27 +8312,94 @@ def lint(source: str) -> List[dict]:
 
     A file holding several ``[MODEL: ...]`` blocks is linted block by
     block, because every check reasons about one rule. Findings carry the
-    dataset they belong to and line numbers relative to the whole file."""
+    dataset they belong to and line numbers relative to the whole file.
+    WARN-064 reads the whole file once, since the [INGEST:] header it
+    judges sits outside every [MODEL:] block; its findings carry no
+    dataset."""
     blocks = split_model_blocks(source)
     if len(blocks) <= 1:
-        return _lint_block(source)
+        return sorted(_lint_block(source) + _check_warn064(source),
+                      key=lambda v: (v["line"], v["rule_id"]))
+    # The file's header comments sit before the first block, so a check
+    # that reads the header (WARN-042's NOT MAPPED rows) is handed them.
+    preamble = source[:source.find(blocks[0]["text"])].splitlines()
+    texts = [blk["text"].splitlines() for blk in blocks]
+    # A block's own header is the comment run immediately above its
+    # [MODEL:] line, as the header template lays it out, and the splitter
+    # leaves that run at the end of the PREVIOUS block. It is moved to the
+    # block it heads, for every header reader at once (final review, F3):
+    # blanked in the previous block, line numbers kept, and handed to its
+    # own block beside the file's header.
+    heads: List[List[str]] = [[] for _ in blocks]
+    for i in range(len(blocks) - 1):
+        start = _trailing_comment_run(texts[i])
+        heads[i + 1] = texts[i][start:]
+        texts[i] = texts[i][:start] + [""] * (len(texts[i]) - start)
+    # A [RULE:] is callable from every block of its file, wherever it sits,
+    # so each block is handed the [RULE:]s the other blocks define, and a
+    # rule some block calls is judged where it is called (F12).
+    parsed = [[_e37_parse(st) for _o, st in _e37_statements(blk["text"])]
+              for blk in blocks]
+    rules: List[List[str]] = []
+    for blk, ps in zip(blocks, parsed):
+        stmts = [st for _o, st in _e37_statements(blk["text"])]
+        rules.append([_strip_comment_lines(st) for st, p in zip(stmts, ps) if p["rule"]])
+    file_calls = frozenset(name for ps in parsed for p in ps for name in p["calls"])
     findings: List[dict] = []
-    for blk in blocks:
-        for v in _lint_block(blk["text"], blk["line_offset"]):
+    for i, blk in enumerate(blocks):
+        others = [ln for j, rs in enumerate(rules) if j != i for st in rs
+                  for ln in st.splitlines()]
+        pre = list(preamble) + [""] + heads[i] + [""] + others
+        text = "\n".join(texts[i]) + ("\n" if blk["text"].endswith("\n") else "")
+        for v in _lint_block(text, blk["line_offset"], pre, file_calls):
             v = dict(v)
             v["line"] += blk["line_offset"]
             if blk["dataset"]:
                 v["dataset"] = blk["dataset"]
             findings.append(v)
+    findings += _check_warn064(source)
     return sorted(findings, key=lambda v: (v["line"], v["rule_id"]))
 
 
-def _lint_block(source: str, line_offset: int = 0) -> List[dict]:
+_COMMENT_LINE_RE = re.compile(r"^\s*//")
+
+
+def _trailing_comment_run(lines: List[str]) -> int:
+    """Where the comment run at the end of a block's lines begins: the
+    comment lines, with any blank lines among or after them, that
+    immediately precede the next block's [MODEL:] line. ``len(lines)``
+    when the block ends in code."""
+    end = len(lines)
+    while end and not lines[end - 1].strip():
+        end -= 1
+    start = end
+    while start and (_COMMENT_LINE_RE.match(lines[start - 1])
+                     or not lines[start - 1].strip()):
+        start -= 1
+    while start < end and not lines[start].strip():
+        start += 1
+    return start if start < end else len(lines)
+
+
+def _strip_comment_lines(text: str) -> str:
+    """``text`` without its whole-line comments, so a [RULE:] handed to
+    another block brings its code and none of its comments, which a
+    header reader would otherwise read."""
+    return "\n".join(ln for ln in text.splitlines() if not _COMMENT_LINE_RE.match(ln))
+
+
+def _lint_block(source: str, line_offset: int = 0,
+                preamble: Iterable[str] = (),
+                file_calls: frozenset = frozenset()) -> List[dict]:
     """Run every check over exactly ONE model block.
 
     ``line_offset`` is the block's position in the file. Findings
     are renumbered by ``lint``; this is for checks that name a
-    SECOND line inside their message, which no renumbering reaches."""
+    SECOND line inside their message, which no renumbering reaches.
+    ``preamble`` is the header and the code the block reads from outside
+    itself: the file's text before its first block, the comment run that
+    heads the block, and the [RULE:]s the file's other blocks define.
+    ``file_calls`` names every [RULE:] some block of the file calls."""
     code_lines = source.splitlines()
     stage_of, stage_start = _classify_stages(code_lines)
     joined, line_starts = _join_with_offsets(
@@ -4752,9 +8410,10 @@ def _lint_block(source: str, line_offset: int = 0) -> List[dict]:
 
     findings: List[dict] = []
     findings += _check_err009_010(code_lines)
+    findings += _check_warn060(code_lines)
     findings += _check_err011(code_lines)
     findings += _check_err012(code_lines, stage_of)
-    findings += _check_err013(joined, line_starts)
+    findings += _check_err013(code_lines)
     findings += _check_err014(code_lines, stage_of)
     findings += _check_err015(code_lines)
     findings += _check_err016(code_lines)
@@ -4777,12 +8436,15 @@ def _lint_block(source: str, line_offset: int = 0) -> List[dict]:
     findings += _check_warn039(code_lines)
     findings += _check_warn040(code_lines)
     findings += _check_warn041(code_lines)
-    findings += _check_warn042(code_lines)
-    findings += _check_warn043(code_lines)
+    findings += _check_warn061(code_lines)
+    findings += _check_warn042(code_lines, preamble)
+    findings += _check_warn059(code_lines)
+    findings += _check_warn043(code_lines, preamble)
     findings += _check_warn044(code_lines)
     findings += _check_warn045(code_lines)
     findings += _check_warn046(code_lines)
     findings += _check_warn047(code_lines)
+    findings += _check_warn065(code_lines)
     findings += _check_warn048(code_lines)
     findings += _check_warn049(code_lines)
     findings += _check_warn050(code_lines)
@@ -4793,7 +8455,11 @@ def _lint_block(source: str, line_offset: int = 0) -> List[dict]:
     findings += _check_err032(code_lines)
     findings += _check_err033(code_lines)
     findings += _check_err034(code_lines)
+    findings += _check_err035(code_lines, line_offset)
+    findings += _check_err036(code_lines)
     findings += _check_info013(code_lines)
+    findings += _check_err037(code_lines, preamble)
+    findings += _check_warn063(code_lines, preamble, file_calls)
     findings += _check_warn057(code_lines)
     findings += _check_warn058(joined, line_starts, line_offset)
 

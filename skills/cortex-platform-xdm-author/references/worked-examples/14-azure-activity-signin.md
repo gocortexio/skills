@@ -56,6 +56,7 @@ filter
         tmp_result ~= "^(Failure|Failed)", XDM_CONST.OUTCOME_FAILED,
         tmp_is_signin = "y" and tmp_signin_err = "0", XDM_CONST.OUTCOME_SUCCESS,
         tmp_is_signin = "y" and tmp_signin_err != null, XDM_CONST.OUTCOME_FAILED),
+    xdm.event.outcome_reason = if(tmp_is_signin = "y" and tmp_signin_err != "0", tmp_signin_err),
     xdm.event.description = concat(
         coalesce(tmp_op, "sign-in"), " by ", coalesce(tmp_user, "?"),
         if(tmp_resource != null, concat(" on ", tmp_resource), "")),
@@ -116,7 +117,17 @@ filter
   type / tags / operation / outcome; an unrecognised record hits the catch-all.
 - Outcome per shape. Activity uses `resultType` (`Success` / `Failure`; `Start`
   and `Accepted` are in-progress and get no outcome). A sign-in uses
-  `status.errorCode`: `0` is success, any other code is a failed sign-in.
+  `status.errorCode`: `0` is success, any other code is FAILED for that
+  record -- which is not always a failed attempt. 50074
+  (`UserStrongAuthClientAuthNRequiredInterrupt`, the MFA interrupt) was
+  reported written on the way to a sign-in that then succeeded in the same
+  flow, and 53003 (`BlockedByConditionalAccess`) is a block Entra applies
+  after the first factor, so the password was right (REASONED). The code
+  therefore goes into `xdm.event.outcome_reason` as written: normalised to a
+  word such as `mfa_failure` it would make the interrupt read as a failed
+  MFA, and dropped it would let a failed-logon count over the model count
+  every MFA prompt (REASONED). Which codes a detection counts is the
+  detection's decision.
 - Shared identity / address. `coalesce(caller, userPrincipalName)` and
   `coalesce(callerIpAddress, ipAddress)` unify the two shapes onto one drain,
   and the IPv4 map is gated on a dotted-quad shape.
@@ -133,12 +144,56 @@ NOT MAPPED
   properties.* -- per-operation free-form detail (request body, SKU, ...); map a
                   specific field only when it has a worked XDM target
   conditionalAccessStatus / riskState / riskDetail (sign-in) -- Entra risk
-                  posture; revisit under an auth-risk mapping, not a core field
-  correlationId / tenantId -- correlation ids; add to session / cloud fields
-                  when correlating a request chain
+                  posture; revisit under an auth-risk mapping, not a core field.
+                  On the Graph sign-in collector's dataset riskState and
+                  riskDetail read "none" on every collected row, alerted
+                  sign-ins included, and Microsoft documents that the record
+                  is updated afterwards (OBSERVED). So the collector keeps a
+                  snapshot from before risk is computed, and the fields
+                  cannot show an admin's decision (REASONED, and REASONED
+                  for this export too)
+  deviceDetail.deviceId / displayName (sign-in) -- filled only for a device
+                  registered with Entra, so two unregistered devices compare
+                  equal, empty with empty; displayName is chosen by whoever
+                  registers the device. Never fall back to the address
+  id / originalRequestId (sign-in) -- the REQUEST id, the key an alert
+                  joins on; see "Joining a sign-in to an alert" below
+  correlationId -- groups a sign-in FLOW, so it is the wrong key to an alert;
+                  see below
+  tenantId -- the directory; add to a cloud field when a source spans tenants
   cloud.service (CLOUD_SERVICE_TYPE) -- not completable; raw provider already in
                   xdm.event.type (never xdm.source.cloud.source_type, a banned field)
 ```
+
+## Joining a sign-in to an alert
+
+A Microsoft Graph identity alert joins to its sign-ins by REQUEST id, never
+by correlation id (OBSERVED in sample shapes and a lab run, reported by the
+pack-building session on 2026-11-08):
+
+- The sign-in `id` is the request id that the alert's evidence names
+  (`cloudLogonRequestEvidence.requestId`), and it equals the Office 365
+  audit record's `IntraSystemId`.
+- `correlationId` groups a whole sign-in flow and equals the Office 365
+  `InterSystemsId`. Several sign-ins share it, so it is the wrong key to an
+  alert.
+- `originalRequestId` was empty on interactive rows. Match on `id` OR
+  `originalRequestId`, and record which one matched.
+- The session id sits inside the Office 365 `DeviceProperties` /
+  `ExtendedProperties` JSON text, which is a string column, not an array (see
+  [parser-idioms.md](../parser-idioms.md), ERR-018).
+- MFA shows as the Office 365 step `SAS:ProcessAuth`, and as the Entra
+  `status.additionalDetails` value "MFA requirement satisfied by claim in the
+  token".
+- Sign-ins matched by request id sit within seconds of the alert's activity
+  time (`firstActivityDateTime`), so `_time` is the event's own time on the
+  native collectors. A collector that stamps `_time` at receipt does not
+  have this property.
+
+A model that maps none of these leaves them in the raw record (here, inside
+`_raw_log`); a reader joining the alert dataset to the sign-in dataset
+compares two rules' decisions, see
+[reading-modelled-data.md](../reading-modelled-data.md).
 
 ## Checklist
 
@@ -146,7 +201,7 @@ NOT MAPPED
 [ ] only filter is _raw_log != null (nothing dropped)
 [ ] Activity verb DERIVED from the operationName suffix; sign-in -> AUTH_LOGIN
 [ ] sign-in tagged AUTHENTICATION + CLOUD, auth mandatory set padded
-[ ] outcome: resultType for Activity, status.errorCode==0 for sign-in
+[ ] outcome: resultType for Activity, status.errorCode==0 for sign-in; the code kept in outcome_reason
 [ ] shared caller/upn and callerIpAddress/ipAddress via coalesce
 [ ] cloud.provider = AZURE; cloud.service omitted; raw provider in event.type (not source_type)
 [ ] unknown record -> GOCORTEX_UNMODELLED; proven with verify_rule.py

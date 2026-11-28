@@ -12,8 +12,22 @@ Output is a JSON worksheet on stdout:
 
     {
       "source": "<input path>",
-      "detected_format": "json|jsonl|cef|leef|syslog-5424|syslog-3164|kv|csv|tsv",
+      "detected_format": "json|jsonl|cef|leef|syslog-5424|syslog-3164|
+                          kv|kv-comma|kv-semicolon|kv-colon|kv-dash|
+                          csv|tsv|ssv|hsv|psv",
       "record_count": <int>,
+      "kv_shape": {"pair": "=|:", "delimiter": " |,|;|-",
+                   "closer": null|")"|"]"|"}",
+                   "closers": "<each closer, when lists differ>",
+                   "mixed": [...], "repeated_keys": [...],
+                   "style": "field-id|tight",
+                   "key_ids": {"<name>": ["<id>", ...]},
+                   "json_body": "<key>"},          # kv body only
+      "columns": ["<name>", ...],                  # csv|tsv|ssv|hsv|psv
+      "header": <bool>,                            # csv|tsv|ssv|hsv|psv
+      "pipe_table": {"title_marker": "<first title>",   # a pipe table
+                     "title_sets": [{"titles": [...],   # two title rows
+                                     "report_types": [...]}, ...]},
       "fields": [
         {
           "path": "transactions[].http.method",
@@ -35,12 +49,55 @@ Output is a JSON worksheet on stdout:
       "authentication": {"detected": bool, "signals": [...],
                          "mandatory_fields": [...]},
       "network": {"detected": bool, "signals": [...],
-                  "mandatory_fields": [...]}
+                  "mandatory_fields": [...]},
+      "xti": {"detected": bool, "carried": [...], "no_xti_home": [...],
+              "observer": [...], "free_text": {...}, "guidance": "..."}
     }
 
 The ``authentication`` and ``network`` blocks are independent story
 detections (an event can be both -- xdm.event.tags takes the union);
 each carries the mandatory XDM field set for its story when detected.
+The ``xti`` block is not a story and not a record kind: it lists the
+party indicators the sample carries -- addresses, domain names, hashes --
+by field, with the XTI field each belongs in, sets the observer's columns
+aside, and names what needs normalising (references/xti-mapping.md).
+
+``kv_shape`` describes a key/value body, bare or inside a syslog
+envelope: the pair separator, the delimiter between pairs, and the
+closing bracket when the pairs sit inside one (``(k=v, k=v)``,
+``[k:"v"; k:"v"]``). ``kv`` is space-delimited; ``kv-comma`` and
+``kv-semicolon`` are ``k=v,k=v`` and ``k=v;k=v`` (a space after the
+delimiter is allowed); ``kv-colon`` is the ``key: value;`` shape, three
+pairs or more. A comma or semicolon reading replaces the space reading
+only where it is plainly better (_kv_reading), so a space-delimited line
+whose first value holds commas stays space-delimited. ``mixed`` and
+``repeated_keys`` name lines of another shape and keys seen twice on a
+line, ``prelude_keys`` the pairs read before a list's first key
+(structured data, an MDC block), and ``escaped_quotes`` a quoted value
+holding a backslash-escaped quote. ``ssv`` is positional data separated
+by semicolons, four fields or more. ``columns`` lists a delimited sample's column names in order; a
+sample whose first row holds a value (a number, an address, a date, a
+time) gets ``col_1``, ``col_2``, ... (see references/extraction-recipes.md,
+Recipe 17).
+
+Three vendor key/value shapes the generic reading misses are read behind
+their own gates (references/extraction-recipes.md, Recipe 18), and
+``kv_shape.style`` names the one most lines take: ``field-id`` for keys
+carrying a field identifier in brackets, four digits starting with 1
+(``SrcIPAddr(1003)=v;``, named by the name alone, the identifiers in
+``key_ids``), or glued by dashes (``-IfName=x-MACAddr=y``, the
+``kv-dash`` format when bare); ``tight`` for ``KEY:value;`` with no space
+after the colon. A value that is a JSON object of three keys or more
+(``jsonCdr={...}``) is unpacked into ``<key>.<name>`` fields and named in
+``json_body`` (every key in ``json_bodies`` when lines differ; a key
+holding a dot in ``json_dotted_keys``; ``json_trailing_brace`` when text
+after the object holds a ``}``). ``psv`` is a pipe table whose title rows
+(``|CDRReportType |EPTyp |...``) sit on lines of their own, each line's
+text before its first ``|`` a header; relayed over syslog it keeps its
+envelope format and carries ``pipe_table``, whose ``title_sets`` lists
+each title row and its report types when a stream interleaves two kinds
+of record. ``hsv`` is a ``#``-separated file, with a ``sep=#`` line or,
+undeclared, rows agreeing on eight fields or more (_hash_rows).
 
 ``null_rate`` is per top-level record. For a field inside an object-
 array, multiple elements within a single record collapse to one
@@ -72,7 +129,7 @@ import re
 import sys
 from collections import OrderedDict
 from pathlib import Path
-from typing import Iterable, List, Optional, Tuple
+from typing import Iterable, List, NamedTuple, Optional, Tuple
 
 # Shared field-anchor helpers live in _anchor_index so this script and
 # lookup_anchor.py do not duplicate the corpus knowledge.
@@ -82,6 +139,13 @@ from _anchor_index import (  # noqa: E402
     load_anchors,
     normalise_synonym,
 )
+from _xti import (  # noqa: E402
+    RESIDENT_AGENT_COLUMNS,
+    is_observer_column,
+    normalise_column,
+)
+
+import ipaddress  # noqa: E402
 
 
 # --------------------------------------------------------------------
@@ -137,19 +201,66 @@ def detect_format(text: str) -> str:
     if _SYSLOG_3164_RE.match(first_line):
         return "syslog-3164"
 
-    # key=value: at least two `key=value` tokens per line on most lines.
-    kv_like = sum(1 for ln in non_blank if _looks_like_kv(ln))
-    if non_blank and kv_like >= max(1, len(non_blank) // 2):
-        return "kv"
+    # A call-record table whose title rows sit on their own lines
+    # (`[S=1201] |CDRReportType |EPTyp |...`), and a `#`-separated file:
+    # both before the key/value vote, which a `;tag=` or `[S=n]` in a cell
+    # would otherwise win.
+    if _pipe_table(non_blank) is not None:
+        return "psv"
+    if _hash_table(non_blank) is not None:
+        return "hsv"
 
-    # CSV / TSV: a header row plus at least one body row, each with the
-    # same delimiter count. Try TAB first (less likely to be a false
-    # positive than comma).
+    # Key/value: at least two pairs per line on most lines. Each line is
+    # read by _kv_reading, which keeps the space-delimited reading unless a
+    # comma or semicolon reading is plainly better (see there); the sample
+    # takes the majority reading.
+    # A headered CSV / TSV whose header row is plain column names wins
+    # before any key/value vote: a free-text column may hold `Key: v;` runs.
+    early = _detect_delimited(non_blank)
+    if early in ("csv", "tsv"):
+        head = [c.strip() for c in _csv_cells(non_blank[0], _DELIMITER_BY_FORMAT[early])]
+        if len(head) >= 3 and _has_header([head]) and not any(
+            any(ch in c for ch in '=:"') or c.startswith("[") for c in head
+        ):
+            return early
+
+    need = max(1, len(non_blank) // 2)
+    readings = [_kv_reading(ln) for ln in non_blank]
+    colon = [r for r in readings if r and r.pair == ":" and r.count >= _COLON_KV_MIN_PAIRS]
+    if len(colon) >= need:
+        return "kv-colon"
+    # A field-identifier list or a JSON body is a key/value line though
+    # its keys do not look like `key=` tokens (_kv_reading); a JSON body
+    # that is the last cell of a delimited row is not (_json_votes_kv).
+    kv_like = sum(
+        1 for ln, r in zip(non_blank, readings)
+        if (r and (r.style == "field-id" or (r.style == "json" and _json_votes_kv(ln))))
+        or _looks_like_kv(ln)
+    )
+    if non_blank and kv_like >= need:
+        votes = [r.delim for r in readings if r and r.pair == "="]
+        delim = max((" ", ";", ",", "-"), key=votes.count)  # a tie keeps " "
+        return _KV_FORMAT_BY_DELIMITER[delim]
+
+    # CSV / TSV / SSV: the first rows agree on a field count. See
+    # _detect_delimited for the order and the extra tests ssv must pass.
     csv_format = _detect_delimited(non_blank)
     if csv_format:
         return csv_format
 
     return "unknown"
+
+
+def _json_votes_kv(line: str) -> bool:
+    """Whether a line read as a JSON body (`key={...}`) counts as a
+    key/value line in detect_format: the text before its key holds no
+    `,`, `;` or tab, or holds a `key=` pair of its own. A CSV or SSV row
+    whose last cell is `meta={...}` keeps its positional reading."""
+    body = _json_body(line)
+    if body is None:
+        return False
+    prefix = line[:line.rfind(body[0], 0, body[2])]
+    return not any(ch in prefix for ch in ",;\t") or bool(_KV_TOKEN_RE.search(prefix))
 
 
 def _looks_like_kv(line: str) -> bool:
@@ -161,16 +272,327 @@ def _looks_like_kv(line: str) -> bool:
     return len(tokens) >= 2
 
 
+_DELIMITED_FORMATS = ((",", "csv"), ("\t", "tsv"), (";", "ssv"))
+_DELIMITER_BY_FORMAT = {name: delim for delim, name in _DELIMITED_FORMATS}
+_SSV_MIN_FIELDS = 4
+
+
+def _csv_cells(line: str, delim: str) -> List[str]:
+    """One line's cells, read csv-style. A semicolon-separated line skips
+    the space before a cell, so `a; "x;y"; b` keeps its quoted cell."""
+    try:
+        return next(csv.reader([line], delimiter=delim, skipinitialspace=(delim == ";")))
+    except (csv.Error, StopIteration):
+        return line.split(delim)
+
+
+# Spans a semicolon inside does not separate fields: anything in double
+# quotes anywhere on the line (a user agent mid-line), or in parentheses.
+_SSV_SHIELD_RE = re.compile(r'"[^"]*"|\([^()]*\)')
+
+
+def _ssv_field_count(line: str) -> int:
+    return _SSV_SHIELD_RE.sub("", line).count(";") + 1
+
+
 def _detect_delimited(lines: List[str]) -> Optional[str]:
+    """csv, tsv or ssv when the first five lines agree on a field count of
+    two or more, counted csv-style so a quoted delimiter stays in its
+    cell. Where more than one delimiter is consistent, the one that gives
+    the most fields wins; a tie keeps the order above.
+
+    A semicolon is common in prose, user agents ("compatible; ExampleBot")
+    and class paths, so ssv needs more: at least four fields, counted
+    outside quotes and parentheses anywhere on the line, the csv count
+    agreeing with that, and at most one field in three (at least one)
+    holding a space on every line."""
     if len(lines) < 2:
         return None
-    for delim, name in ((",", "csv"), ("\t", "tsv")):
-        first_count = lines[0].count(delim)
-        if first_count < 1:
+    head = lines[:5]
+    best: Optional[Tuple[int, int, str]] = None
+    for order, (delim, name) in enumerate(_DELIMITED_FORMATS):
+        counts = [len(_csv_cells(ln, delim)) for ln in head]
+        if counts[0] < 2 or any(c != counts[0] for c in counts):
             continue
-        if all(ln.count(delim) == first_count for ln in lines[:5]):
-            return name
-    return None
+        if name == "ssv":
+            if counts[0] < _SSV_MIN_FIELDS:
+                continue
+            if any(_ssv_field_count(ln) != counts[0] for ln in head):
+                continue
+            limit = max(1, counts[0] // 3)
+            if any(sum(1 for c in _csv_cells(ln, delim) if " " in c.strip()) > limit for ln in head):
+                continue
+            # Positional data opens with an id or a time, not prose: a
+            # first cell holding a space must be a value (`Nov 27 10:00`).
+            if any(" " in c and not _VALUE_CELL_RE.match(c)
+                   for c in (_csv_cells(ln, delim)[0].strip() for ln in head)):
+                continue
+        key = (counts[0], -order, name)
+        if best is None or key > best:
+            best = key
+    return best[2] if best else None
+
+
+# A cell that is plainly a VALUE, never a column name: a number, an IPv4
+# or IPv6 address, a MAC, a date or a time (numeric or with a month name),
+# or the "-" a log writes for an empty field. "2xx", "95th Percentile",
+# "802.1X User" and "1st_seen" are names.
+_VALUE_CELL_RE = re.compile(
+    r"^(?:"
+    r"[-+]?\d+(?:[.,]\d+)?"
+    r"|\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?"
+    r"|(?=[0-9A-Fa-f:]*\d)[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,}"
+    r"|(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}"
+    r"|\d{4}-\d{1,2}-\d{1,2}(?:[T ].*)?"
+    r"|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}(?:[T ,].*)?"
+    r"|\d{4}[/.]\d{1,2}[/.]\d{1,2}(?:[T ,].*)?"
+    r"|\d{1,2}[ -](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[ -]\d{2,4}(?:[T :,].*)?"
+    r"|\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?"
+    r"|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? +\d{1,2}(?:[ ,].*)?"
+    r"|\d{1,2} +(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:[ ,].*)?"
+    r"|-"
+    r")$",
+    re.IGNORECASE,
+)
+
+
+def _has_header(rows: List[List[str]]) -> bool:
+    """True unless the first row is plainly data: a row holding a value
+    cell (_VALUE_CELL_RE) is data, so its columns are named col_1, col_2,
+    ... Every other first row is the header, which keeps the old reading
+    of real header shapes ("@timestamp", "Src IP", "CPU %", "2xx",
+    "sc:status", a trailing empty column, a repeated FUTURE_USE). A row of
+    data whose every cell is a word is still taken as a header, as it
+    always was."""
+    if not rows:
+        return False
+    first = [c.strip() for c in rows[0]]
+    if not any(first):
+        return False
+    return not any(c and _VALUE_CELL_RE.match(c) for c in first)
+
+
+def _delimited_rows(text: str, delim: str) -> Tuple[List[str], List[dict]]:
+    """(columns, records) for a delimited sample, quote-aware."""
+    rows = [
+        r for r in csv.reader(io.StringIO(text), delimiter=delim, skipinitialspace=(delim == ";"))
+        if any(c.strip() for c in r)
+    ]
+    if not rows:
+        return [], []
+    if _has_header(rows):
+        columns = [c.strip() for c in rows[0]]
+        return columns, [dict(zip(columns, r)) for r in rows[1:]]
+    # Headerless: col_N names license no story, so each record also keeps
+    # its line as _message, as an unknown line does, for the value scan.
+    # The scaffold never maps _message for delimited data.
+    columns = [f"col_{i + 1}" for i in range(len(rows[0]))]
+    records = []
+    for r in rows:
+        rec = dict(zip(columns, r))
+        rec["_message"] = delim.join(r)
+        records.append(rec)
+    return columns, records
+
+
+# A call-record table whose titles sit on a row of their own, each data row
+# after it, every row's cells after its first `|`:
+#   [S=1201] |CDRReportType |EPTyp |SIPCallId |...
+#   [S=1202] |CALL_END |SBC |8c41d2f07a9b3e15@198.51.100.20 |...
+# A title is a name, optionally with a bracketed word (`IPGroup (description)`).
+_PIPE_TITLE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(?: \([A-Za-z0-9_ -]*\))?$")
+# On a call-record title row a title the operator renamed may be words
+# separated by single spaces (`Call Length`).
+_PIPE_SPACED_TITLE_RE = re.compile(
+    r"^[A-Za-z][A-Za-z0-9_]*(?: [A-Za-z0-9_]+)*(?: \([A-Za-z0-9_ -]*\))?$")
+# The first title of a call-record title row: `CDRReportType`,
+# `SBCReportType`, `MediaReportType`.
+_PIPE_REPORT_TYPE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*ReportType$")
+_PIPE_MIN_TITLES = 4
+# A `[S=1201]` sequence tag, the one thing a row may carry before its
+# first `|` beside a syslog or relay header.
+_PIPE_SEQ_TAG_RE = re.compile(r"\[S=\d+\]")
+_PIPE_FOREIGN_HEADER_RE = re.compile(r"(?:CEF|LEEF):\d")
+
+
+def _pipe_cells(line: str) -> Optional[List[str]]:
+    """The cells after the line's first `|`, stripped, a trailing empty
+    cell (a row that ends with `|`) dropped; None with no `|`, or when the
+    text before that `|` is not a header: a `=`, `,`, `;` or tab there
+    (a key/value or delimited line ending in a `|` list) or a CEF or LEEF
+    header."""
+    i = line.find("|")
+    if i < 0:
+        return None
+    prefix = line[:i]
+    if _PIPE_FOREIGN_HEADER_RE.search(prefix):
+        return None
+    if any(ch in _PIPE_SEQ_TAG_RE.sub("", prefix) for ch in "=,;\t"):
+        return None
+    cells = [c.strip() for c in line[i + 1:].split("|")]
+    if cells and cells[-1] == "":
+        cells.pop()
+    return cells
+
+
+def _is_title_row(cells: List[str], spaced: bool = False) -> bool:
+    title = _PIPE_SPACED_TITLE_RE if spaced else _PIPE_TITLE_RE
+    return (len(cells) >= _PIPE_MIN_TITLES
+            and all(title.match(c) for c in cells)
+            and not any(_VALUE_CELL_RE.match(c) for c in cells))
+
+
+def _is_report_title_row(cells: List[str]) -> bool:
+    """A call-record title row: its first title ends in `ReportType`."""
+    return (bool(cells) and bool(_PIPE_REPORT_TYPE_RE.match(cells[0]))
+            and _is_title_row(cells, spaced=True))
+
+
+class _PipeTable(NamedTuple):
+    titles: List[str]                     # the first title row
+    records: List[Tuple[dict, str]]       # (record, line), one per data row
+    # Each distinct title row, with the first cells (report types) of the
+    # data rows that took it, in the order seen.
+    title_sets: List[Tuple[List[str], List[str]]]
+
+
+def _pipe_table(lines: List[str]) -> Optional[_PipeTable]:
+    """The table of a sample whose every line is a pipe row, at least one
+    a title row and one a data row; or None.
+
+    A title row is four names or more, none a value. When any row's first
+    title ends in `ReportType`, as a call-detail record's does, those rows
+    are the title rows (and a title there may hold spaces, `Call Length`);
+    otherwise the first row of names is the title row only where it
+    repeats cell for cell, as files joined end to end carry it, and every
+    other row is data: none a row of names, none holding a title as its
+    value under that title. So a pipe-delimited log (a repeated event
+    included), a markdown table or prose with pipes is not a table. Each
+    data row takes the latest title row before it (the first, for one
+    before any), cell by cell; a short row leaves the last titles out and
+    a long row's extra cells are dropped. A stream that interleaves two
+    kinds of record (signalling and media) carries two title rows, kept in
+    ``title_sets``."""
+    if not lines:
+        return None
+    rows = []
+    for ln in lines:
+        cells = _pipe_cells(ln)
+        if cells is None:
+            return None
+        rows.append((cells, ln))
+    if any(_is_report_title_row(cells) for cells, _ in rows):
+        flags = [_is_report_title_row(cells) for cells, _ in rows]
+    else:
+        first = next((cells for cells, _ in rows if _is_title_row(cells)), None)
+        if first is None:
+            return None
+        flags = [cells == first for cells, _ in rows]
+        if sum(flags) < 2:
+            return None
+        # A repeated row is a header only when the rest are data: no other
+        # row of names (a log whose events are sometimes all words, one of
+        # them repeated), and no title standing as a value under itself
+        # (`login` under `login`).
+        for (cells, _), title in zip(rows, flags):
+            if title:
+                continue
+            if _is_title_row(cells) or any(a == b for a, b in zip(first, cells)):
+                return None
+    if all(flags):
+        return None
+    current = next(cells for (cells, _), title in zip(rows, flags) if title)
+    sets: "OrderedDict[tuple, List[str]]" = OrderedDict([(tuple(current), [])])
+    records: List[Tuple[dict, str]] = []
+    for (cells, ln), title in zip(rows, flags):
+        if title:
+            current = cells
+            sets.setdefault(tuple(cells), [])
+            continue
+        records.append((dict(zip(current, cells)), ln))
+        seen = sets[tuple(current)]
+        if cells and cells[0] and cells[0] not in seen:
+            seen.append(cells[0])
+    first_titles = list(next(iter(sets)))
+    return _PipeTable(first_titles, records, [(list(k), v) for k, v in sets.items()])
+
+
+# A `#`-separated call-record file. Its first line may be the spreadsheet
+# hint `sep=#`, after any `#` comment lines; without that line the rows
+# must agree on eight fields or more, so prose holding `#` is not one.
+_HASH_SEP_LINE = "sep=#"
+_HASH_MIN_FIELDS = 4
+_HASH_MIN_FIELDS_UNDECLARED = 8
+
+
+def _is_hash_sep_line(line: str) -> bool:
+    # A spreadsheet export may open with a byte-order mark.
+    return line.lstrip("\ufeff").strip() == _HASH_SEP_LINE
+
+
+def _hash_rows(lines: List[str]) -> Optional[List[List[str]]]:
+    """The `#`-separated rows of the sample, a `sep=#` line and the comment
+    lines before it dropped, or None.
+
+    Without a `sep=#` line the first five rows must agree on eight fields
+    or more, and four gates keep other shapes out: no `=`, `,`, `;` or tab
+    before a row's first `#` (a key/value or delimited line ending in a
+    `#` list), fewer than half the first row's cells empty (a banner of
+    `#`), and three rows at least unless the first row's cells hold no
+    space (two lines of hashtags)."""
+    sep_at = next((i for i, ln in enumerate(lines[:5]) if _is_hash_sep_line(ln)), None)
+    if sep_at is not None:
+        if any(not ln.lstrip("\ufeff").lstrip().startswith("#") for ln in lines[:sep_at]):
+            return None
+        body = lines[sep_at + 1:]
+    else:
+        body = lines
+    body = [ln for ln in body if not _is_hash_sep_line(ln)]
+    if len(body) < 2:
+        return None
+    if sep_at is None:
+        # Undeclared: the first rows must agree before the rest is parsed.
+        head = [_csv_cells(ln, "#") for ln in body[:5]]
+        width = len(head[0])
+        if width < _HASH_MIN_FIELDS_UNDECLARED or any(len(r) != width for r in head):
+            return None
+        if any(any(ch in ln.split("#", 1)[0] for ch in "=,;\t") for ln in body[:5]):
+            return None
+        if sum(1 for c in head[0] if not c.strip()) * 2 >= width:
+            return None
+        if len(body) < 3 and any(re.search(r"\s", c.strip()) for c in head[0]):
+            return None
+    rows = [_csv_cells(ln, "#") for ln in body]
+    if len(rows[0]) < _HASH_MIN_FIELDS:
+        return None
+    return rows
+
+
+def _hash_table(lines: List[str]) -> Optional[Tuple[List[str], List[dict]]]:
+    """(columns, records) for a `#`-separated file, or None. The header is
+    the first row, unless that row holds a value (_has_header); a header
+    row repeated further down (files joined end to end) is not a record,
+    and a trailing empty column name (a row that ends with `#`) is dropped."""
+    rows = _hash_rows(lines)
+    if rows is None:
+        return None
+    if _has_header(rows):
+        columns = [c.strip() for c in rows[0]]
+        data = [r for r in rows[1:] if [c.strip() for c in r] != columns]
+    else:
+        columns = [f"col_{i + 1}" for i in range(len(rows[0]))]
+        data = rows
+    while columns and columns[-1] == "":
+        columns.pop()
+    records = []
+    for r in data:
+        rec = dict(zip(columns, r))
+        if columns and columns[0] == "col_1":
+            # Headerless, as _delimited_rows keeps it: the line, for the
+            # value scan only.
+            rec["_message"] = "#".join(r)
+        records.append(rec)
+    return columns, records
 
 
 # --------------------------------------------------------------------
@@ -202,18 +624,28 @@ def parse_records(text: str, fmt: str) -> List[dict]:
         return [_parse_cef(ln) for ln in _non_blank_lines(text)]
     if fmt == "leef":
         return [_parse_leef(ln) for ln in _non_blank_lines(text)]
+    if fmt == "psv":
+        table = _pipe_table(_non_blank_lines(text))
+        return [rec for rec, _ln in table.records] if table else []
+    if fmt == "hsv":
+        table = _hash_table(_non_blank_lines(text))
+        return table[1] if table else []
     if fmt in ("syslog-5424", "syslog-3164"):
         # We don't decompose the syslog wrapper itself -- the body is the
         # interesting payload. Record per line, with the message body
         # extracted into "_message", plus any key=value body merged in
-        # alongside (see _envelope_record).
+        # alongside (see _envelope_record). A call-record table relayed
+        # over syslog keeps one record per data row, its line as _message.
+        table = _pipe_table(_non_blank_lines(text))
+        if table:
+            return [{"_message": ln, **rec} for rec, ln in table.records]
         return [_envelope_record(ln) for ln in _non_blank_lines(text)]
-    if fmt == "kv":
-        return [_parse_kv(ln) for ln in _non_blank_lines(text)]
-    if fmt in ("csv", "tsv"):
-        delim = "," if fmt == "csv" else "\t"
-        rdr = csv.DictReader(io.StringIO(text), delimiter=delim)
-        return [dict(row) for row in rdr]
+    if fmt in _DELIMITER_BY_KV_FORMAT or fmt == "kv-colon":
+        # Each line by its own reading: a minority line with another
+        # delimiter keeps its pairs (the scaffold notes the mix).
+        return [_kv_record(ln) for ln in _non_blank_lines(text)]
+    if fmt in _DELIMITER_BY_FORMAT:
+        return _delimited_rows(text, _DELIMITER_BY_FORMAT[fmt])[1]
     # Unknown / positional text (for example a raw AWS VPC Flow export):
     # expose each line as _message, exactly like the syslog wrapper, so
     # the value-signal story detection still runs over the content
@@ -226,7 +658,7 @@ def _non_blank_lines(text: str) -> List[str]:
 
 
 # A syslog envelope routinely wraps a key=value BODY: a relay in front of
-# a FortiGate produces `Aug 28 14:16:41 fw01 <189>date=... srcip=...`,
+# a FortiGate produces `Jun 16 14:23:07 fw01 <189>date=... srcip=...`,
 # and detect_format answers syslog-3164 because the envelope is the more
 # specific marker. Keeping the line as one opaque _message hid every one
 # of the body's fields from anchor ranking and from all four story
@@ -241,11 +673,34 @@ def _envelope_record(line: str) -> dict:
     the key=value body merged in when the line carries enough pairs to be
     a kv body rather than prose that happens to contain one ``foo=bar``."""
     rec: dict = {"_message": line}
-    if len(_KV_TOKEN_RE.findall(line)) < _ENVELOPE_KV_MIN_TOKENS:
+    reading = _kv_reading(line)
+    if reading is None or reading.count < _reading_floor(reading, _ENVELOPE_KV_MIN_TOKENS):
         return rec
-    for key, value in _parse_kv(line).items():
+    for key, value in _reading_record(reading).items():
         rec.setdefault(key, value)
     return rec
+
+
+def _reading_floor(reading: "_Reading", floor: int) -> int:
+    """The pairs a reading needs to count as a body. A vendor shape
+    (_kv_reading) carries its own gates, so one pair of a JSON body or two
+    of a field-identifier list is enough; the generic reading keeps
+    ``floor``, so prose with one `foo=bar` is not taken for a body."""
+    return 1 if reading.style else floor
+
+
+def _reading_record(reading: "_Reading") -> dict:
+    """A reading's pairs as a record: a JSON body's object replaces its
+    key's placeholder, so its keys flatten to `<key>.<name>` paths."""
+    rec = dict(reading.pairs)
+    if reading.json_key:
+        rec[reading.json_key] = reading.json_obj
+    return rec
+
+
+def _kv_record(line: str) -> dict:
+    reading = _kv_reading(line)
+    return _reading_record(reading) if reading else {}
 
 
 def _parse_cef(line: str) -> dict:
@@ -262,12 +717,39 @@ def _parse_cef(line: str) -> dict:
         for h, v in zip(headers, parts[:7]):
             rec[h] = v.replace("\\|", "|")
         if len(parts) == 8:
-            rec.update(_parse_kv(parts[7]))
+            rec.update(_parse_kv(parts[7], " "))
+    return rec
+
+
+# LEEF 2.0 declares its attribute delimiter in a sixth header field: one
+# character, or its code as x5E / 0x5E. An empty field means tab.
+_LEEF2_DELIM_RE = re.compile(r"^(?:0?[xX]([0-9A-Fa-f]{2,4})|([^|=A-Za-z0-9])?)\|")
+# A space-separated pair inside one attribute: the sign that a LEEF 1.0
+# extension lost some of its tabs. A URL query (`?a=1&b=2`) is not one.
+_SPACED_PAIR_RE = re.compile(r"\s[A-Za-z_][\w.-]*=")
+
+
+def _leef_pieces(ext: str, delim: str) -> dict:
+    rec: dict = {}
+    for piece in ext.split(delim):
+        key, sep, value = piece.partition("=")
+        if sep and key.strip():
+            value = value.strip()
+            if value.startswith('"') and value.endswith('"') and len(value) >= 2:
+                value = value[1:-1].replace('\\"', '"')
+            rec[key.strip()] = value
     return rec
 
 
 def _parse_leef(line: str) -> dict:
-    """LEEF: ``LEEF:Version|Vendor|Product|Version|EventID|ext``."""
+    """LEEF: ``LEEF:1.0|Vendor|Product|Version|EventID|ext`` or
+    ``LEEF:2.0|Vendor|Product|Version|EventID|DelimiterChar|ext``.
+
+    LEEF 2.0 splits on the delimiter its header declares, always; a
+    declared space is read by the quote-aware space tokeniser. LEEF 1.0
+    splits on its tab; an extension with no tab, or one whose attribute
+    holds a space-separated pair (tabs lost part-way), is read as
+    space-delimited kv, as before."""
     parts = re.split(r"(?<!\\)\|", line, maxsplit=5)
     rec: dict = {}
     if len(parts) >= 5:
@@ -278,9 +760,19 @@ def _parse_leef(line: str) -> dict:
         for h, v in zip(headers, parts[:5]):
             rec[h] = v.replace("\\|", "|")
         if len(parts) == 6:
-            # LEEF extension delimiter may be tab or '|' or the value of
-            # `delimChar` field within the extension; default is tab.
-            rec.update(_parse_kv(parts[5].replace("\t", " ")))
+            ext = parts[5]
+            m = _LEEF2_DELIM_RE.match(ext) if parts[0].startswith("LEEF:2") else None
+            if m:
+                code, char = m.group(1), m.group(2)
+                delim = chr(int(code, 16)) if code else (char or "\t")
+                ext = ext[m.end():]
+                rec.update(_parse_kv(ext, " ") if delim == " " else _leef_pieces(ext, delim))
+            elif "\t" in ext and not any(
+                _SPACED_PAIR_RE.search(_mask_quoted(pc)) for pc in ext.split("\t")
+            ):
+                rec.update(_leef_pieces(ext, "\t"))
+            else:
+                rec.update(_parse_kv(ext.replace("\t", " "), " "))
     return rec
 
 
@@ -289,16 +781,769 @@ _KV_TOKEN_RE = re.compile(
 )
 
 
-def _parse_kv(line: str) -> dict:
-    """Best-effort key=value parser. Supports `key="quoted value"` and
-    `key=bareword`."""
+def _parse_ws_kv(line: str) -> Tuple[dict, Tuple[str, ...], int]:
+    """The space-delimited tokeniser, unchanged: (pairs, repeated keys,
+    pairs read). A repeated key keeps its last value."""
     out: dict = {}
+    repeated = []
+    count = 0
     for m in _KV_TOKEN_RE.finditer(line):
         k, v = m.group(1), m.group(2)
         if v.startswith('"') and v.endswith('"') and len(v) >= 2:
             v = v[1:-1].replace('\\"', '"')
+        if k in out:
+            repeated.append(k)
         out[k] = v
+        count += 1
+    return out, tuple(dict.fromkeys(repeated)), count
+
+
+def _parse_kv(line: str, delim: Optional[str] = None) -> dict:
+    """Best-effort key=value parser. Supports `key="quoted value"` and
+    `key=bareword`, delimited by whitespace, a comma or a semicolon.
+
+    With ``delim`` None the line's own reading decides (_kv_reading). A
+    space-delimited reading is the original tokeniser exactly."""
+    if delim == " ":
+        return _parse_ws_kv(line)[0]
+    if delim is None:
+        reading = _kv_reading(line)
+        return (_reading_record(reading) if reading and reading.pair == "="
+                else _parse_ws_kv(line)[0])
+    return _parse_delimited_pairs(line, delim, "=").pairs
+
+
+_KV_FORMAT_BY_DELIMITER = {" ": "kv", ",": "kv-comma", ";": "kv-semicolon", "-": "kv-dash"}
+_DELIMITER_BY_KV_FORMAT = {v: k for k, v in _KV_FORMAT_BY_DELIMITER.items()}
+_COLON_KV_MIN_PAIRS = 3
+
+_KEY_COLON_RE = re.compile(r"(?<![\w.-])([A-Za-z_][\w.-]*):(?=\s|\"|$)", re.ASCII)
+# After a comma or semicolon a key may be several words ("Device IP
+# Address=" in Cisco ISE); after a space it cannot, because the words
+# before it are the previous value.
+_SEGMENT_KEY_EQ_RE = re.compile(r"\s*([A-Za-z_][\w.-]*(?: [A-Za-z_][\w.-]*)*)=", re.ASCII)
+_SEGMENT_KEY_COLON_RE = re.compile(r"\s*\[?([A-Za-z_][\w.-]*):(?=\s|\"|$)\s*", re.ASCII)
+_CLOSERS = {"(": ")", "[": "]", "{": "}"}
+
+
+def _quote_opens(line: str, i: int, openers: str) -> bool:
+    """Whether the double quote at ``i`` opens a quoted value: the nearest
+    character before it, spaces skipped, is one of ``openers``, or there
+    is none and ``openers`` admits the line start ("^")."""
+    j = i - 1
+    while j >= 0 and line[j] == " ":
+        j -= 1
+    if j < 0:
+        return "^" in openers
+    return line[j] in openers
+
+
+def _closing_quote(line: str, i: int) -> int:
+    """Index of the quote closing the one at ``i``, or len(line) when none
+    closes. A quote preceded by an odd run of backslashes is escaped, and
+    so is a doubled quote ("" as RFC 4180 writes one) -- except straight
+    after the opening quote, where "" is an empty value."""
+    k = i + 1
+    n = len(line)
+    while k < n:
+        if line[k] == '"':
+            b = k - 1
+            while b > i and line[b] == "\\":
+                b -= 1
+            if (k - 1 - b) % 2 == 0:
+                if k > i + 1 and k + 1 < n and line[k + 1] == '"':
+                    k += 2
+                    continue
+                return k
+        k += 1
+    return n
+
+
+def _mask(line: str, openers: str) -> str:
+    out = list(line)
+    i, n = 0, len(line)
+    while i < n:
+        if line[i] == '"' and _quote_opens(line, i, openers):
+            k = _closing_quote(line, i)
+            for m in range(i + 1, min(k, n)):
+                out[m] = "x"
+            i = k + 1
+            continue
+        i += 1
+    return "".join(out)
+
+
+def _mask_quoted(line: str) -> str:
+    """The line with every quoted VALUE blanked to x's, same length, so a
+    delimiter or a key inside quotes is not counted. A quote opens a value
+    only straight after `=` or `:` (spaces allowed), so an apostrophe or a
+    stray inch mark in prose does not swallow the rest of the line. Recipe
+    17's scan reads quotes the same way."""
+    return _mask(line, "=:")
+
+
+def _mask_csv_cells(line: str) -> str:
+    """Also blank a quoted CSV cell (a quote at the line start or after a
+    comma or tab), so a message cell holding `Error: x; Host: y` is not
+    read as key: value pairs."""
+    return _mask(line, "=:,\t^")
+
+
+def _split_top(line: str, delim: str) -> List[str]:
+    """Split on ``delim`` outside quoted values (see _mask_quoted)."""
+    masked = _mask_quoted(line)
+    parts, start = [], 0
+    for i, ch in enumerate(masked):
+        if ch == delim:
+            parts.append(line[start:i])
+            start = i + 1
+    parts.append(line[start:])
+    return parts
+
+
+class _Reading(NamedTuple):
+    """One line's key/value reading."""
+
+    pair: str                    # "=" or ":"
+    delim: str                   # " ", "," or ";"
+    closer: Optional[str]        # the bracket closing the pair list
+    pairs: dict                  # key -> value, quotes stripped
+    repeated: Tuple[str, ...]    # keys seen more than once on the line
+    hides_pair: bool             # a value holds a space-separated key=
+    count: int                   # pairs read, a repeated key counted each time
+    prelude: Tuple[str, ...] = ()  # pairs before a list's first key (structured data, MDC)
+    # The vendor shapes the generic reading misses (_kv_reading): "field-id"
+    # (`Name(1003)=v;` and the glued `-Key=v-Key=v` run), "tight"
+    # (`KEY:value;` with no space after the colon) or "json" (`key={...}`).
+    style: str = ""
+    ids: Tuple[Tuple[str, str], ...] = ()   # (name, identifier) for field-id keys
+    json_key: str = ""                      # the key whose value is a JSON object
+    json_obj: Optional[dict] = None         # that object, parsed
+
+
+_SPACE_PAIR_RE = re.compile(r"\s[A-Za-z_][\w.-]*=")
+
+
+def _open_bracket_closer(text: str) -> Optional[str]:
+    """The closer of the innermost bracket left open in ``text`` (the
+    prelude before a list's first key), or None. `(Task=...` and
+    `[Name: text for agent=...` both open their list; a balanced `[pid]`
+    in a syslog tag does not."""
+    stack: List[str] = []
+    for ch in text:
+        if ch in _CLOSERS:
+            stack.append(_CLOSERS[ch])
+        elif stack and ch == stack[-1]:
+            stack.pop()
+    return stack[-1] if stack else None
+
+
+def _first_key(seg: str, pair: str, later_keys: List[str]) -> Optional[Tuple[str, int, int]]:
+    """(key, key start, value start) for the first pair, which sits in the first
+    segment after any prelude: a syslog header, prose, RFC 5424 structured
+    data. For `=` it is the segment's last space-delimited pair, as the
+    space tokeniser would read it, so a DN or list inside the first value
+    (dn=CN=a,OU=b) stays inside it. For `:` it is the last `key:` in the
+    segment whose capitalisation matches the later keys (a prelude such as
+    "Checkpoint:" or prose such as "Login failed:" is skipped), else the
+    last."""
+    masked = _mask_quoted(seg)
+    if pair == "=":
+        hits = list(_KV_TOKEN_RE.finditer(masked))
+        if not hits:
+            return None
+        m = hits[-1]
+        return m.group(1), m.start(1), m.start(2)
+    hits = list(_KEY_COLON_RE.finditer(masked))
+    if not hits:
+        return None
+    if later_keys:
+        upper = sum(1 for k in later_keys if k[:1].isupper())
+        want_upper = upper * 2 > len(later_keys)
+        styled = [h for h in hits if h.group(1)[:1].isupper() == want_upper]
+        if styled:
+            hits = styled
+    m = hits[-1]
+    rest = seg[m.end():]
+    return m.group(1), m.start(1), m.end() + (len(rest) - len(rest.lstrip()))
+
+
+def _parse_delimited_pairs(line: str, delim: str, pair: str) -> _Reading:
+    """The reading of a line whose pairs are separated by ``delim`` (`,`
+    or `;`) and joined by ``pair`` (`=` or `:`).
+
+    Text before the first key is a prelude and is dropped (_first_key). A
+    segment that does not open with a key is the previous value continuing
+    past a delimiter, and is joined back on. When the first key sits
+    straight after an opening bracket, the matching closer is the end of
+    the pair list and is cut from the last value. Quoted values lose their
+    quotes."""
+    seg_re = _SEGMENT_KEY_EQ_RE if pair == "=" else _SEGMENT_KEY_COLON_RE
+    segments = _split_top(line, delim)
+    later = [m.group(1) for m in (seg_re.match(s) for s in segments[1:]) if m]
+    raw: "OrderedDict[str, str]" = OrderedDict()
+    repeated: List[str] = []
+    overwritten: List[str] = []
+    prelude: List[str] = []
+    count = 0
+    last: Optional[str] = None
+    closer: Optional[str] = None
+    for idx, seg in enumerate(segments):
+        if last is None and idx > 0 and seg_re.match(seg):
+            # The first pair follows a delimiter (prose before it held no
+            # pair), so it opens its segment and may be several words.
+            m = seg_re.match(seg)
+            key, value = m.group(1), seg[m.end():]
+            closer = _open_bracket_closer(_mask_quoted(delim.join(segments[:idx])))
+        elif last is None:
+            found = _first_key(seg, pair, later)
+            if found is None:
+                continue
+            key, key_start, value_start = found
+            closer = _open_bracket_closer(_mask_quoted(seg[:key_start]))
+            value = seg[value_start:]
+            if pair == "=":
+                # Space-delimited pairs before the first key (RFC 5424
+                # structured data, an MDC block, `id=5`) are real pairs.
+                for pm in _KV_TOKEN_RE.finditer(_mask_quoted(seg[:key_start])):
+                    pk = pm.group(1)
+                    pv = seg[pm.start(2):pm.end(2)]
+                    if pv.startswith('"') and pv.endswith('"') and len(pv) >= 2:
+                        pv = pv[1:-1]
+                    raw[pk] = pv
+                    prelude.append(pk)
+                    count += 1
+        else:
+            m = seg_re.match(seg)
+            if not m:
+                if seg.strip():
+                    raw[last] += delim + seg
+                continue
+            key, value = m.group(1), seg[m.end():]
+        if key in raw:
+            repeated.append(key)
+            overwritten.append(raw[key])
+        raw[key] = value
+        last = key
+        count += 1
+    if last is not None and closer:
+        cut = raw[last].rfind(closer)
+        if cut >= 0:
+            raw[last] = raw[last][:cut]
+    out: dict = {}
+    # A value overwritten by a repeated key still counts: it can be the one
+    # that hides a space-separated pair (subject=CN=a,C=GB issuer=CN=b,C=US).
+    # A value opening with a quote is checked after its quoted run: in
+    # `rhost="a b" mpid=5` the pair after the closing quote is hidden too.
+    hides = any(
+        _SPACE_PAIR_RE.search(_mask(v.strip(), "=:^"))
+        for k, v in list(raw.items()) + [("", o) for o in overwritten] if k not in prelude
+    )
+    for key, value in raw.items():
+        v = value.strip()
+        if v.startswith('"') and v.endswith('"') and len(v) >= 2:
+            v = v[1:-1].replace('\\"', '"').replace('""', '"')
+        out[key] = v
+    return _Reading(pair, delim, closer, out, tuple(dict.fromkeys(repeated)), hides, count,
+                    tuple(dict.fromkeys(prelude)))
+
+
+# A value glued to the next pair across a comma or semicolon (`a,b=c`).
+_GLUED_RE = re.compile(r"[,;]\s*[A-Za-z_][\w.-]*=")
+# One level of bracketed structured data (an RFC 5424 SD element).
+_SD_SPAN_RE = re.compile(r"\[[^\[\]]*\]")
+
+
+def _covers(r: _Reading, tokens: list, line: str) -> bool:
+    """Whether a delimited reading keeps every key the space tokeniser
+    read. A key of several words keeps the space reading's last word only
+    when its other words are free text, never part of an earlier space
+    value: `, Device IP Address=` keeps `Address`, but in
+    `cookie=a;b;vpn cat=x` the `vpn` belongs to cookie's value, so
+    `vpn cat` does not keep `cat`."""
+    keys = set(r.pairs)
+    spans = [(m.start(), m.end()) for m in tokens]
+    for m in tokens:
+        k = m.group(1)
+        if k in keys:
+            continue
+        ok = False
+        for rk in keys:
+            if not rk.endswith(" " + k):
+                continue
+            head = rk[: -len(k)]
+            start = m.start(1) - len(head)
+            if start >= 0 and line[start:m.start(1)] == head and not any(
+                a <= start < b for a, b in spans
+            ):
+                ok = True
+                break
+        if not ok:
+            return False
+    return True
+
+
+def _kv_reading(line: str) -> Optional[_Reading]:
+    """The line's key/value reading, or None when it has none.
+
+    Three vendor shapes the generic reading (_generic_kv_reading) cannot
+    read are tried around it, each behind its own gate:
+
+    - a field-identifier list (_field_id_reading), tried first: keys that
+      carry a four-digit identifier in brackets (`SrcIPAddr(1003)=v;`) or
+      run glued by dashes (`-IfName=x-MACAddr=y`);
+    - a JSON object as a value (`jsonCdr={...}`, _json_body): the object
+      is cut out of the line before the rest is read, so a key spelled
+      inside one of its strings is never a field;
+    - a tight `KEY:value;` list with no space after the colon
+      (_tight_colon_reading), tried only where the generic reading finds
+      fewer than two pairs."""
+    if _CEF_HEADER_RE.search(line) or _LEEF_HEADER_RE.search(line):
+        return None
+    fid = _field_id_reading(line)
+    if fid is not None:
+        return fid
+    body = _json_body(line)
+    if body is not None:
+        key, obj, start, end = body
+        rest = _generic_kv_reading(line[:start] + line[end:])
+        pairs = {k: v for k, v in (rest.pairs if rest else {}).items() if k != key}
+        pairs[key] = ""
+        return _Reading("=", rest.delim if rest else " ", None, pairs,
+                        rest.repeated if rest else (), False, len(pairs),
+                        style="json", json_key=key, json_obj=obj)
+    reading = _generic_kv_reading(line)
+    if reading is None or reading.count < 2:
+        tight = _tight_colon_reading(line)
+        if tight is not None:
+            return tight
+    return reading
+
+
+# --------------------------------------------------------------------
+# Field-identifier lists: `Name(1003)=value;` and `-Key=value-Key=value`
+# --------------------------------------------------------------------
+
+# A key carrying a numeric field identifier in brackets between its name
+# and the `=` (`SrcIPAddr(1003)=`). The vendor numbers its fields from
+# 1001, so an identifier is four digits starting with 1: `item(1)=` in a URL,
+# `f(x)=` in prose and a year (`Budget(2026)=`) are never one.
+_FIELD_ID = r"\(1\d{3}\)"
+_FIELD_ID_KEY = r"[A-Za-z][A-Za-z0-9_]+" + _FIELD_ID
+# Where such a list starts: a key with an identifier, or a key straight
+# after a dash, at the line start or after a space, a colon or a semicolon
+# (the end of a syslog tag such as `%%10SHELL/6/SHELL_CMD:`).
+_FIELD_ID_START_RE = re.compile(
+    r"(?:^|(?<=[\s:;]))(?:-[A-Za-z][A-Za-z0-9_]+(?:" + _FIELD_ID + r")?|" + _FIELD_ID_KEY + r")[ \t]*="
+)
+# One key of the list at a position: an optional dash, the name, an
+# optional identifier and the `=`, spaces allowed around it.
+_FIELD_ID_TOKEN_RE = re.compile(r"-?([A-Za-z][A-Za-z0-9_]+)(?:\((1\d{3})\))?[ \t]*=[ \t]*")
+# Where a value ends: a semicolon, or a dash glued to the value and
+# followed by a key of two characters or more (`0000-5e00-532b-VLANID=`).
+# A one-letter key is not one, so `Zone-A=guest` stays a value.
+_FIELD_ID_END_RE = re.compile(r";|(?<=\S)-(?=[A-Za-z][A-Za-z0-9_]+(?:" + _FIELD_ID + r")?[ \t]*=)")
+# A later key after a semicolon: a segment that is not a key is the value
+# continuing when one follows, and free text after the list when none does.
+_FIELD_ID_LATER_RE = re.compile(r";[ \t]*-?[A-Za-z][A-Za-z0-9_]+(?:" + _FIELD_ID + r")?[ \t]*=")
+_FIELD_ID_MIN_IDS = 2
+# The prelude before a lone dashed pair: the line start, or a network
+# device's syslog tag and its colon (`%%10SHELL/5/SHELL_LOGIN:`,
+# `%%10UDPI/6/USER-NETLOG(l):`), so an application's `app[123]: -config=x;`
+# is not one.
+_FIELD_ID_SINGLE_PRELUDE_RE = re.compile(
+    r"(?:^|%%\d{2}[A-Za-z0-9_]+/\d/[A-Za-z0-9_-]+(?:\(\w+\))?:)[ \t]*$")
+
+
+def _closing_brace(line: str, i: int) -> int:
+    """Index of the `}` closing the `{` at ``i``, nesting counted, or -1."""
+    depth = 0
+    for k in range(i, len(line)):
+        if line[k] == "{":
+            depth += 1
+        elif line[k] == "}":
+            depth -= 1
+            if depth == 0:
+                return k
+    return -1
+
+
+def _field_id_reading(line: str) -> Optional[_Reading]:
+    """The reading of a network-device list whose keys carry a field
+    identifier (`Protocol(1001)=UDP;SrcIPAddr(1003)=192.0.2.1;`) or run
+    glued by dashes (`-IfName=Ethernet1/0/4-MACAddr=0000-5e00-532a`), or
+    None.
+
+    Each field is named by its name alone; the identifiers (four digits
+    starting with 1) are kept in the reading's ``ids``. Pairs are separated by
+    `;`, or by a dash glued to the end of a value and followed by a key. A
+    value opening with `{` runs to its closing brace, a `;` inside
+    included. A `;` followed by text that is not a key ends the list when
+    no key follows later on the line (`-User=ops1; Command is save`), and
+    is part of the value when one does; the scaffold's capture stops at
+    that `;` (references/extraction-recipes.md, Recipe 18, Limits).
+
+    Gates: two keys with identifiers, or one dash glued between two pairs;
+    two pairs at least, or one dashed pair at the line start or straight
+    after a network device's syslog tag (`%%10SHELL/5/SHELL_LOGIN:`) whose
+    value, holding no space, a `;` ends (the location `-DevIP=192.0.2.1;
+    VTY logged in`); no space in a value a glued dash ends, so prose
+    quoting a run is not one; and no `key=` pair before the list's first
+    key, so a generic key/value line holding one such key keeps its own
+    reading."""
+    start_m = _FIELD_ID_START_RE.search(line)
+    if not start_m:
+        return None
+    start = start_m.start()
+    if _KV_TOKEN_RE.search(_mask_quoted(line[:start])):
+        return None
+    pairs: "OrderedDict[str, str]" = OrderedDict()
+    ids: List[Tuple[str, str]] = []
+    repeated: List[str] = []
+    seps: List[str] = []
+    pos, n = start, len(line)
+    # Where the line's last `;key=` starts, found once, so a long run of
+    # `;` segments that are not keys costs one pass.
+    last_later = max((m.start() for m in _FIELD_ID_LATER_RE.finditer(line, start)), default=-1)
+    while pos < n:
+        m = _FIELD_ID_TOKEN_RE.match(line, pos)
+        if not m:
+            break
+        key, kid = m.group(1), m.group(2)
+        vstart = m.end()
+        scan_from = vstart
+        if line.startswith("{", vstart):
+            close = _closing_brace(line, vstart)
+            if close >= 0:
+                scan_from = close + 1
+        end_m = _FIELD_ID_END_RE.search(line, scan_from)
+        vend = end_m.start() if end_m else n
+        # A `;` that free text or a value's own `;` follows.
+        while end_m and line[vend] == ";":
+            after = vend + 1
+            while after < n and line[after] in " \t":
+                after += 1
+            if after >= n or _FIELD_ID_TOKEN_RE.match(line, after):
+                break
+            if last_later < vend:
+                break
+            end_m = _FIELD_ID_END_RE.search(line, vend + 1)
+            vend = end_m.start() if end_m else n
+        if key in pairs:
+            repeated.append(key)
+        pairs[key] = line[vstart:vend].strip()
+        if kid:
+            ids.append((key, kid))
+        if vend >= n:
+            break
+        if line[vend] == "-":
+            if any(c.isspace() for c in pairs[key]):
+                # A glued run's values hold no space; prose quoting a run
+                # (`with -Context= / -Chassis=-Slot= preludes`) does.
+                return None
+            seps.append("-")
+            pos = vend
+            continue
+        # A semicolon: the next key, or the end of the list.
+        after = vend + 1
+        while after < n and line[after] in " \t":
+            after += 1
+        if after < n and _FIELD_ID_TOKEN_RE.match(line, after):
+            seps.append(";")
+            pos = after
+            continue
+        break
+    count = len(pairs) + len(repeated)
+    # One dashed pair straight after a network device's syslog tag, ended
+    # by `;` and free text (`%%10SHELL/5/SHELL_LOGIN: -DevIP=192.0.2.1; VTY
+    # logged in`).
+    single = (count == 1 and line[start] == "-" and bool(_FIELD_ID_SINGLE_PRELUDE_RE.search(line[:start]))
+              and vend < n and line[vend] == ";"
+              and bool(pairs[key]) and not any(c.isspace() for c in pairs[key]))
+    if count < 2 and not single:
+        return None
+    if len(ids) < _FIELD_ID_MIN_IDS and "-" not in seps and not single:
+        return None
+    delim = "-" if seps.count("-") > seps.count(";") else ";"
+    return _Reading("=", delim, None, dict(pairs), tuple(dict.fromkeys(repeated)), False,
+                    count, style="field-id", ids=tuple(dict.fromkeys(ids)))
+
+
+# --------------------------------------------------------------------
+# A JSON object as a value: `jsonCdr={"seq":101,...}`
+# --------------------------------------------------------------------
+
+_JSON_BODY_KEY_RE = re.compile(r"(?<![\w.-])([A-Za-z_][\w.-]*)[ \t]*=[ \t]*\{")
+# An object of three keys or more is a body; `payload={"a":1}` is a value.
+_JSON_BODY_MIN_KEYS = 3
+_JSON_DECODER = json.JSONDecoder()
+
+
+def _json_body(line: str) -> Optional[Tuple[str, dict, int, int]]:
+    """(key, object, start, end) for the first `key={...}` on the line
+    (spaces allowed around the `=`) whose value parses as a JSON object of
+    three keys or more, the object spanning line[start:end]; or None. The
+    JSON decoder reads strings, escapes and nesting, so a `}` or a quote
+    inside a string never ends the object early, and a truncated or
+    single-quoted object is not one."""
+    for m in _JSON_BODY_KEY_RE.finditer(line):
+        start = m.end() - 1
+        try:
+            obj, end = _JSON_DECODER.raw_decode(line, start)
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and len(obj) >= _JSON_BODY_MIN_KEYS:
+            return m.group(1), obj, start, end
+    return None
+
+
+# --------------------------------------------------------------------
+# A tight `KEY:value;` list (no space after the colon)
+# --------------------------------------------------------------------
+
+# A key: a letter, then letters, digits or underscores, two characters at
+# least, with one optional second word (`CIB ID`, `ACCESS TYPE`). No dot
+# or hyphen, so a host name or a drive letter is not one.
+_TIGHT_SEG_RE = re.compile(r"([A-Za-z][A-Za-z0-9_]+(?: [A-Za-z][A-Za-z0-9_]+)?):(?=\S|$)")
+# The first key sits at the line start, or straight after the prelude's
+# `]` or `)`, or the colon that follows one
+# (`...USER_ACCESSRESULT(s)[0]:DEVICEMAC:`, `...[10]:[USER_INFO]DEVICEMAC:`).
+# Never after a bare colon, so the `db8` of an IPv6 relay host
+# (`2001:db8::10 %%01CM/...`) or the `mac` of a value holding `ldap:mac:`
+# is not a key; the scaffold's capture takes the key after the same marks.
+_TIGHT_FIRST_RE = re.compile(
+    r"(?:^|(?<=[\])])|(?<=[\])]:))([A-Za-z][A-Za-z0-9_]+):(?=\S)")
+_SPACED_COLON_SEG_RE = re.compile(r"\s*[A-Za-z_][\w.-]*:(?:\s|$)")
+_EQ_SEG_RE = re.compile(r"\s*[A-Za-z_][\w.-]*=")
+_TIGHT_MIN_PAIRS = 3
+
+
+def _tight_colon_reading(line: str) -> Optional[_Reading]:
+    """The reading of a `KEY:value;KEY:value;` list with no space after
+    the colon or the semicolon, or None.
+
+    Gates, each against a near miss: three pairs at least; the first key
+    at the line start or straight after the prelude's `]` or `)`
+    (_TIGHT_FIRST_RE); no space after any `;` and no `key: value` segment
+    (the spaced shape is the generic reading's); no `key=` segment; a
+    segment that is not a key (the value continuing past a `;`) at most
+    one in three; and most keys written in capitals, as the vendor writes
+    them, so `start:10:15:02;end:...` and `src:a;dst:b` stay as they were.
+    A capitalised clock-time list (`START:10:15:02;END:...`) is read."""
+    segs = _split_top(line, ";")
+    if len(segs) < _TIGHT_MIN_PAIRS:
+        return None
+    first = _TIGHT_FIRST_RE.search(segs[0])
+    if not first:
+        return None
+    raw: "OrderedDict[str, str]" = OrderedDict()
+    keys: List[str] = []
+    repeated: List[str] = []
+    last = first.group(1)
+    raw[last] = segs[0][first.end():]
+    keys.append(last)
+    cont = 0
+    for seg in segs[1:]:
+        if seg == "":
+            continue
+        if seg[:1].isspace() or _SPACED_COLON_SEG_RE.match(seg) or _EQ_SEG_RE.match(seg):
+            return None
+        k = _TIGHT_SEG_RE.match(seg)
+        if not k:
+            cont += 1
+            raw[last] += ";" + seg
+            continue
+        last = k.group(1)
+        if last in raw:
+            repeated.append(last)
+        raw[last] = seg[k.end():]
+        keys.append(last)
+    count = len(keys)
+    if count < _TIGHT_MIN_PAIRS or cont * 3 > count:
+        return None
+    capitals = sum(1 for k in keys if not any(c.islower() for c in k))
+    if capitals * 2 <= count:
+        return None
+    pairs = {k: v.strip() for k, v in raw.items()}
+    return _Reading(":", ";", None, pairs, tuple(dict.fromkeys(repeated)), False, count,
+                    style="tight")
+
+
+def _generic_kv_reading(line: str) -> Optional[_Reading]:
+    """The generic key/value reading, or None when the line has none.
+
+    The space-delimited reading is the default and keeps the original
+    tokeniser. A comma or semicolon reading replaces it only where it KEEPS
+    EVERY KEY the space reading found (a key that is the tail of a longer,
+    multi-word key counts: `Device IP Address` keeps `Address`), so no pair
+    the space reading read is ever lost, and then only when either:
+
+    - most space values before the last, two at least, carry that
+      delimiter on their end (`k=v; k=v`, "(Task=vty0, Ip=...)", Cisco ISE):
+      the space reading's own symptom;
+    - or it reads more pairs, and the space reading does not already hold
+      two or more pairs with at most one of them glued, by that delimiter,
+      to a following pair (`src=a user=b dn=CN=x,OU=y`: one glued DN).
+
+    Bracketed structured data before the body is left out of those two
+    tests, and none of its values may hide a space-separated `key=`. A
+    `key: value;` reading is considered only when no `=` reading outside
+    quoted values finds two pairs, and counts no pair inside a quoted CSV
+    cell."""
+    if _CEF_HEADER_RE.search(line) or _LEEF_HEADER_RE.search(line):
+        return None
+    ws_pairs, ws_rep, ws_count = _parse_ws_kv(line)
+    best: Optional[_Reading] = (
+        _Reading("=", " ", None, ws_pairs, ws_rep, False, ws_count) if ws_pairs else None
+    )
+    masked = _mask_quoted(line)
+    all_tokens = list(_KV_TOKEN_RE.finditer(masked))
+    # Structured data counts as prelude only when pairs follow it; a list
+    # wholly inside brackets ("[agent=..., view=...]") is the body itself.
+    last_start = all_tokens[-1].start() if all_tokens else 0
+    sd_spans = [m.span() for m in _SD_SPAN_RE.finditer(masked) if m.end() <= last_start]
+    ws_tokens = [m for m in all_tokens if not any(a <= m.start() < b for a, b in sd_spans)]
+    # Pairs the space reading really separates by a space: the first, and
+    # every later one with whitespace straight before its key.
+    spaced = [m for i, m in enumerate(ws_tokens) if i == 0 or masked[m.start() - 1].isspace()]
+    best_delimited: Optional[_Reading] = None
+    for d in (";", ","):
+        if d not in line:
+            continue
+        r = _parse_delimited_pairs(line, d, "=")
+        if r.hides_pair or len(r.pairs) < 2:
+            continue
+        if not _covers(r, all_tokens, line):
+            continue
+        glued_re = re.compile(re.escape(d) + r"\s*[A-Za-z_][\w.-]*=")
+        glued = sum(1 for m in spaced if glued_re.search(m.group(2)))
+        settled = len(spaced) >= 2 and glued <= 1
+        heads = [m.group(2) for m in spaced[:-1]]
+        ends = sum(1 for v in heads if v.endswith(d))
+        # At least two values carrying the delimiter, and a strict majority:
+        # a two-pair `a=x; b=y` stays as the space tokeniser reads it.
+        trailing = ends >= 2 and ends * 2 > len(heads)
+        if not (trailing or (len(r.pairs) > len(ws_pairs) and not settled)):
+            continue
+        if best_delimited is None or len(r.pairs) > len(best_delimited.pairs):
+            best_delimited = r
+    if best_delimited is not None:
+        best = best_delimited
+    eq_pairs = max(len(all_tokens), len(best_delimited.pairs) if best_delimited else 0)
+    if eq_pairs < 2 and ";" in line:
+        shielded = _parse_delimited_pairs(_mask_csv_cells(line), ";", ":")
+        if len(shielded.pairs) >= 2 and (best is None or len(shielded.pairs) > len(best.pairs)):
+            real = _parse_delimited_pairs(line, ";", ":")
+            # Count only the pairs outside quoted CSV cells.
+            best = real._replace(count=min(real.count, shielded.count))
+    return best
+
+
+# A quoted value holding a backslash-escaped quote (`msg="say \\"hi\\""`).
+_ESCAPED_QUOTE_RE = re.compile(r'[=:]\s*"(?:[^"\\]|\\.)*\\"')
+
+
+def kv_shape(text: str, fmt: str) -> Optional[dict]:
+    """The key/value shape of the sample's records, for the worksheet: the
+    majority reading over lines that carry a real kv body (the bare kv
+    formats, or a syslog envelope or unknown line whose body was merged).
+
+    ``mixed`` lists the other readings seen, and ``repeated_keys`` the
+    keys that appear more than once on a line; both are left out when
+    empty."""
+    if fmt not in ("kv", "kv-comma", "kv-semicolon", "kv-colon", "kv-dash",
+                   "syslog-3164", "syslog-5424", "unknown"):
+        return None
+    floor = 2 if fmt.startswith("kv") else _ENVELOPE_KV_MIN_TOKENS
+    seen: List[_Reading] = []
+    escaped = False
+    trailing_brace = False
+    for ln in _non_blank_lines(text):
+        r = _kv_reading(ln)
+        if r and r.count >= _reading_floor(r, floor):
+            seen.append(r)
+            escaped = escaped or bool(_ESCAPED_QUOTE_RE.search(ln))
+            if r.json_key:
+                body = _json_body(ln)
+                trailing_brace = trailing_brace or bool(body and "}" in ln[body[3]:])
+    if not seen:
+        return None
+    keys = [(r.pair, r.delim) for r in seen]
+    pair, delim = max(dict.fromkeys(keys), key=keys.count)
+    mine = [r for r in seen if (r.pair, r.delim) == (pair, delim)]
+    closers = [r.closer for r in mine if r.closer]
+    shape: dict = {
+        "pair": pair,
+        "delimiter": delim,
+        "closer": max(dict.fromkeys(closers), key=closers.count) if closers else None,
+    }
+    if len(set(closers)) > 1:
+        shape["closers"] = "".join(sorted(set(closers)))
+    others = sorted({f"{p}{d}" for p, d in keys if (p, d) != (pair, delim)})
+    if others:
+        shape["mixed"] = others
+    repeated = sorted({k for r in seen for k in r.repeated})
+    if repeated:
+        shape["repeated_keys"] = repeated
+    if escaped:
+        shape["escaped_quotes"] = True
+    prelude = sorted({k for r in mine for k in r.prelude})
+    if prelude:
+        shape["prelude_keys"] = prelude
+    # A vendor shape that half or more of the majority's lines take names
+    # the patterns the scaffold writes (references/extraction-recipes.md,
+    # Recipe 18). A field-identifier pattern also reads a plain `k=v;`
+    # line, since its identifier is optional, so a tie goes to the shape.
+    styles = [r.style for r in mine if r.style in ("field-id", "tight")]
+    if styles:
+        style = max(dict.fromkeys(styles), key=styles.count)
+        if styles.count(style) * 2 >= len(mine):
+            shape["style"] = style
+    ids: dict = {}
+    for r in mine:
+        for name, kid in r.ids:
+            ids.setdefault(name, set()).add(kid)
+    if ids and shape.get("style") == "field-id":
+        shape["key_ids"] = {name: sorted(v) for name, v in sorted(ids.items())}
+    # A JSON object carried as a value: the key most lines carry it under,
+    # every key when lines differ (json_bodies), the fields whose JSON key
+    # holds a dot (json_dotted_keys: `$.a.b` would read nesting), and
+    # whether text after the object holds a `}` (json_trailing_brace: the
+    # scaffold's cut to the line's last `}` is then no JSON).
+    bodies = [r.json_key for r in seen if r.json_key]
+    if bodies:
+        shape["json_body"] = max(dict.fromkeys(bodies), key=bodies.count)
+        if len(set(bodies)) > 1:
+            shape["json_bodies"] = sorted(set(bodies))
+        dotted = sorted({path for r in seen if r.json_key
+                         for path in _dotted_json_paths(r.json_key, r.json_obj)})
+        if dotted:
+            shape["json_dotted_keys"] = dotted
+        if trailing_brace:
+            shape["json_trailing_brace"] = True
+    return shape
+
+
+def _dotted_json_paths(prefix: str, obj) -> List[str]:
+    """The flattened paths under ``prefix`` whose JSON key holds a dot,
+    through nested objects (an array's elements are Pattern D' leaves)."""
+    out: List[str] = []
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            path = f"{prefix}.{k}"
+            if "." in str(k):
+                out.extend(_all_json_paths(path, v))
+            else:
+                out.extend(_dotted_json_paths(path, v))
     return out
+
+
+def _all_json_paths(prefix: str, obj) -> List[str]:
+    """The flattened paths _walk gives a value at ``prefix``: an object's
+    leaves, else the path itself (a list is one field)."""
+    if isinstance(obj, dict):
+        return [p for k, v in obj.items() for p in _all_json_paths(f"{prefix}.{k}", v)]
+    return [prefix]
 
 
 # --------------------------------------------------------------------
@@ -673,10 +1918,14 @@ def _parent_qualified(path: str) -> str:
 # --------------------------------------------------------------------
 
 
-def recommend_pattern(fmt: str, arrays: list) -> dict:
+def recommend_pattern(fmt: str, arrays: list, shape: Optional[dict] = None,
+                      pipe: bool = False) -> dict:
     """Map the detected format and object-array shape onto the A/B/C/D
     extraction patterns from references/extraction-patterns.md. Returns
-    ``{"primary": str, "reason": str, "also": [str, ...]}``."""
+    ``{"primary": str, "reason": str, "also": [str, ...]}``. ``shape`` is
+    the worksheet's kv_shape, which adds advice for a key/value body
+    carried inside a syslog envelope; ``pipe`` says the payload is a pipe
+    table (_pipe_table)."""
     discriminated = [
         oa for oa in arrays if oa.get("discriminator")
     ]
@@ -714,6 +1963,38 @@ def recommend_pattern(fmt: str, arrays: list) -> dict:
             "Wrap arrayindex output in to_string() before any downstream "
             "split / regextract."
         )
+    elif fmt in ("kv-comma", "kv-semicolon", "kv-colon"):
+        primary = "B"
+        reason = (
+            f"{fmt} is a key/value line delimited by a comma or semicolon: "
+            "extract each key from _raw_log with one quote-aware regextract "
+            "that stops at the delimiter, never [^\\s]+, which runs into "
+            "the next pair (Recipe 17 in extraction-recipes.md)."
+        )
+    elif fmt == "kv-dash":
+        primary = "B"
+        reason = (
+            "kv-dash is a key/value run glued by dashes (`-Key=v-Key=v`): "
+            "extract each key from _raw_log with one regextract that ends the "
+            "value at the next glued `-Key=` or `;` (Recipe 18 in "
+            "extraction-recipes.md), never at a space or a fixed position."
+        )
+    elif fmt == "ssv":
+        primary = "B"
+        reason = (
+            "ssv is positional data separated by semicolons: take each column "
+            "by position with the quote-aware regextract of Recipe 17. A "
+            "quoted ';' inside a column splits a plain split(_raw_log, \";\")."
+        )
+    elif fmt in ("hsv", "psv"):
+        primary = "B"
+        what = ("separated by '#'" if fmt == "hsv"
+                else "a pipe table whose titles sit on rows of their own")
+        reason = (
+            f"{fmt} is positional data {what}: take each column by position "
+            "with one regextract (Recipe 18 in extraction-recipes.md). Title "
+            "rows reach the dataset as rows of their own."
+        )
     elif fmt == "kv":
         primary = "A"
         reason = (
@@ -735,6 +2016,45 @@ def recommend_pattern(fmt: str, arrays: list) -> dict:
             "pattern from references/extraction-patterns.md."
         )
 
+    if fmt in ("syslog-3164", "syslog-5424") and shape:
+        sep = {" ": "a space", ",": "a comma", ";": "a semicolon",
+               "-": "a glued dash"}[shape["delimiter"]]
+        if shape.get("style") or shape.get("json_body"):
+            # A vendor shape: Recipe 18's captures, each anchored on its key.
+            also.append(
+                f"the payload is key{shape['pair']}value pairs delimited by {sep}: "
+                "extract each key on its own token (Recipe 18), never at a fixed "
+                "offset from the line start."
+            )
+        else:
+            also.append(
+                f"the payload is key{shape['pair']}value pairs delimited by {sep}: "
+                "extract each key on its own token (Recipe 17), never at a fixed "
+                "offset from the line start; Recipe 17's quote-aware scan from ^ "
+                "assumes none."
+            )
+    if shape and shape.get("style") == "field-id":
+        also.append(
+            "keys carry a bracketed field identifier (Name(1003)=) or run glued "
+            "by dashes: each field is named by its name, and its pattern reads "
+            "the name with any identifier (Recipe 18)."
+        )
+    if shape and shape.get("style") == "tight":
+        also.append(
+            "a tight KEY:value; list with no space after the colon: each value "
+            "runs to the next ;KEY: (Recipe 18), not Recipe 17's spaced capture."
+        )
+    if shape and shape.get("json_body"):
+        also.append(
+            f"{shape['json_body']}= carries a JSON object: regextract the object "
+            "and read each key with json_extract_scalar (Recipe 18)."
+        )
+    if fmt in ("syslog-3164", "syslog-5424") and pipe:
+        also.append(
+            "the payload is a pipe table whose titles sit on rows of their own: "
+            "take each column by position from the first '|' (Recipe 18), which "
+            "no relay header holds."
+        )
     return {"primary": primary, "reason": reason, "also": also}
 
 
@@ -847,6 +2167,21 @@ def _signal_block(detected: bool, signals: List[dict], capped: bool = False) -> 
     }
 
 
+_ATTRIBUTION_LEAVES = {"login", "logon", "signin", "signon", "sign_in", "sign_on"}
+
+
+def _is_attribution_field(info: dict) -> bool:
+    """A field named only by a login noun whose sample is an account
+    (contains "@" or a backslash) names WHO, not that a login happened."""
+    leaf = str(info.get("leaf") or info.get("path") or "").lower()
+    sample = info.get("sample")
+    return (
+        leaf in _ATTRIBUTION_LEAVES
+        and isinstance(sample, str)
+        and ("@" in sample or "\\" in sample)
+    )
+
+
 def detect_authentication(
     fields: dict, records: "Optional[List[dict]]" = None
 ) -> dict:
@@ -878,11 +2213,15 @@ def detect_authentication(
             seen.add(key)
             signals.append({"field": field, "match": match, "kind": kind})
 
-    # Name signal -- every discovered field path.
+    # Name signal -- every discovered field path, except a login noun
+    # holding an account (an email / UPN or DOMAIN\\user): that field is
+    # user ATTRIBUTION, the same reading the value signal's trailing "="
+    # guard gives "login=alice@example.com" inside a message. It matters
+    # once a comma- or semicolon-delimited body surfaces as fields.
     for info in fields.values():
         path = info.get("path", "")
         m = _AUTH_NAME_RE.search(path.lower())
-        if m:
+        if m and not _is_attribution_field(info):
             _add(path, m.group(1), "name")
 
     # Value signal -- scan all records when available, else fall back to
@@ -1518,6 +2857,337 @@ def detect_mitre(fields: Dict[str, dict], records: List[dict]) -> dict:
 
 
 # --------------------------------------------------------------------
+# XTI tier: the party indicators a sample carries
+# --------------------------------------------------------------------
+#
+# Reports what the WARN-063 advisory cannot see from rule text: which
+# fields of the sample carry a party indicator, and the XTI field each
+# belongs in (references/xti-mapping.md). Kept OUT of classify(): XTI is
+# not a record kind, and every network sample would read as multi-kind if
+# it were. Conservative by construction:
+#   * an address is a value the stdlib ipaddress module accepts, minus
+#     loopback, link-local, unspecified, multicast and netmask-shaped IPv4,
+#     in a field whose name is not a version, build, firmware or mask, its
+#     short forms included (ver, rev, mpver, fwver); a column that carries
+#     both families lists both families' fields;
+#   * a domain is NAME-gated (host, hostname, fqdn, domain, server name,
+#     sni, query, qname, question) and shaped: a dot, an alphabetic final
+#     label, no path, @ or colon, not a dotted-hex MAC. An identity or a
+#     secret is never routed to an XTI field: a field named for an account
+#     (user, account, subject, principal, upn, logon, realm) or a secret
+#     (password, token, secret, credential, key) is skipped, and so is one
+#     named only "domain" with no DNS, web, host or mail word beside it, so
+#     an account domain or realm (Windows TargetDomainName, a Kerberos
+#     realm) never reads as a party's FQDN. Only a query, qname or question
+#     field is offered the DNS question; a field named host never is, and a
+#     web host (cs_host, http_host, request_host, Host, hostname, dhost) is
+#     offered xdm.target.host.fqdn, with Recipe 16's egress and ingress
+#     note;
+#   * a hash is NAME-gated (md5, sha, hash, digest, checksum) and the whole
+#     value is 32 or 64 hex; 40 hex (SHA-1) has no XTI field; a hash of a
+#     secret (password, token, key, salt) or a session or trace id is not a
+#     file's. A Sysmon-style Hashes blob is split by its keys, and on an
+#     image or driver load (a record carrying ImageLoaded, Sysmon 7 and 6)
+#     it is the loaded module's, xdm.target.module.*, with no XTI field;
+#   * an IPv4-mapped IPv6 address (::ffff:192.0.2.5, as Windows 4769 writes
+#     its client) is reported as the IPv4 address it carries.
+# The observer's columns (scripts/_xti.py) are listed apart and never as
+# carried: an observer value never satisfies the tier. Free text (a syslog
+# line's _message) is counted, never demanded, because a token there has no
+# reliable side, and the envelope host is among its tokens.
+
+_XTI_TOKEN_SPLIT_RE = re.compile(r"[^a-z0-9]+")
+_XTI_CAMEL_RE = re.compile(r"([a-z0-9])([A-Z])")
+_XTI_IP_SKIP = ("version", "build", "firmware", "release", "revision", "mask", "subnet",
+                "cidr")
+# A version written short (final review, F9): ver, vers and rev as a name
+# token of their own, and <prefix>ver for these prefixes (Trend's mpver,
+# fwver, swver). A word that merely ends in "ver" -- server, driver,
+# receiver, resolver, observer -- is not one.
+_XTI_VER_TOKENS = ("ver", "vers", "rev")
+# Words that, beside "host", make a field the host a web request names.
+_XTI_WEB_HOST_CONTEXT = ("http", "cs", "request", "req", "url", "uri", "web", "site")
+_XTI_VER_RE = re.compile(r"^(?:mp|fw|sw|hw|os|app|eng|sig|pat|def|dat|ptn|agent|sensor|"
+                         r"engine|kernel|rule)vers?$")
+_XTI_SRC = ("src", "source", "client", "sender", "caller", "initiat", "attacker",
+            "orig", "local", "laddr", "forwarded")
+_XTI_DST = ("dst", "dest", "target", "server", "remote", "recipient", "resp",
+            "peer", "victim", "raddr")
+_XTI_MID = ("nat", "xlat", "translat", "proxy", "relay", "tranip")
+_XTI_DOMAIN_NAMES = ("hostname", "fqdn", "domain", "servername", "sni", "qname",
+                     "query", "question", "dhost", "shost")
+_XTI_IDENTITY = ("user", "account", "subject", "principal", "upn", "logon", "realm",
+                 "password", "passwd", "token", "secret", "credential", "apikey")
+# A "domain" field is a DNS name only beside one of these words; otherwise it
+# is an account domain, an identity (fix round, F7 / F20).
+_XTI_DOMAIN_CONTEXT = ("dns", "query", "qname", "question", "url", "uri", "http",
+                       "web", "sni", "fqdn", "host", "server", "site", "referer",
+                       "referrer", "mail", "email", "sender", "recipient")
+_XTI_HASH_NAMES = ("md5", "sha1", "sha2", "sha256", "sha512", "hash", "digest",
+                   "checksum")
+_XTI_HASH_SKIP = ("id", "uuid", "guid", "session", "trace", "request", "correlation",
+                  "imphash", "ja3", "ja3s", "thumbprint", "fingerprint", "ssdeep",
+                  "tlsh", "authentihash", "cert", "certificate", "password",
+                  "passwd", "pwd", "token", "secret", "key", "apikey", "credential",
+                  "salt", "hmac", "nonce")
+_XTI_PROCESS = ("process", "image", "exe", "executable", "proc")
+_XTI_CREATOR = ("parent", "initiating", "creator", "actor")
+_XTI_MODULE = ("module", "dll", "loaded", "imageloaded", "attachment", "before")
+_XTI_HEX_RE = re.compile(r"^[0-9a-fA-F]+$")
+_XTI_BLOB_RE = re.compile(r"\b(MD5|SHA1|SHA256|IMPHASH)=([0-9A-Fa-f]+)", re.IGNORECASE)
+_XTI_DOMAIN_RE = re.compile(
+    r"^(?=.{4,253}\.?$)[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+\.?$")
+_XTI_DOTTED_MAC_RE = re.compile(r"^[0-9a-fA-F]{4}\.[0-9a-fA-F]{4}\.[0-9a-fA-F]{4}$")
+_XTI_IP_TOKEN_RE = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
+
+
+def _xti_tokens(path: str) -> List[str]:
+    """Lower-case name tokens of a field path, split on punctuation and
+    camelCase: ``event_data.SourceIp`` -> ``[event, data, source, ip]``."""
+    return [t for t in _XTI_TOKEN_SPLIT_RE.split(_XTI_CAMEL_RE.sub(r"\1_\2", path).lower())
+            if t]
+
+
+def _xti_has(tokens: List[str], words: tuple) -> bool:
+    return any(t.startswith(w) for t in tokens for w in words)
+
+
+def _xti_versionish(tokens: List[str]) -> bool:
+    """A field named for a version, a build, a mask or the like, whose
+    dotted value is no address: version, firmware, ..., and the short
+    forms ver, vers, rev, mpver, fwver."""
+    return _xti_has(tokens, _XTI_IP_SKIP) or any(
+        t in _XTI_VER_TOKENS or _XTI_VER_RE.match(t) for t in tokens)
+
+
+def _xti_address(value: object) -> Optional[str]:
+    """``"ipv4"`` / ``"ipv6"`` for a party-shaped address, else None."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        ip = ipaddress.ip_address(value.strip())
+    except ValueError:
+        return None
+    if ip.version == 6 and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    if ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast:
+        return None
+    if ip.version == 4:
+        inverse = (~int(ip)) & 0xFFFFFFFF
+        if (inverse & (inverse + 1)) == 0:  # contiguous ones: a netmask
+            return None
+        return "ipv4"
+    return "ipv6"
+
+
+def _xti_ip_party(tokens: List[str]) -> str:
+    """The party a field's name gives, read from its leaf back to its root,
+    so ``destination.ip`` is the target."""
+    for tok in reversed(tokens):
+        if tok in ("to",) or any(tok.startswith(w) for w in _XTI_DST):
+            return "target"
+        if tok in ("from",) or any(tok.startswith(w) for w in _XTI_SRC):
+            return "source"
+        if any(tok.startswith(w) for w in _XTI_MID):
+            return "intermediate"
+    return "unknown"
+
+
+def _xti_ip_fields(version: str, party: str) -> List[str]:
+    if party == "unknown":
+        return [f"xdm.source.{version}", f"xdm.target.{version}"]
+    return [f"xdm.{party}.{version}"]
+
+
+def detect_xti(fields: dict, records: List[dict]) -> dict:
+    """The party indicators a sample carries, field by field, with the XTI
+    field each belongs in. See the block comment above and
+    references/xti-mapping.md. Advisory; never blocks."""
+    carried: "OrderedDict[tuple, dict]" = OrderedDict()
+    no_home: "OrderedDict[str, str]" = OrderedDict()
+    observer: "OrderedDict[str, str]" = OrderedDict()
+    free_text = 0
+
+    def add(path: str, family: str, party: str, xti: List[str], note: str = "") -> dict:
+        key = (path, family)
+        entry = carried.get(key)
+        if entry is None:
+            entry = {"field": path, "family": family, "party": party,
+                     "xti_fields": [], "records": 0, "normalise": []}
+            if party == "intermediate":
+                entry["note"] = ("a DIFFERENT hop the record names only: the "
+                                 "device's own interface, a source NAT on itself, "
+                                 "is never mapped (O7)")
+            carried[key] = entry
+        # A column can carry both address families (a DNS server's client,
+        # a Windows IpAddress): every family seen is listed (F16).
+        for x in xti:
+            if x not in entry["xti_fields"]:
+                entry["xti_fields"].append(x)
+        if note and note not in entry["normalise"]:
+            entry["normalise"].append(note)
+        return entry
+
+    for rec in records:
+        flat = flatten_record(rec)
+        seen_in_record: set = set()
+        # An image or driver load (Sysmon 7 and 6 carry ImageLoaded): its
+        # keyed Hashes are the loaded module's, xdm.target.module.*, which
+        # no XTI field reads (F17).
+        module_load = any(_leaf_name(k).lower() == "imageloaded" for k in flat)
+        for path, value in flat.items():
+            if path == "_message":
+                if isinstance(value, str) and any(
+                        _xti_address(t) for t in _XTI_IP_TOKEN_RE.findall(value)):
+                    free_text += 1
+                continue
+            leaf = _leaf_name(path)
+            values = value if isinstance(value, list) else [value]
+            values = [v for v in values if isinstance(v, str) and v.strip()]
+            if not values:
+                continue
+            tokens = _xti_tokens(path)
+            if is_observer_column(leaf):
+                observer.setdefault(path, "names the device that wrote or relayed "
+                                    "the record: xdm.observer.*, never an XTI field")
+                continue
+            if normalise_column(leaf) in RESIDENT_AGENT_COLUMNS:
+                observer.setdefault(path, "an on-host sensor's own host: a party only "
+                                    "on a host-scoped record, declared under "
+                                    "OBSERVER AS PARTY")
+                continue
+            for v in values:
+                v = v.strip()
+                version = _xti_address(v)
+                if version and not _xti_versionish(tokens):
+                    party = _xti_ip_party(tokens)
+                    entry = add(path, "ip", party, _xti_ip_fields(version, party))
+                    seen_in_record.add((path, "ip"))
+                    continue
+                if _xti_has(tokens, _XTI_HASH_NAMES) and not any(
+                        t in _XTI_HASH_SKIP for t in tokens):
+                    pairs = _XTI_BLOB_RE.findall(v)
+                    items = ([(alg.lower(), h) for alg, h in pairs] if pairs else
+                             [("", v)] if _XTI_HEX_RE.match(v) else [])
+                    for alg, h in items:
+                        length = len(h)
+                        sub = f"{path}[{alg.upper()}]" if alg else path
+                        if alg == "imphash":
+                            no_home.setdefault(sub, "an import hash, not the file's: no XTI field")
+                            continue
+                        if length == 40:
+                            no_home.setdefault(sub, "a SHA-1: no XDM hash field takes one")
+                            continue
+                        if length not in (32, 64):
+                            continue
+                        algo = "md5" if length == 32 else "sha256"
+                        if _xti_has(tokens, _XTI_MODULE):
+                            no_home.setdefault(sub, "a loaded module's, an attachment's or a "
+                                               "prior file's hash: no XTI field")
+                            continue
+                        if alg and module_load:
+                            no_home.setdefault(sub, "on an image or driver load (it carries "
+                                               "ImageLoaded), the loaded module's hash: "
+                                               "xdm.target.module.*, which no XTI field "
+                                               "reads; never a process or file field")
+                            continue
+                        if _xti_has(tokens, _XTI_CREATOR):
+                            no_home.setdefault(sub, "the creating or acting process's hash: "
+                                               "XTI reads the target process only; never "
+                                               "copy a creator's hash there")
+                            continue
+                        if _xti_has(tokens, _XTI_PROCESS):
+                            party = "process"
+                            xti = [f"xdm.target.process.executable.{algo}"]
+                        elif alg:
+                            # A keyed blob (Sysmon's Hashes) is the image's
+                            # on a process record and the file's on a file
+                            # record; only the record class decides.
+                            party = "unknown"
+                            xti = [f"xdm.target.process.executable.{algo}",
+                                   f"xdm.target.file.{algo}"]
+                        else:
+                            party = "file"
+                            xti = [f"xdm.target.file.{algo}"]
+                        note = "lowercase()" if any(c in "ABCDEF" for c in h) else ""
+                        add(sub, "hash", party, xti, note)
+                        seen_in_record.add((sub, "hash"))
+                    if items:
+                        continue
+                joined = "".join(tokens)
+                if any(w in joined for w in _XTI_DOMAIN_NAMES) or "host" in tokens:
+                    if _xti_has(tokens, _XTI_IDENTITY):
+                        continue
+                    if "domain" in joined and not _xti_has(tokens, _XTI_DOMAIN_CONTEXT):
+                        continue
+                    if not _XTI_DOMAIN_RE.match(v) or _XTI_DOTTED_MAC_RE.match(v):
+                        continue
+                    if not re.search(r"[A-Za-z]{2,}\.?$", v):
+                        continue
+                    # A field named host is a host, never a DNS question,
+                    # which only a query, qname or question field is (a
+                    # requested web host's home is the FQDN, Recipe 16;
+                    # final review F8 / F14). CEF's shost and dhost name
+                    # their side.
+                    hostish = any(t == "host" or t.endswith("host") or t == "hostname"
+                                  for t in tokens)
+                    # The host a web request names: a host field with an
+                    # HTTP word beside it (cs_host, http_host, request_host,
+                    # url_host) or nothing beside it (Host, hostname).
+                    web_host = hostish and (
+                        _xti_has(tokens, _XTI_WEB_HOST_CONTEXT)
+                        or all(t in ("host", "hostname") for t in tokens))
+                    requested = ""
+                    if not hostish and _xti_has(tokens, ("query", "qname", "question", "dns")):
+                        party, xti = "dns", ["xdm.network.dns.dns_question.name"]
+                    elif _xti_has(tokens, _XTI_SRC) or "shost" in tokens:
+                        party, xti = "source", ["xdm.source.host.fqdn"]
+                    elif _xti_has(tokens, _XTI_DST) or _xti_has(tokens, ("sni",)) \
+                            or "dhost" in tokens:
+                        party, xti = "target", ["xdm.target.host.fqdn"]
+                    elif web_host:
+                        party, xti = "target", ["xdm.target.host.fqdn"]
+                        requested = ("if this is the host a client requested, on "
+                                     "egress it goes to xdm.target.host.fqdn as "
+                                     "well as xdm.network.http.domain (Recipe "
+                                     "16), and on ingress it is declared NOT "
+                                     "MAPPED; it is never the DNS question")
+                    else:
+                        party, xti = "unknown", ["xdm.target.host.fqdn",
+                                                 "xdm.source.host.fqdn"]
+                    entry = add(path, "domain", party, xti,
+                                'if(x = ".", x, rtrim(x, "."))' if v.endswith(".") else "")
+                    if requested:
+                        entry.setdefault("note", requested)
+                    seen_in_record.add((path, "domain"))
+        for key in seen_in_record:
+            carried[key]["records"] += 1
+
+    out: dict = {
+        "detected": bool(carried),
+        "carried": list(carried.values()),
+        "no_xti_home": [{"field": k, "why": v} for k, v in no_home.items()],
+        "observer": [{"field": k, "why": v} for k, v in observer.items()],
+        "free_text": {"field": "_message", "records_with_addresses": free_text},
+    }
+    if carried or no_home or observer:
+        out["guidance"] = (
+            "XTI tier (references/xti-mapping.md): every party indicator a record "
+            "carries reaches an XTI field of its family -- the address, domain or "
+            "hash fields listed per carried field -- decided per record, never "
+            "padded, and never from the observer's columns listed apart. Write an "
+            "address kept in a host address array to its side's ipv4 / ipv6 as "
+            "well; on a process create write the created image's hash to "
+            "xdm.target.process.executable.* as well as the source (O8). "
+            'Normalise as noted: lowercase() a hex hash, if(x = ".", x, '
+            'rtrim(x, ".")) a DNS '
+            "name's root dot; never an identity field. Free-text tokens are "
+            "listed, never demanded. Lint advisory WARN-063; never blocks."
+        )
+    return out
+
+
+# --------------------------------------------------------------------
 # Relay / prepend advisory
 # --------------------------------------------------------------------
 #
@@ -1556,7 +3226,8 @@ def detect_syslog_relay(text: str) -> dict:
             "Relay/prepend shape detected: an intermediate syslog server has "
             "prepended its own header. Capture the envelope relay-aware (the "
             "Stage 0 greedy ^.* prefix takes the origin host/PRI) and anchor "
-            "every payload field on its own token, never on ^ -- so extraction "
+            "every payload field on its own token, never at a fixed offset from "
+            "^ (Recipe 17's quote-aware scan assumes none) -- so extraction "
             "is identical whether the record arrives direct or prepended. See "
             "references/syslog-envelope.md (HARD RULE); ERR-030 flags "
             "^-anchored body captures."
@@ -1625,21 +3296,52 @@ def profile(source_path: str, text: str) -> dict:
     )
     process_block = detect_process(fields, records)
     cloud_block = detect_cloud(fields)
-    return {
+    pipe = (_pipe_table(_non_blank_lines(text))
+            if fmt in ("psv", "syslog-3164", "syslog-5424") else None)
+    # A pipe table's cells are positional; a `;cause=16` inside one is no
+    # key/value body.
+    shape = None if pipe else kv_shape(text, fmt)
+    out = {
         "source": source_path,
         "detected_format": fmt,
         "record_count": len(records),
-        "recommended_pattern": recommend_pattern(fmt, arrays),
+        "recommended_pattern": recommend_pattern(fmt, arrays, shape, pipe=bool(pipe)),
         "classification": classify(auth_block, network_block, process_block),
         "authentication": auth_block,
         "network": network_block,
         "process": process_block,
         "cloud": cloud_block,
         "mitre": detect_mitre(fields, records),
+        "xti": detect_xti(fields, records),
         "syslog_relay": detect_syslog_relay(text),
         "fields": list(fields.values()),
         "object_arrays": arrays,
     }
+    if shape:
+        out["kv_shape"] = shape
+    if fmt in _DELIMITER_BY_FORMAT:
+        columns = _delimited_rows(text, _DELIMITER_BY_FORMAT[fmt])[0]
+        out["columns"] = columns
+        out["header"] = not all(c == f"col_{i + 1}" for i, c in enumerate(columns))
+    elif fmt == "hsv":
+        columns = (_hash_table(_non_blank_lines(text)) or ([], []))[0]
+        out["columns"] = columns
+        out["header"] = not all(c == f"col_{i + 1}" for i, c in enumerate(columns))
+    elif pipe:
+        # The columns are the first title row's; pipe_table names the title
+        # that marks a title row, which reaches a dataset as a row of its own.
+        # A stream carrying a second title row (media records beside
+        # signalling ones) lists every title row and the report types its
+        # data rows carried: the same position is another column there.
+        out["columns"] = pipe.titles
+        out["header"] = True
+        out["pipe_table"] = {"title_marker": pipe.titles[0]}
+        if len(pipe.title_sets) > 1:
+            out["pipe_table"]["title_sets"] = [
+                {"titles": titles, "report_types": kinds}
+                for titles, kinds in pipe.title_sets
+            ]
+    return out
 
 
 # --------------------------------------------------------------------
@@ -1728,6 +3430,26 @@ def _format_text(worksheet: dict) -> str:
         lines.append("mitre att&ck:")
         lines.append(f"  {_signal_summary(mitre, len(sample))}: {rendered}")
         lines.append("  " + mitre.get("guidance", ""))
+    xti = worksheet.get("xti") or {}
+    if xti.get("carried") or xti.get("observer") or xti.get("no_xti_home"):
+        lines.append("")
+        lines.append("xti (party indicators, references/xti-mapping.md):")
+        for c in xti.get("carried", []):
+            norm = ("  normalise: " + ", ".join(c["normalise"])) if c["normalise"] else ""
+            note = ("  " + c["note"]) if c.get("note") else ""
+            lines.append(
+                f"  {c['field']:<40} {c['family']:<7} {c['party']:<12} -> "
+                f"{' | '.join(c['xti_fields'])}  ({c['records']} record(s)){norm}{note}")
+        for o in xti.get("observer", []):
+            lines.append(f"  {o['field']:<40} observer: {o['why']}")
+        for n in xti.get("no_xti_home", []):
+            lines.append(f"  {n['field']:<40} no XTI field: {n['why']}")
+        ft = (xti.get("free_text") or {}).get("records_with_addresses", 0)
+        if ft:
+            lines.append(f"  _message: {ft} record(s) carry an address in free text "
+                         "(listed, never demanded)")
+        if xti.get("guidance"):
+            lines.append("  " + xti["guidance"])
     relay = worksheet.get("syslog_relay") or {}
     if relay.get("detected"):
         lines.append("")

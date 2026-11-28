@@ -64,7 +64,13 @@ network event just because a networking device emitted it. An interface
 transition has no peer and is a device status change, not a flow.
 Confirm the record can supply the story's defining entity -- a peer
 address -- before tagging it NETWORK, and audit it after deploying with
-the ratio test:
+the ratio test. A peer is never the observer: a record whose only address
+is the device's own (an interface, status, health or HA record) takes
+neither the NETWORK tag nor that address in `xdm.source.ipv4` or
+`xdm.target.ipv4`, and WARN-043 does not count an observer value as
+mapped, nor a device column WARN-062 asks about unless the header
+declares it as a resident agent (the observer law in
+[hard-rules.md](hard-rules.md)):
 
 ```
 datamodel dataset = <vendor>_<product>_raw
@@ -125,14 +131,14 @@ section below.
 | `xdm.network.ip_protocol` | enum | Map the protocol via `XDM_CONST.IP_PROTOCOL_*`; pad `XDM_CONST.IP_PROTOCOL_IP` (the neutral network-layer default when the log carries no protocol). |
 | `xdm.network.protocol_layers` | array | `arraycreate(...)` over the known layers, highest last (content-pack idiom, e.g. the application protocol). Pure pad `arraycreate("IP")`, consistent with the `IP_PROTOCOL_IP` protocol pad. |
 | `xdm.source.host.device_id` | string | Map the stable client device id; otherwise `""`. |
-| `xdm.source.ipv4` | string | Map the observed client address; pad `""` only when the source is IPv6-only. |
+| `xdm.source.ipv4` | string | Map the observed client address, never the reporting device's; pad `""` only when the source is IPv6-only. |
 | `xdm.source.ipv6` | string | Map the observed client address; pad `""` when the source is IPv4-only. |
 | `xdm.source.is_internal_ip` | boolean | Derive from the mapped IP via `incidr()` over RFC 1918 (see the worked shape); pure pad `false`. |
 | `xdm.source.port` | integer | Map the value; otherwise `to_integer(0)`. |
 | `xdm.source.sent_bytes` | integer | Bytes sent by the source; otherwise `to_integer(0)`. |
 | `xdm.target.host.device_id` | string | Map when known; otherwise `""`. |
-| `xdm.target.ipv4` | string | Map the observed address; pad `""`. |
-| `xdm.target.ipv6` | string | Map the observed address; pad `""`. |
+| `xdm.target.ipv4` | string | Map the observed peer address, never the reporting device's; pad `""`. |
+| `xdm.target.ipv6` | string | Map the observed peer address, never the reporting device's; pad `""`. |
 | `xdm.target.is_internal_ip` | boolean | Derive via `incidr()` as for the source; pure pad `false`. |
 | `xdm.target.port` | integer | Map the value; otherwise `to_integer(0)`. |
 | `xdm.target.sent_bytes` | integer | Bytes sent by the target (bytes received by the source); otherwise `to_integer(0)`. |
@@ -306,6 +312,7 @@ Rules for a dual event:
 | XDM target | Notes |
 | --- | --- |
 | `xdm.network.dns.dns_question.name` | Queried domain for DNS traffic. |
+| `xdm.network.http.domain` | The requested host. On egress it goes to `xdm.target.host.fqdn` as well, from the same temp (below). |
 | `xdm.network.http.url` | Full requested URL. |
 | `xdm.network.tls` | TLS summary. The detailed leaves `xdm.network.tls.protocol_version` and `xdm.network.tls.cipher` are also available. |
 | `xdm.source.user.username` | Source-side display name. |
@@ -316,6 +323,22 @@ Rules for a dual event:
 | `xdm.target.host.fqdn` | Target host FQDN. |
 | `xdm.target.host.hostname` | Target host name. |
 | `xdm.target.user.username` | Target-side display name. |
+
+Four of these rows -- `xdm.network.dns.dns_question.name`,
+`xdm.target.file.md5`, `xdm.target.file.sha256` and `xdm.target.host.fqdn` --
+are fields Extended Threat Intelligence matches. The network story leaves them
+optional; the XTI tier requires each wherever the record carries its value, and
+never padded, and lists the address fields XTI does not read
+([xti-mapping.md](xti-mapping.md)).
+
+On a proxy, web gateway or firewall URL record, the host the client requested
+goes to `xdm.network.http.domain` AND to `xdm.target.host.fqdn`, from one temp,
+on egress; an address literal goes to `xdm.target.ipv4` or `.ipv6`, and never
+the DNS question, since the record is not a DNS query. XTI reads neither
+`xdm.network.http.domain` nor `xdm.network.http.url`. The rules are in the web
+and proxy section of [xti-mapping.md](xti-mapping.md), the derivation is Recipe
+16 in [extraction-recipes.md](extraction-recipes.md), and WARN-063 reports a
+host left where XTI cannot see it.
 
 Constants used above live in [xdm-const.md](xdm-const.md); every target
 path is defined in [xdm-schema.md](xdm-schema.md).
@@ -393,7 +416,7 @@ The native line is `key=value` with quoted strings, usually behind a
 bare priority token and no RFC 3164 header:
 
 ```
-<189>date=2026-08-28 time=14:16:41 devname="FW01" devid="FG5H0E9845800432" vd="root" logid="0000000013" type="traffic" subtype="forward" srcip=10.1.1.5 srcport=55434 srcintf="port1" dstip=10.2.2.9 dstport=443 dstintf="port2" proto=6 action="close" policyid=13 service="HTTPS" sentbyte=92 rcvdbyte=132 sentpkt=2 rcvdpkt=3 appcat="unscanned"
+<189>date=2026-06-16 time=14:23:07 devname="FW01" devid="FG5H0E1837118915" vd="root" logid="0000000013" type="traffic" subtype="forward" srcip=10.1.1.5 srcport=50733 srcintf="port1" dstip=10.2.2.9 dstport=443 dstintf="port2" proto=6 action="close" policyid=86 service="HTTPS" sentbyte=97 rcvdbyte=181 sentpkt=3 rcvdpkt=4 appcat="unscanned"
 ```
 
 A relay in front of the firewall prepends its own RFC 3164 header, so the
@@ -461,7 +484,7 @@ connection look like a blocked one on the dashboard.
 | `catdesc` | `xdm.network.http.url_category` (webfilter records only) |
 | `logid` | `xdm.event.id` |
 | `utmaction` | `xdm.observer.action` |
-| `trandisp` / `tranip` / `tranport` | `xdm.intermediate.is_nat` / `xdm.intermediate.ipv4` / `xdm.intermediate.port`; `trandisp="noop"` means NO translation occurred |
+| `trandisp` / `tranip` / `tranport` | `trandisp` to `xdm.intermediate.is_nat` (`trandisp="noop"` means NO translation occurred). `tranip` / `tranport` are NOT MAPPED until `trandisp` decides the side: which side was rewritten is stated by `trandisp`, not by the keys. An interface source-NAT address is the firewall's own egress interface, which never goes into `xdm.intermediate.*`; an IP-pool or central source-NAT address is a translation address, which may (the observer law, O7, in [hard-rules.md](hard-rules.md)). Map one only gated on `trandisp`, and only where the record shows it is not the firewall's own interface; where that cannot be told, leave it NOT MAPPED. This bundle does not settle which reading FortiOS uses; the shipped Fortinet content pack leaves them NOT MAPPED for this reason, and the scaffolder no longer wires them. |
 
 Fields with no XDM home: `date`, `time`, `timestamp` and `eventtime` are
 the event time and belong in the dataset's own `_time`, not an `xdm.*`
@@ -473,7 +496,30 @@ identity domain field, which it is not.
 ### `devid` is the firewall, not the client
 
 `devid` is the appliance's own serial and `devname` its own hostname.
-Both describe the OBSERVER, so they belong under `xdm.observer.*`.
+Both describe the OBSERVER, so they belong under `xdm.observer.*`. This is
+the observer law of [hard-rules.md](hard-rules.md) on a field XTI does not
+read. On the fifteen it does, what the checks see depends on the dialect:
+
+- On this native key=value dialect they are captures from `_raw_log`, not
+  columns. A capture written to `xdm.observer.name` or
+  `.unique_identifier`, as the rule should write them, is the ERROR tier
+  (the owner's split-by-case ruling): ERR-037 refuses it, ungated, in any
+  XTI field, and gated or not in a host FQDN, an intermediate field, a
+  mirror, the DNS question or a hash. A capture not written to the
+  observer is a payload token, which the linter does not see at all, so
+  keep both out of every XTI field by review.
+- On the CEF form, where `devname` is a parsed dataset column, it is the
+  warning tier: ERR-037 refuses it, gated or not, in a host FQDN, an
+  intermediate field, a mirror, the DNS question or a hash, and WARN-062
+  asks about it in a source or target address until it is gated or the
+  header declares a resident agent, which a firewall never is. The appliance is a party
+only in the roles that law names: the target of a login, command or
+configuration change INTO it (walkthrough 07 pads `xdm.target.ipv4` with
+`""` and names the device in `xdm.target.resource.name`); the source of a
+connection it initiates (G2); or its own interface, named by a payload
+token, as an endpoint of a flow or tunnel record, such as the local gateway
+of an IPsec tunnel record (G3) -- each gated on that record class at the
+assignment.
 Putting `devid` in `xdm.source.host.device_id` conflates the firewall
 with one end of the flow it is reporting, and every flow through that
 appliance then claims the same source device.

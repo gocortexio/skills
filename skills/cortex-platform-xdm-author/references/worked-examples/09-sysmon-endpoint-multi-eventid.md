@@ -58,7 +58,10 @@ filter
     tmp_details     = json_extract_scalar(_raw_log, "$.event_data.Details"),
     tmp_reg_type    = json_extract_scalar(_raw_log, "$.event_data.EventType")
 | alter
-    tmp_il = lowercase(to_string(tmp_integrity))
+    tmp_il = lowercase(to_string(tmp_integrity)),
+    tmp_is_create = if(tmp_eid = 1, "yes"),
+    tmp_sha256 = lowercase(arrayindex(regextract(to_string(tmp_hashes), "SHA256=([0-9A-Fa-f]{64})"), 0)),
+    tmp_md5 = lowercase(arrayindex(regextract(to_string(tmp_hashes), "MD5=([0-9A-Fa-f]{32})"), 0))
 | alter
     xdm.event.type = tmp_channel,
     xdm.event.id = to_string(tmp_eid),
@@ -76,16 +79,18 @@ filter
     xdm.source.process.command_line = tmp_cmd,
     xdm.source.process.pid = to_integer(to_number(tmp_pid)),
     xdm.source.process.parent_id = tmp_ppid,
-    xdm.source.process.executable.sha256 = arrayindex(regextract(to_string(tmp_hashes), "SHA256=([0-9A-Fa-f]{64})"), 0),
-    xdm.source.process.executable.md5 = arrayindex(regextract(to_string(tmp_hashes), "MD5=([0-9A-Fa-f]{32})"), 0),
+    xdm.source.process.executable.sha256 = if(tmp_is_create != null, tmp_sha256),
+    xdm.source.process.executable.md5 = if(tmp_is_create != null, tmp_md5),
+    xdm.target.process.executable.sha256 = if(tmp_is_create != null, tmp_sha256),
+    xdm.target.process.executable.md5 = if(tmp_is_create != null, tmp_md5),
     xdm.source.process.integrity_level = if(
         tmp_il contains "untrusted", 0,
         tmp_il contains "low", 1,
         tmp_il contains "medium", 2,
         tmp_il contains "high", 3,
         tmp_il contains "system", 4),
-    xdm.source.user.username = arrayindex(regextract(to_string(tmp_user), "\\\\([^\\\\]+)$"), 0),
-    xdm.source.user.domain = arrayindex(regextract(to_string(tmp_user), "^([^\\\\]+)\\\\"), 0),
+    xdm.source.user.username = arrayindex(regextract(to_string(tmp_user), "\\([^\\]+)$"), 0),
+    xdm.source.user.domain = arrayindex(regextract(to_string(tmp_user), "^([^\\]+)\\"), 0),
     xdm.target.registry.key = tmp_target_obj,
     xdm.target.registry.value = tmp_details,
     xdm.event.outcome_reason = tmp_reg_type,
@@ -123,7 +128,20 @@ filter
   and the process name is the last path segment; never assign the
   `xdm.source.process.executable` parent (typed Number).
 - Hashes from one blob. Sysmon packs every algorithm into a single `Hashes`
-  string (`MD5=...,SHA256=...`); `regextract` pulls each out by its label.
+  string (`MD5=...,SHA256=...`); `regextract` pulls each out by its label,
+  and `lowercase()` gives every hash one letter case (the normalisation in
+  [xti-mapping.md](../xti-mapping.md)).
+- The created process's image hash on BOTH sides, and on EventID 1 only. On
+  EventID 1 the new process is the source, so its hash stays on
+  `xdm.source.process.executable.*`, and it is ALSO written to
+  `xdm.target.process.executable.*`, because Extended Threat Intelligence
+  reads process hashes on the target only (owner decision O8; see actor vs
+  target in [process-mapping.md](../process-mapping.md)). Both are gated on
+  the process-create class `tmp_is_create`, because the rule already takes
+  every EventID -- EventID 7 falls to the catch-all -- and only on EventID 1
+  is `Hashes` the process image's. On 6 and 7 it is a driver's or a loaded
+  image's (`xdm.target.module.*`, when the rule grows to model them), on 23,
+  26 and 29 a file's (`xdm.target.file.*`), and the catch-all writes no hash.
 - Integrity level is an integer. `xdm.*.process.integrity_level` is a Number,
   so the Windows integrity word maps to 0..4 -- never an `XDM_CONST` token.
 - `DOMAIN\user` split. The `User` field is `DOMAIN\name`; `regextract` splits
@@ -154,7 +172,8 @@ NOT MAPPED
 [ ] event.tags blank (no process story tag); recognised records NOT catch-alled
 [ ] unhandled EventID -> GOCORTEX_UNMODELLED with the REVIEW UNMODELLED query
 [ ] image mapped to executable.path leaf, never the Number parent
-[ ] SHA256/MD5 pulled from the single Hashes blob by label
+[ ] SHA256/MD5 pulled from the single Hashes blob by label, lower-cased
+[ ] the image hash on EventID 1 only, on source AND target.process.executable (XTI reads the target)
 [ ] integrity_level is a 0..4 integer, not a constant
 [ ] DOMAIN\user split; proven with verify_rule.py on EventID 1 and 13
 ```

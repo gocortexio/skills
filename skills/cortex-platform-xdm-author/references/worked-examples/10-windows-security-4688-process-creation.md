@@ -65,9 +65,18 @@ filter
 
 ## Key decisions worth copying
 
-- The new process is the source. 4688 records the process that was created;
-  map it to `xdm.source.process.*` (matching the Sysmon convention). The
+- The new process is the source. 4688 records the process that was created,
+  and its creator only as `ParentProcessName`, so it is the first
+  process-create shape in [process-mapping.md](../process-mapping.md) (actor
+  vs target): map it to `xdm.source.process.*`, the bundle's convention and
+  the one walkthrough 9 follows for Sysmon. Upstream's own 4688 rule puts the
+  new process on the target instead, so this is a choice, not a citation. The
   subject account that created it is `xdm.source.user.*`.
+- No image hash. 4688 carries none, so nothing goes to
+  `xdm.target.process.executable.*`. A process-create source that does carry
+  one writes it there as well as on the source, because Extended Threat
+  Intelligence reads process hashes on the target only (owner decision O8;
+  walkthrough 9 shows it).
 - Subject user is pre-split. Unlike Sysmon's `DOMAIN\user`, 4688 provides
   `SubjectUserName` and `SubjectDomainName` as separate fields -- map each
   directly, no regex split.

@@ -29,6 +29,11 @@ Scan this list before emitting any rule. Most of these are caught by `scripts/li
 
 Unused intermediaries are BLOCKING (not warnings). Every non-underscore field extracted in an `alter` block MUST be referenced in a subsequent `xdm.*` assignment (directly or transitively). "Data Model Rules contains unused fields" is a hard block on both `_raw` and `_gc_raw` datasets.
 
+The "Self-referencing XDM field" row is about an `xdm.*` target that reads itself in a MODEL rule, which Cortex rejects (ERR-011). It is not a rule about every `alter`, and two neighbouring shapes are different rules:
+
+- Reading a SIBLING that the same `alter` introduces is idiom (xi) in [parser-idioms.md](parser-idioms.md): Cortex evaluates the targets of one stage in parallel, so the sibling does not exist yet. ERR-024 reports it where the sibling is a `tmp_` or `xdm.*` name; a bare name is read past, which is one more reason temps take the `tmp_` prefix.
+- A non-XDM column reassigned in place from its own earlier value, `source_ipv4 = coalesce(source_ipv4, port_probe_remote_ipv4)`, is accepted in a MODEL rule. Worked example 02 does it, and upstream modelling rules ship it. Another validator refusing that shape in another kind of query is that validator's rule, not this one.
+
 ## Non-existent XDM paths
 
 These look plausible but are NOT in the schema. They cause validation errors or IDE internal errors.
@@ -51,12 +56,12 @@ For each mapping in your draft rule, verify the XDM path exists in [xdm-schema.m
 
 ### `xdm.target.host.*` vs `xdm.target.resource.*`
 
-- `xdm.target.host.hostname` -- a named device or asset: a server name, an endpoint, an OT / ICS asset such as `asset=PLC-17`. A host has an IP, so also emit `xdm.target.host.ipv4_addresses` when the IP is known (WARN-038).
+- `xdm.target.host.hostname` -- a named device or asset: a server name, an endpoint, an OT / ICS asset such as `asset=PLC-17`. A host has an IP, so also emit `xdm.target.host.ipv4_addresses` when the IP is known (WARN-038) -- unless the host is the device that wrote the record, whose address goes to no XTI-matched field (the observer law in [hard-rules.md](hard-rules.md)).
 - `xdm.target.resource.name` -- a cloud or platform resource: an S3 bucket, a VM id, a Kubernetes object.
 
 A physical or named asset is a host, not a resource. Do NOT route an OT asset name into `xdm.target.resource.*`; that field is for cloud resources. The same split applies on the `source` and `intermediate` sides.
 
-AUTHENTICATION EVENTS ARE THE EXCEPTION, and it is a deliberate one. On an authentication event `xdm.target.resource.name` is MANDATORY and carries whatever the principal authenticated to -- a cloud resource, an application, a named host, or a bare address. It is set IN ADDITION to the type-correct field, so the split above still holds: the router keeps `xdm.target.host.hostname` and gains `xdm.target.resource.name` as well. This is a house convention that supersedes the cloud-only reading for this one event class; see [house-conventions.md](house-conventions.md) for the reason and [authentication-mapping.md](authentication-mapping.md) for the derivation.
+AUTHENTICATION EVENTS ARE THE EXCEPTION, and it is a deliberate one. On an authentication event `xdm.target.resource.name` is MANDATORY and carries whatever the principal authenticated to -- a cloud resource, an application, a named host, or a bare address. It is set IN ADDITION to the type-correct field when the target is a party other than the device that wrote the record, so the split above still holds. When the target IS that device -- a router logged INTO -- the router's identity goes to `xdm.target.resource.name` (its name, or its address when it has no name) and `xdm.target.host.hostname` on that record class, and its address goes to neither `xdm.target.ipv4`, which is `""`, nor `xdm.target.host.ipv4_addresses` (the observer law, O6). This is a house convention that supersedes the cloud-only reading for this one event class; see [house-conventions.md](house-conventions.md) for the reason and [authentication-mapping.md](authentication-mapping.md) for the derivation.
 
 ### `xdm.target.resource.name` vs `xdm.target.application.name`
 
@@ -176,22 +181,39 @@ describes, and that is the one thing that decides whether the advice
 applies.
 
 `xdm.target.*` is not one object per record. On a device that both emits
-telemetry and forwards traffic, the target of the FLOW and the target of
-the LOG RECORD are routinely different hosts:
+telemetry and forwards traffic, the device that EMITTED the record and the
+target of the FLOW are different hosts, and only one of them is a party.
+This shape, which this page showed until 2.19.0 as the case where the
+companion advisory does not apply, is itself a DEFECT:
 
 ```
-// the syslog HOSTNAME field -- the device that EMITTED the record
+// DEFECT: the syslog HOSTNAME field -- the device that EMITTED the record
 xdm.target.host.hostname = tmp_syslog_host,
 // the destination inside the firewall flow tuple -- some other host
 xdm.target.ipv4 = tmp_fw_dip,
 ```
 
-A checker sees a hostname, an address, and no `ipv4_addresses`
-companion, and suggests adding one. Doing so would assert that the
-firewall's own host record carries whatever address the traffic happened
-to be going to. That value is populated, non-empty and not the sentinel,
-so it passes every count-based check, and every host-based correlation
-join would silently use it.
+The firewall is not a party to the flow it reports. Its name belongs in
+`xdm.observer.name` only, and the target host fields belong to the host the
+destination address names. Written as above, the target "host" is two hosts
+at once, and the name is one companion step from `xdm.target.host.fqdn`
+(the hostname / FQDN mirror in
+[transformation-patterns.md](transformation-patterns.md)), a field Extended
+Threat Intelligence matches, where the observer law in
+[hard-rules.md](hard-rules.md) forbids an observer-derived name gated or not,
+and ERR-037 refuses it. The device is a party only in the roles that law
+names: the target of a login, command or configuration change INTO it,
+whose identity then goes to `xdm.target.resource.name`; the source of a
+connection it initiates (G2); or its own interface, named by a payload
+token, as an endpoint of a flow or tunnel record (G3) -- each gated on that
+record class at the assignment. The envelope host is never the G3 value.
+
+A checker that sees a hostname, an address, and no `ipv4_addresses`
+companion suggests adding one. Doing so would assert that the firewall's
+own host record carries whatever address the traffic happened to be going
+to. That value is populated, non-empty and not the sentinel, so it passes
+every count-based check, and every host-based correlation join would
+silently use it.
 
 This is the fourth failure mode -- a plausible but WRONG value --
 arriving through a linter recommendation. It is the most dangerous route

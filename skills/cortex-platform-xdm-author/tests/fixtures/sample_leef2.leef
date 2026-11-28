@@ -1,0 +1,2 @@
+LEEF:2.0|ExampleCo|ExampleGW|1.0|4001|^|src=192.0.2.10^dst=198.51.100.20^srcPort=51544^dstPort=443^usrName=alice smith^proto=6
+LEEF:2.0|ExampleCo|ExampleGW|1.0|4002|x5E|src=192.0.2.11^dst=198.51.100.21^srcPort=40122^dstPort=53^usrName=bob^proto=17

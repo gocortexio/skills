@@ -71,9 +71,9 @@ filter
     xdm.source.port = to_integer(to_number(tmp_src_port)),
     xdm.target.ipv4 = tmp_dst_ip
 ;''',
-        'action=accept src=10.0.0.5:51000 dst=93.184.216.34:443 proto=tcp',
+        'action=accept src=10.0.0.5:51000 dst=203.0.113.34:443 proto=tcp',
         {"xdm.source.ipv4": "10.0.0.5", "xdm.source.port": 51000,
-         "xdm.target.ipv4": "93.184.216.34"},
+         "xdm.target.ipv4": "203.0.113.34"},
     ),
     "cef": (
         r'''[MODEL: dataset=vendor_cef_raw]
@@ -189,12 +189,12 @@ filter
         tmp_sros_sev = "CLEARED", XDM_CONST.LOG_LEVEL_INFORMATIONAL,
         tmp_sros_sev = "INDETERMINATE", XDM_CONST.LOG_LEVEL_INFORMATIONAL)
 ;''',
-        '<187>Jul 30 23:25:20 172.20.209.230 host-4746bb28: 18249532 vprn170 USER-MINOR-cli_user_login-2001 [user_575b9419]:  User from 172.25.220.157 logged in',
+        '<187>Jun 11 23:25:20 172.22.204.39 host-c9a8d4eb: 18249532 vprn341 USER-MINOR-cli_user_login-2001 [user_2be343fb]:  User from 172.21.22.139 logged in',
         {"xdm.event.original_event_type": "USER-cli_user_login",
          "xdm.event.id": "2001",
-         "xdm.source.user.username": "user_575b9419",
-         "xdm.source.user.upn": "user_575b9419@localhost",
-         "xdm.observer.name": "vprn170"},
+         "xdm.source.user.username": "user_2be343fb",
+         "xdm.source.user.upn": "user_2be343fb@localhost",
+         "xdm.observer.name": "vprn341"},
     ),
     "ios_bracket": (
         r'''[MODEL: dataset=vendor_ios_raw]
@@ -270,6 +270,183 @@ filter
         {"xdm.observer.name": "wlc-mgmt.example.net",
          "xdm.event.original_event_type": "APF-6-USER_NAME_CREATED",
          "xdm.source.host.mac_addresses": ["3e:a8:8d:20:d1:1e"]},
+    ),
+    "urlhost": (
+        r'''[MODEL: dataset=vendor_proxy_raw]
+filter
+    _raw_log != null
+| alter
+    tmp_method = arrayindex(regextract(_raw_log, "\bmethod=(\S+)"), 0),
+    tmp_url = arrayindex(regextract(_raw_log, "\burl=(\S+)"), 0),
+    tmp_host = arrayindex(regextract(_raw_log, "\bhost=(\S+)"), 0),
+    tmp_sni = arrayindex(regextract(_raw_log, "\bsni=(\S+)"), 0)
+| alter
+    // The host, in precedence: the vendor's host field, less any port and
+    // never a placeholder with no letter or digit ("-"); a CONNECT's
+    // host:port, on a CONNECT only; the host of an absolute URL, after any
+    // userinfo. A name or an IPv4 address ends at a port, a path, a query
+    // or a fragment; an IPv6 literal keeps its brackets until the next stage.
+    tmp_req_raw = coalesce(
+        arrayindex(regextract(tmp_host, "^(\[[0-9A-Fa-f:.]+\]|[^\[\]:/?#@\s]*[A-Za-z0-9][^\[\]:/?#@\s]*)(?::\d*)?$"), 0),
+        if(tmp_method = "CONNECT", arrayindex(regextract(tmp_url, "^(\[[0-9A-Fa-f:.]+\]|[^\[\]:/?#@\s]+):\d+$"), 0)),
+        arrayindex(regextract(tmp_url, "^[A-Za-z][A-Za-z0-9+.\-]*://(?:[^/?#\s]*@)?(\[[0-9A-Fa-f:.]+\]|[^\[\]:/?#@\s]+)"), 0))
+| alter
+    tmp_req_bare = ltrim(rtrim(tmp_req_raw, "]"), "[")
+| alter
+    // One spelling (O10): no trailing root dot, the letter case as written.
+    tmp_req_host = if(tmp_req_bare = ".", tmp_req_bare, rtrim(tmp_req_bare, "."))
+| alter
+    // A name is ASCII letters, digits, '.', '_' and '-' with a letter among
+    // them, and never an address form: a last label all digits, or 0x and
+    // hex digits, is an address to a browser. The SNI a client sent names
+    // the host only where the request named none.
+    tmp_req_name = coalesce(
+        if(tmp_req_host ~= "^[A-Za-z0-9._-]*[A-Za-z][A-Za-z0-9._-]*$" and tmp_req_host !~= "(?:^|\.)(?:[0-9]+|0[xX][0-9A-Fa-f]*)$", tmp_req_host),
+        if(tmp_sni ~= "^[A-Za-z0-9._-]*[A-Za-z][A-Za-z0-9._-]*$" and tmp_sni !~= "(?:^|\.)(?:[0-9]+|0[xX][0-9A-Fa-f]*)$", tmp_sni))
+| alter
+    xdm.network.http.url = tmp_url,
+    xdm.network.http.domain = tmp_req_name,
+    xdm.target.host.fqdn = if(tmp_req_name ~= "[A-Za-z0-9_-]\.[A-Za-z0-9_-]", tmp_req_name),
+    xdm.target.ipv4 = if(tmp_req_host ~= "^\d{1,3}(?:\.\d{1,3}){3}$", tmp_req_host),
+    xdm.target.ipv6 = if(tmp_req_host ~= ":", tmp_req_host)
+;''',
+        'proxy: method=GET url=http://user:pass@www.example.com:8443/a?b=1',
+        {"xdm.network.http.domain": "www.example.com",
+         "xdm.target.host.fqdn": "www.example.com",
+         "xdm.target.ipv4": None, "xdm.target.ipv6": None},
+    ),
+    "semicolon_kv": (
+        r'''[MODEL: dataset=vendor_semicolon_kv_raw]
+filter
+    _raw_log != null
+| alter
+    tmp_src = trim(replace(arrayindex(regextract(_raw_log, "^(?:(?:[=:]\s*\"(?:[^\"]|\"\")*\"(?:\s+\"(?:[^\"]|\"\")*\")*|[=:]\s*[^\"\s=:](?:\s*\"+)?|[=:]\s*[=:](?:\s*\"(?:[^\"]|\"\")*\"(?:\s+\"(?:[^\"]|\"\")*\")*)?|[^\"=:]|[^=:\s\"]\s*\"+|^\"+)*?(?:[=:]\s*)?;\s*|(?:\"?(?:[^=\"]|\[[^\]=]*(?:=\"[^\"]*\"[^\]=]*)+\])*?[^\w.=-])?)src=((?:\"(?:[^\"]|\"\")*\")?.*?)(?:(?:;\s*)+[A-Za-z_][\w.-]*(?: [A-Za-z_][\w.-]*)*=|;?\s*$)"), 0), "\"", "")),
+    tmp_user = trim(replace(arrayindex(regextract(_raw_log, "^(?:(?:[=:]\s*\"(?:[^\"]|\"\")*\"(?:\s+\"(?:[^\"]|\"\")*\")*|[=:]\s*[^\"\s=:](?:\s*\"+)?|[=:]\s*[=:](?:\s*\"(?:[^\"]|\"\")*\"(?:\s+\"(?:[^\"]|\"\")*\")*)?|[^\"=:]|[^=:\s\"]\s*\"+|^\"+)*?(?:[=:]\s*)?;\s*|(?:\"?(?:[^=\"]|\[[^\]=]*(?:=\"[^\"]*\"[^\]=]*)+\])*?[^\w.=-])?)user=((?:\"(?:[^\"]|\"\")*\")?.*?)(?:(?:;\s*)+[A-Za-z_][\w.-]*(?: [A-Za-z_][\w.-]*)*=|;?\s*$)"), 0), "\"", "")),
+    tmp_msg = trim(replace(arrayindex(regextract(_raw_log, "^(?:(?:[=:]\s*\"(?:[^\"]|\"\")*\"(?:\s+\"(?:[^\"]|\"\")*\")*|[=:]\s*[^\"\s=:](?:\s*\"+)?|[=:]\s*[=:](?:\s*\"(?:[^\"]|\"\")*\"(?:\s+\"(?:[^\"]|\"\")*\")*)?|[^\"=:]|[^=:\s\"]\s*\"+|^\"+)*?(?:[=:]\s*)?;\s*|(?:\"?(?:[^=\"]|\[[^\]=]*(?:=\"[^\"]*\"[^\]=]*)+\])*?[^\w.=-])?)msg=((?:\"(?:[^\"]|\"\")*\")?.*?)(?:(?:;\s*)+[A-Za-z_][\w.-]*(?: [A-Za-z_][\w.-]*)*=|;?\s*$)"), 0), "\"", ""))
+| alter
+    xdm.source.ipv4 = tmp_src,
+    xdm.source.user.username = tmp_user,
+    xdm.event.description = tmp_msg
+;''',
+        'src=192.0.2.1;user=""alice"";msg="Login; accepted";action=allow',
+        {"xdm.source.ipv4": "192.0.2.1", "xdm.source.user.username": "alice",
+         "xdm.event.description": "Login; accepted"},
+    ),
+    "colon_kv": (
+        r'''[MODEL: dataset=vendor_colon_kv_raw]
+filter
+    _raw_log != null
+| alter
+    tmp_src = trim(replace(arrayindex(regextract(_raw_log, "^(?:(?:[=:]\s*\"(?:[^\"]|\"\")*\"(?:\s+\"(?:[^\"]|\"\")*\")*|[=:]\s*[^\"\s=:](?:\s*\"+)?|[=:]\s*[=:](?:\s*\"(?:[^\"]|\"\")*\"(?:\s+\"(?:[^\"]|\"\")*\")*)?|[^\"=:]|[^=:\s\"]\s*\"+|^\"+)*?(?:[=:]\s*)?;\s*|(?:[=:]\s*\"(?:[^\"]|\"\")*\"(?:\s+\"(?:[^\"]|\"\")*\")*|[=:]\s*[^\"\s=:;](?:\s*\"+)?|[=:]\s*[=:](?:\s*\"(?:[^\"]|\"\")*\"(?:\s+\"(?:[^\"]|\"\")*\")*)?|[^\"=:;]|[^=:\s\";]\s*\"+|^\"+)*?(?:^|[^\w.-]))src\s*:((?:\s+(?:\"(?:[^\"]|\"\")*\")?|\"(?:[^\"]|\"\")*\")(?:\[[^\]]*\]|[^\"\]]|\")*?|)(?:(?:;\s*)+[A-Za-z_][\w.-]*:(?:\s|\"|;|$)|\s*[\]]|;?\s*$)"), 0), "\"", "")),
+    tmp_dst = trim(replace(arrayindex(regextract(_raw_log, "^(?:(?:[=:]\s*\"(?:[^\"]|\"\")*\"(?:\s+\"(?:[^\"]|\"\")*\")*|[=:]\s*[^\"\s=:](?:\s*\"+)?|[=:]\s*[=:](?:\s*\"(?:[^\"]|\"\")*\"(?:\s+\"(?:[^\"]|\"\")*\")*)?|[^\"=:]|[^=:\s\"]\s*\"+|^\"+)*?(?:[=:]\s*)?;\s*|(?:[=:]\s*\"(?:[^\"]|\"\")*\"(?:\s+\"(?:[^\"]|\"\")*\")*|[=:]\s*[^\"\s=:;](?:\s*\"+)?|[=:]\s*[=:](?:\s*\"(?:[^\"]|\"\")*\"(?:\s+\"(?:[^\"]|\"\")*\")*)?|[^\"=:;]|[^=:\s\";]\s*\"+|^\"+)*?(?:^|[^\w.-]))dst\s*:((?:\s+(?:\"(?:[^\"]|\"\")*\")?|\"(?:[^\"]|\"\")*\")(?:\[[^\]]*\]|[^\"\]]|\")*?|)(?:(?:;\s*)+[A-Za-z_][\w.-]*:(?:\s|\"|;|$)|\s*[\]]|;?\s*$)"), 0), "\"", "")),
+    tmp_rule = trim(replace(arrayindex(regextract(_raw_log, "^(?:(?:[=:]\s*\"(?:[^\"]|\"\")*\"(?:\s+\"(?:[^\"]|\"\")*\")*|[=:]\s*[^\"\s=:](?:\s*\"+)?|[=:]\s*[=:](?:\s*\"(?:[^\"]|\"\")*\"(?:\s+\"(?:[^\"]|\"\")*\")*)?|[^\"=:]|[^=:\s\"]\s*\"+|^\"+)*?(?:[=:]\s*)?;\s*|(?:[=:]\s*\"(?:[^\"]|\"\")*\"(?:\s+\"(?:[^\"]|\"\")*\")*|[=:]\s*[^\"\s=:;](?:\s*\"+)?|[=:]\s*[=:](?:\s*\"(?:[^\"]|\"\")*\"(?:\s+\"(?:[^\"]|\"\")*\")*)?|[^\"=:;]|[^=:\s\";]\s*\"+|^\"+)*?(?:^|[^\w.-]))rule\s*:((?:\s+(?:\"(?:[^\"]|\"\")*\")?|\"(?:[^\"]|\"\")*\")(?:\[[^\]]*\]|[^\"\]]|\")*?|)(?:(?:;\s*)+[A-Za-z_][\w.-]*:(?:\s|\"|;|$)|\s*[\]]|;?\s*$)"), 0), "\"", ""))
+| alter
+    xdm.source.ipv4 = tmp_src,
+    xdm.target.ipv4 = tmp_dst,
+    xdm.network.rule = tmp_rule
+;''',
+        "<134>Nov 27 10:00:01 gw01 ExampleGW: 27Nov2026 10:00:01 accept gw01 "
+        "rule: 9; src: 192.0.2.10; dst: 198.51.100.20; proto: tcp;",
+        {"xdm.source.ipv4": "192.0.2.10", "xdm.target.ipv4": "198.51.100.20",
+         "xdm.network.rule": "9"},
+    ),
+    "semicolon_positional": (
+        r'''[MODEL: dataset=vendor_semicolon_positional_raw]
+filter
+    _raw_log != null
+| alter
+    tmp_src = trim(replace(arrayindex(regextract(_raw_log, "^(?:(?:\s*\"(?:[^\"]|\"\")*\"[^;]*|\s*(?:[^\s\";][^;]*)?);){1}((?:\s*\"(?:[^\"]|\"\")*\"[^;]*|\s*(?:[^\s\";][^;]*)?))"), 0), "\"", "")),
+    tmp_user = trim(replace(arrayindex(regextract(_raw_log, "^(?:(?:\s*\"(?:[^\"]|\"\")*\"[^;]*|\s*(?:[^\s\";][^;]*)?);){2}((?:\s*\"(?:[^\"]|\"\")*\"[^;]*|\s*(?:[^\s\";][^;]*)?))"), 0), "\"", "")),
+    tmp_msg = trim(replace(arrayindex(regextract(_raw_log, "^(?:(?:\s*\"(?:[^\"]|\"\")*\"[^;]*|\s*(?:[^\s\";][^;]*)?);){3}((?:\s*\"(?:[^\"]|\"\")*\"[^;]*|\s*(?:[^\s\";][^;]*)?))"), 0), "\"", ""))
+| alter
+    xdm.source.ipv4 = tmp_src,
+    xdm.source.user.username = tmp_user,
+    xdm.event.description = tmp_msg
+;''',
+        '2026-11-27T10:00:00;192.0.2.1;alice;"Login; accepted";allow',
+        {"xdm.source.ipv4": "192.0.2.1", "xdm.source.user.username": "alice",
+         "xdm.event.description": "Login; accepted"},
+    ),
+    # Recipe 18 (2.23.0).
+    'field_id': (
+        r'''[MODEL: dataset=vendor_field_id_raw]
+filter
+    _raw_log != null
+| alter
+    tmp_src = trim(replace(arrayindex(regextract(_raw_log, "(?:^|[;:\s-])SrcIPAddr(?:\(1\d{3}\))?\s*=\s*(\{[^}]*\}|[^;]*?)\s*(?:;|-[A-Za-z][A-Za-z0-9_]+(?:\(1\d{3}\))?\s*=|$)"), 0), "\"", "")),
+    tmp_dst = trim(replace(arrayindex(regextract(_raw_log, "(?:^|[;:\s-])DstIPAddr(?:\(1\d{3}\))?\s*=\s*(\{[^}]*\}|[^;]*?)\s*(?:;|-[A-Za-z][A-Za-z0-9_]+(?:\(1\d{3}\))?\s*=|$)"), 0), "\"", "")),
+    tmp_user = trim(replace(arrayindex(regextract(_raw_log, "(?:^|[;:\s-])UserName(?:\(1\d{3}\))?\s*=\s*(\{[^}]*\}|[^;]*?)\s*(?:;|-[A-Za-z][A-Za-z0-9_]+(?:\(1\d{3}\))?\s*=|$)"), 0), "\"", ""))
+| alter
+    xdm.source.ipv4 = tmp_src,
+    xdm.target.ipv4 = tmp_dst,
+    xdm.source.user.username = tmp_user
+;''',
+        '<188>Nov 27 10:16:44 2026 fw-edge-01 %%10IPS/4/IPS_IPV4_INTERZONE:-Context=1;Protocol(1001)=TCP;SrcIPAddr(1003)=192.0.2.44;DstIPAddr(1007)=198.51.100.80;UserName(1113)=jbloggs;Action(1053)=Reset;',
+        {'xdm.source.ipv4': '192.0.2.44', 'xdm.target.ipv4': '198.51.100.80', 'xdm.source.user.username': 'jbloggs'},
+    ),
+    # Recipe 18 (2.23.0).
+    'tight_colon': (
+        r'''[MODEL: dataset=vendor_tight_colon_raw]
+filter
+    _raw_log != null
+| alter
+    tmp_user = trim(replace(arrayindex(regextract(_raw_log, "(?:^|;|[\])]:?)USER:(.*?)(?:;[A-Za-z][A-Za-z0-9_]+(?: [A-Za-z][A-Za-z0-9_]+)?:|;?\s*$)"), 0), "\"", "")),
+    tmp_ip = trim(replace(arrayindex(regextract(_raw_log, "(?:^|;|[\])]:?)IPADDRESS:(.*?)(?:;[A-Za-z][A-Za-z0-9_]+(?: [A-Za-z][A-Za-z0-9_]+)?:|;?\s*$)"), 0), "\"", "")),
+    tmp_result = trim(replace(arrayindex(regextract(_raw_log, "(?:^|;|[\])]:?)RESULT:(.*?)(?:;[A-Za-z][A-Za-z0-9_]+(?: [A-Za-z][A-Za-z0-9_]+)?:|;?\s*$)"), 0), "\"", ""))
+| alter
+    xdm.source.user.username = tmp_user,
+    xdm.source.ipv4 = tmp_ip,
+    xdm.event.outcome_reason = tmp_result
+;''',
+        '<190>Nov 27 10:15:02 SW-ACC-01 %%01CM/5/USER_ACCESSRESULT(s)[0]:DEVICEMAC:0000-5e00-5301;DEVICENAME:SW-ACC-01;USER:alice;MAC:0000-5e00-53a1;IPADDRESS:192.0.2.21;RESULT:Authentication success;CIB ID:2148;',
+        {'xdm.source.user.username': 'alice', 'xdm.source.ipv4': '192.0.2.21', 'xdm.event.outcome_reason': 'Authentication success'},
+    ),
+    # Recipe 18 (2.23.0).
+    'json_body': (
+        r'''[MODEL: dataset=vendor_json_body_raw]
+filter
+    _raw_log != null
+| alter
+    tmp_call_id = json_extract_scalar(arrayindex(regextract(_raw_log, "(?:^|[^\w.-])jsonCdr\s*=\s*(\{.*\})"), 0), "$.callId"),
+    tmp_reason = json_extract_scalar(arrayindex(regextract(_raw_log, "(?:^|[^\w.-])jsonCdr\s*=\s*(\{.*\})"), 0), "$.sipTerminationReasonDesc")
+| alter
+    xdm.network.session_id = tmp_call_id,
+    xdm.event.outcome_reason = tmp_reason
+;''',
+        '<142>Nov 27 10:15:51 arm-router-01 jsonCdr={"seq":102,"cdrReportType":"CALL_END","callId":"7-31337@198.51.100.20","path":"Leg=[nodeId=1, callId=x]","sipTerminationReasonDesc":"Normal call clearing"}',
+        {'xdm.network.session_id': '7-31337@198.51.100.20', 'xdm.event.outcome_reason': 'Normal call clearing'},
+    ),
+    # Recipe 18 (2.23.0).
+    'pipe_table': (
+        r'''[MODEL: dataset=vendor_pipe_table_raw]
+filter
+    _raw_log != null
+| alter
+    tmp_call_id = trim(arrayindex(regextract(_raw_log, "\|(?:[^|]*\|){2}([^|]*)"), 0)),
+    tmp_src = trim(arrayindex(regextract(_raw_log, "\|(?:[^|]*\|){5}([^|]*)"), 0)),
+    tmp_dst = trim(arrayindex(regextract(_raw_log, "\|(?:[^|]*\|){7}([^|]*)"), 0))
+| alter
+    xdm.network.session_id = tmp_call_id,
+    xdm.source.ipv4 = tmp_src,
+    xdm.target.ipv4 = tmp_dst
+;''',
+        '<134>Nov 27 10:15:51 192.0.2.30 [S=1202] |CALL_END |SBC |8c41d2f07a9b3e15@198.51.100.20 |5521873904|LCL |198.51.100.20 |5060 |203.0.113.7 |5060 |UDP |',
+        {'xdm.network.session_id': '8c41d2f07a9b3e15@198.51.100.20', 'xdm.source.ipv4': '198.51.100.20', 'xdm.target.ipv4': '203.0.113.7'},
+    ),
+    # Recipe 18 (2.23.0).
+    'hash_positional': (
+        r'''[MODEL: dataset=vendor_hash_positional_raw]
+filter
+    _raw_log != null
+| alter
+    tmp_call_id = trim(replace(arrayindex(regextract(_raw_log, "^((?:\s*\"(?:[^\"]|\"\")*\"[^#]*|\s*(?:[^\s\"#][^#]*)?))"), 0), "\"", "")),
+    tmp_reason = trim(replace(arrayindex(regextract(_raw_log, "^(?:(?:\s*\"(?:[^\"]|\"\")*\"[^#]*|\s*(?:[^\s\"#][^#]*)?)#){10}((?:\s*\"(?:[^\"]|\"\")*\"[^#]*|\s*(?:[^\s\"#][^#]*)?))"), 0), "\"", ""))
+| alter
+    xdm.network.session_id = tmp_call_id,
+    xdm.event.outcome_reason = tmp_reason
+;''',
+        '4b2a9c1e-7d30-4f8a-9e21-0c5d6b7a8f01#<sip:msml@192.0.2.40>;tag=a91c3f20-0b7e#<sip:4401@198.51.100.20>;tag=Qx7#2026-11-27T10:15:02-0500#2026-11-27T10:15:03-0500#2026-11-27T10:15:45-0500#Zk3Tq9Vw1a#INBOUND#network#SIP#"800 Bye #2"#sip:msml@192.0.2.40#800',
+        {'xdm.network.session_id': '4b2a9c1e-7d30-4f8a-9e21-0c5d6b7a8f01', 'xdm.event.outcome_reason': '800 Bye #2'},
     ),
 }
 
@@ -409,12 +586,12 @@ class TestExtractionRecipes(unittest.TestCase):
         self.assertEqual(
             _verify.evaluate_rule(rule, {"_raw_log": body_named})
             .get("xdm.source.user.username"),
-            "user_575b9419",
+            "user_2be343fb",
         )
         self.assertEqual(
             _verify.evaluate_rule(rule, {"_raw_log": subject_only})
             .get("xdm.source.user.username"),
-            "user_575b9419",
+            "user_2be343fb",
         )
         # A routing-protocol MD5 failure names a peer, not a principal.
         self.assertIsNone(
@@ -450,7 +627,7 @@ class TestExtractionRecipes(unittest.TestCase):
         self.assertEqual(
             _verify.evaluate_rule(rule, {"_raw_log": lines[0]})
             .get("xdm.observer.name"),
-            "vprn170",
+            "vprn341",
         )
 
     def test_sros_recipe_derives_upn_rather_than_padding_it(self):
@@ -463,8 +640,8 @@ class TestExtractionRecipes(unittest.TestCase):
         for line in SROS_SHAPES.read_text(encoding="utf-8").strip().splitlines()[:2]:
             out = _verify.evaluate_rule(rule, {"_raw_log": line})
             self.assertEqual(
-                out.get("xdm.source.user.upn"), "user_90226669@localhost"
-                if "90226669" in line else "user_575b9419@localhost",
+                out.get("xdm.source.user.upn"), "user_b033c44a@localhost"
+                if "b033c44a" in line else "user_2be343fb@localhost",
             )
             self.assertNotEqual(out.get("xdm.source.user.upn"), "")
 
@@ -495,9 +672,9 @@ class TestExtractionRecipes(unittest.TestCase):
         instead of corrected."""
         rule = RECIPES["sros"][0]
         line = (
-            "<187>Jul 30 23:25:20 172.20.209.230 host-4746bb28: 18249532 "
-            "vprn170 USER-MINOR-cli_user_login-2001 [WIN-DC01$]:  "
-            "User from 172.25.220.157 logged in"
+            "<187>Jun 11 23:25:20 172.22.204.39 host-c9a8d4eb: 18249532 "
+            "vprn341 USER-MINOR-cli_user_login-2001 [WIN-DC01$]:  "
+            "User from 172.21.22.139 logged in"
         )
         out = _verify.evaluate_rule(rule, {"_raw_log": line})
         self.assertEqual(out.get("xdm.source.user.username"), "WIN-DC01$")
@@ -519,6 +696,181 @@ class TestExtractionRecipes(unittest.TestCase):
                 "the doc is the source of truth, so copy it back into "
                 "RECIPES rather than editing around it",
             )
+
+
+class TestSemicolonRecipe(unittest.TestCase):
+    """Recipe 17: one quote-aware capture per field for the three
+    semicolon shapes. Each case is a reading the page claims, proved with
+    VALUES rather than a match count (Recipe 1, "Prove a capture with
+    values")."""
+
+    def _get(self, name, line, path):
+        return _verify.evaluate_rule(RECIPES[name][0], {"_raw_log": line}).get(path)
+
+    def test_spaced_form_reads_without_the_delimiter(self):
+        line = "src=192.0.2.1; user=alice; msg=Login accepted; action=allow;"
+        self.assertEqual(self._get("semicolon_kv", line, "xdm.source.ipv4"), "192.0.2.1")
+        self.assertEqual(self._get("semicolon_kv", line, "xdm.event.description"),
+                         "Login accepted")
+
+    def test_key_is_not_matched_inside_a_longer_key(self):
+        line = "xsrc=198.51.100.9;src=192.0.2.1;user=alice"
+        self.assertEqual(self._get("semicolon_kv", line, "xdm.source.ipv4"), "192.0.2.1")
+
+    def test_empty_value_captures_the_empty_string(self):
+        line = "src=192.0.2.1;user=;msg=x"
+        self.assertEqual(self._get("semicolon_kv", line, "xdm.source.user.username"), "")
+
+    def test_bracketed_colon_form_stops_at_the_closer(self):
+        line = ('<134>Nov 27 10:00:02 gw01 ExampleGW - [action:"Accept"; rule:"12"; '
+                'src:"192.0.2.11"; dst:"198.51.100.21"]')
+        self.assertEqual(self._get("colon_kv", line, "xdm.target.ipv4"), "198.51.100.21")
+        self.assertEqual(self._get("colon_kv", line, "xdm.network.rule"), "12")
+
+    def test_colon_key_is_not_matched_inside_a_longer_key(self):
+        line = ("<134>Nov 27 10:00:03 gw01 ExampleGW: accept gw01 xsrc: 198.51.100.9; "
+                "src: 192.0.2.12; dst: 198.51.100.22;")
+        self.assertEqual(self._get("colon_kv", line, "xdm.source.ipv4"), "192.0.2.12")
+
+    def test_positional_unquoted_row(self):
+        line = "2026-11-27T10:00:01;192.0.2.2;bob;plain;deny"
+        self.assertEqual(self._get("semicolon_positional", line, "xdm.source.user.username"), "bob")
+        self.assertEqual(self._get("semicolon_positional", line, "xdm.event.description"), "plain")
+
+    def test_comma_shape_takes_the_same_pattern(self):
+        # The page says kv-comma takes the same patterns with "," in place
+        # of ";". Hold it to that: a value may then carry spaces.
+        rule = re.sub(
+            r'regextract\(_raw_log, "((?:\\.|[^"\\])*)"\)',
+            lambda m: 'regextract(_raw_log, "' + m.group(1).replace(";", ",") + '")',
+            RECIPES["semicolon_kv"][0].replace("vendor_semicolon_kv_raw", "vendor_comma_kv_raw"),
+        )
+        self.assertNotIn(r"\s*;", rule)
+        line = "src=192.0.2.1,user=alice,msg=Business, and Economy,action=allow"
+        out = _verify.evaluate_rule(rule, {"_raw_log": line})
+        self.assertEqual(out.get("xdm.source.ipv4"), "192.0.2.1")
+        # A comma not followed by a key stays in the value.
+        self.assertEqual(out.get("xdm.event.description"), "Business, and Economy")
+
+    def test_a_key_inside_an_earlier_quoted_value_is_skipped(self):
+        line = 'msg="failed for user=evil";src=192.0.2.1;user=alice'
+        self.assertEqual(self._get("semicolon_kv", line, "xdm.source.user.username"), "alice")
+        self.assertEqual(self._get("semicolon_kv", line, "xdm.event.description"),
+                         "failed for user=evil")
+
+
+class TestUrlHostRecipe(unittest.TestCase):
+    """Recipe 16: the host a web request names, pinned on the URL table the
+    page prints. Each row is (method, url, host field, sni) -> (http.domain,
+    target.host.fqdn, target.ipv4, target.ipv6). Every defect of the regex
+    walkthrough 01 carried until 2.19.0 -- userinfo, an IPv6 literal, a query
+    with no path, a bare path, a single label, a CONNECT to an address, case
+    and a trailing dot -- has a row. Every value is fictional (RFC 2606 /
+    RFC 5737 / RFC 3849)."""
+
+    WWW, FILES, ORG = "www.example.com", "files.example.org", "www.example.org"
+    # A U-label host, written escaped so this file stays ASCII; the page
+    # prints it the same way.
+    ULABEL = "http://b\u00fccher.example/"
+    DISPLAY = {ULABEL: "http://b\\u00fccher.example/"}
+    V4, V6 = "203.0.113.5", "2001:db8::5"
+    TABLE = (
+        # scheme, path, port, userinfo (to the last @), no path, query and
+        # fragment with no path, upper case, trailing dot, punycode
+        (("GET", "http://www.example.com/index.html", None, None), (WWW, WWW, None, None)),
+        (("GET", "https://www.example.com:8443/a/b", None, None), (WWW, WWW, None, None)),
+        (("GET", "http://user:pass@files.example.org/x", None, None), (FILES, FILES, None, None)),
+        (("GET", "http://u:p@ss@files.example.org/", None, None), (FILES, FILES, None, None)),
+        (("GET", "http://www.example.com", None, None), (WWW, WWW, None, None)),
+        (("GET", "http://evil.example.net?x=1", None, None),
+         ("evil.example.net", "evil.example.net", None, None)),
+        (("GET", "http://docs.example.com#top", None, None),
+         ("docs.example.com", "docs.example.com", None, None)),
+        (("GET", "HTTP://WWW.Example.COM/Path", None, None),
+         ("WWW.Example.COM", "WWW.Example.COM", None, None)),
+        (("GET", "http://www.example.com./", None, None), (WWW, WWW, None, None)),
+        (("GET", "http://xn--bcher-kva.example/", None, None),
+         ("xn--bcher-kva.example", "xn--bcher-kva.example", None, None)),
+        # a single label and an all-digit last label are never an FQDN
+        (("GET", "http://intranet/home", None, None), ("intranet", None, None, None)),
+        # a name is ASCII, holds a letter, and is no address form (F2): a
+        # last label all digits or 0x-hex is an address to a browser, a
+        # percent-encoded or Unicode (U-label) host is not read, and a
+        # dotted quad with a leading zero is taken as written
+        (("GET", "http://example.123/", None, None), (None, None, None, None)),
+        (("GET", "http://www.ex%61mple.com/", None, None), (None, None, None, None)),
+        (("GET", ULABEL, None, None), (None, None, None, None)),
+        (("GET", "http://0xC0.0xA8.0x01.0x01/", None, None), (None, None, None, None)),
+        (("GET", "http://0x7f000001/", None, None), (None, None, None, None)),
+        (("GET", "http://3232235777/", None, None), (None, None, None, None)),
+        (("GET", "http://017700000001/", None, None), (None, None, None, None)),
+        (("GET", "http://192.0.2.010/", None, None), (None, None, "192.0.2.010", None)),
+        (("GET", "http://c0.a8.1.ff/", None, None), ("c0.a8.1.ff", "c0.a8.1.ff", None, None)),
+        # address literals go to the address fields, and nowhere else
+        (("GET", "http://203.0.113.5/x", None, None), (None, None, V4, None)),
+        (("GET", "http://203.0.113.5:8080/", None, None), (None, None, V4, None)),
+        (("GET", "http://[2001:db8::5]:8080/x", None, None), (None, None, None, V6)),
+        (("GET", "https://user@[2001:db8::5]/", None, None), (None, None, None, V6)),
+        # the CONNECT authority, on a CONNECT only, and the SNI fallback
+        (("CONNECT", "www.example.org:443", None, None), (ORG, ORG, None, None)),
+        (("CONNECT", "203.0.113.5:443", None, None), (None, None, V4, None)),
+        (("CONNECT", "[2001:db8::5]:443", None, None), (None, None, None, V6)),
+        (("CONNECT", "203.0.113.5:443", None, ORG), (ORG, ORG, V4, None)),
+        (("GET", "www.example.org:443", None, None), (None, None, None, None)),
+        # the vendor's host field wins; a "-" placeholder does not
+        (("GET", "/index.html", "www.example.com:8080", None), (WWW, WWW, None, None)),
+        (("GET", "http://other.example.net/", WWW, None), (WWW, WWW, None, None)),
+        (("GET", "http://www.example.com/", "-", None), (WWW, WWW, None, None)),
+        # no host: origin-form, a bare path, an embedded URL, and the
+        # declared gaps (scheme-relative, a zone id)
+        (("GET", "/index.html", None, None), (None, None, None, None)),
+        (("GET", "index.html", None, None), (None, None, None, None)),
+        (("GET", "/redirect?to=http://evil.example.net/", None, None), (None, None, None, None)),
+        (("GET", "//cdn.example.com/x", None, None), (None, None, None, None)),
+        (("GET", "http://[fe80::1%25eth0]/", None, None), (None, None, None, None)),
+    )
+    FIELDS = ("xdm.network.http.domain", "xdm.target.host.fqdn",
+              "xdm.target.ipv4", "xdm.target.ipv6")
+
+    @staticmethod
+    def _line(method, url, host, sni):
+        return (f"proxy: method={method} url={url}"
+                + (f" host={host}" if host else "") + (f" sni={sni}" if sni else ""))
+
+    def _check(self, rule: str) -> None:
+        for row, want in self.TABLE:
+            with self.subTest(row=row):
+                out = _verify.evaluate_rule(rule, self._line(*row))
+                self.assertEqual(tuple(out.get(f) for f in self.FIELDS), want)
+
+    def test_the_table_with_the_engine_s_case_folding(self):
+        self._check(RECIPES["urlhost"][0])
+
+    def test_the_table_with_case_folding_off(self):
+        # Both cases are spelt in every class, so the host does not depend
+        # on regextract's observed folding.
+        rule = RECIPES["urlhost"][0].replace(
+            "filter\n    _raw_log != null\n",
+            "config case_sensitive = true\n| filter\n    _raw_log != null\n", 1)
+        self.assertIn("case_sensitive", rule)
+        self._check(rule)
+
+    def test_the_page_prints_every_row(self):
+        doc = RECIPES_DOC.read_text(encoding="utf-8")
+        section = doc.split("## Recipe 16", 1)[1].split("\n## ", 1)[0]
+        for (_m, url, host, sni), _want in self.TABLE:
+            with self.subTest(url=url):
+                self.assertIn(f"`{self.DISPLAY.get(url, url)}`", section)
+                for extra in (host, sni):
+                    if extra:
+                        self.assertIn(f"`{extra}`", section)
+
+    def test_the_recipe_writes_the_host_from_one_temp(self):
+        rule = RECIPES["urlhost"][0]
+        self.assertIn("xdm.network.http.domain = tmp_req_name,", rule)
+        self.assertIn("tmp_req_name ~= ", rule.split("xdm.target.host.fqdn =", 1)[1])
+        self.assertNotIn("dns_question", rule)
+        self.assertEqual([v for v in _lint.lint(rule) if v["rule_id"] == "WARN-063"], [])
 
 
 class TestNokiaNfmpNestedApplicationHeader(unittest.TestCase):
@@ -606,12 +958,12 @@ class TestNokiaNfmpNestedApplicationHeader(unittest.TestCase):
         out = self._row("User Activity for User")
         self.assertEqual(out["xdm.event.operation"], "XDM_CONST.OPERATION_TYPE_AUDIT")
         self.assertIsNotNone(out["xdm.target.process.command_line"])
-        self.assertEqual(out["xdm.source.user.username"], "4008225")
+        self.assertEqual(out["xdm.source.user.username"], "4730196")
 
     def test_audit_thread_records_the_access_channel(self):
         """http_8080 is the web interface; an internal worker is not."""
         web = self._row("http_8080")
-        self.assertEqual(web["xdm.source.process.name"], "http_8080 task-11")
+        self.assertEqual(web["xdm.source.process.name"], "http_8080 task-17")
         self.assertEqual(web["xdm.event.outcome"], "XDM_CONST.OUTCOME_FAILED")
 
     def test_continuation_lines_reach_the_catch_all(self):
@@ -949,6 +1301,221 @@ class TestWlcDetectionFacilities(unittest.TestCase):
             self.assertIn(fac, doc)
 
 
+class TestRecipeSixOneValidAddress(unittest.TestCase):
+    """2.18.0 (K51, 2026-11-08 note): the first-match token capture takes
+    the wrong address from damaged or version-shaped dotted numbers. The
+    validated form in the reference accepts a token only when it is exactly
+    a valid address, and only when one distinct address appears."""
+
+    _STAGES = (
+        '| alter\n'
+        '    tmp_ip_tokens = arraydistinct(arrayfilter(split(_raw_log, " "),\n'
+        '        "@element" ~= "^(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(?:\\.(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}$"))\n'
+        '| alter\n'
+        '    tmp_ip = if(array_length(tmp_ip_tokens) = 1, arrayindex(tmp_ip_tokens, 0))\n'
+    )
+
+    def _rule(self) -> str:
+        return ("[MODEL: dataset=vendor_text_raw]\nfilter\n    _raw_log != null\n"
+                + self._STAGES + "| alter\n    xdm.source.ipv4 = tmp_ip\n;\n")
+
+    def test_the_reference_carries_the_validated_form_verbatim(self):
+        self.assertIn(self._STAGES, RECIPES_DOC.read_text(encoding="utf-8"))
+
+    def test_the_naive_capture_takes_the_wrong_address(self):
+        naive = r"\b(\d{1,3}(?:\.\d{1,3}){3})\b"
+        self.assertEqual(re.findall(naive, "10.1.2.3.4")[0], "10.1.2.3")
+        self.assertEqual(re.findall(naive, "999.1.1.1")[0], "999.1.1.1")
+        self.assertEqual(
+            re.findall(naive, "build 10.4.0.0 deployed from 192.0.2.7")[0], "10.4.0.0")
+
+    def test_the_validated_form_maps_only_one_valid_address(self):
+        for line, want in (
+            ("login from 192.0.2.7 failed", "192.0.2.7"),
+            ("seen 10.1.2.3.4 here", None),
+            ("seen 999.1.1.1 here", None),
+            ("build 10.4.0.0 deployed from 192.0.2.7", None),  # two valid tokens
+            ("from 192.0.2.7 then 192.0.2.7 again", "192.0.2.7"),  # one distinct
+            ("from (192.0.2.7)", None),                       # punctuation attached
+        ):
+            with self.subTest(line=line):
+                out = _verify.evaluate_rule(self._rule(), {"_raw_log": line})
+                self.assertEqual(out["xdm.source.ipv4"], want)
+
+    def test_it_lints_clean(self):
+        errs = [v for v in _lint.lint(self._rule()) if v["severity"] == "error"]
+        self.assertEqual(errs, [], errs)
+
+
+class TestTypedTextForgesAParsedField(unittest.TestCase):
+    """2.18.0 (K66, 2026-11-08 note): the fictional template in the
+    reference, run through the evaluator with a hostile account string."""
+
+    _LINE = ("Login failed for user x logged in via ssh from 203.0.113.9 y; "
+             "From: 192.0.2.10 Via: https")
+
+    def _channel(self, pattern: str):
+        rule = ("[MODEL: dataset=vendor_text_raw]\nfilter\n    _raw_log != null\n"
+                "| alter\n    tmp_channel = arrayindex(regextract(_raw_log, \""
+                + pattern + "\"), 0)\n| alter\n    xdm.target.application.name = tmp_channel\n;\n")
+        return _verify.evaluate_rule(rule, {"_raw_log": self._LINE})["xdm.target.application.name"]
+
+    def test_the_unanchored_wording_reads_the_typed_text(self):
+        self.assertEqual(self._channel(r"logged in via (\S+) from"), "ssh")
+
+    def test_the_closing_clause_reads_the_device(self):
+        self.assertEqual(self._channel(r" Via: (\S+)$"), "https")
+
+    def test_the_reference_carries_both_patterns(self):
+        doc = RECIPES_DOC.read_text(encoding="utf-8")
+        self.assertIn('regextract(_raw_log, "logged in via (\\S+) from")', doc)
+        self.assertIn('regextract(_raw_log, " Via: (\\S+)$")', doc)
+
+
+class TestRecipeTwelveSurvivesNoArguments(unittest.TestCase):
+    """2.18.0 review (K57 follow-through): Recipe 12 joined an
+    arraystring() that can be null on a command with no cmd-arg= tokens
+    into an uncoalesced concat(). The evaluator models the empty list as
+    "", so it cannot show the hazard; the coalesce is pinned instead."""
+
+    _RULE = (
+        '[MODEL: dataset=vendor_tacacs_raw]\nfilter\n    _raw_log != null\n| alter\n'
+        '    tmp_cmd = arrayindex(regextract(_raw_log, "args service=\\S+ cmd=(\\S+)"), 0),\n'
+        '    tmp_args = arraystring(regextract(_raw_log, "cmd-arg=(\\S+)"), " ")\n'
+        '| alter\n'
+        '    tmp_command = trim(concat(tmp_cmd, " ", coalesce(tmp_args, "")))\n'
+        '| alter\n'
+        '    xdm.target.process.command_line = tmp_command,\n'
+        '    xdm.event.operation = XDM_CONST.OPERATION_TYPE_AUDIT\n;'
+    )
+
+    def test_the_reference_carries_the_rule_verbatim(self):
+        self.assertIn(self._RULE, RECIPES_DOC.read_text(encoding="utf-8"))
+
+    def test_with_and_without_arguments(self):
+        for line, want in (
+            ("... args service=shell cmd=show cmd-arg=netconf-yang cmd-arg=clients",
+             "show netconf-yang clients"),
+            ("... args service=shell cmd=exit", "exit"),
+        ):
+            with self.subTest(line=line):
+                out = _verify.evaluate_rule(self._RULE, {"_raw_log": line})
+                self.assertEqual(out["xdm.target.process.command_line"], want)
+
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRecipeSixScansThePayload(unittest.TestCase):
+    """2.19.0, the observer law: on a syslog line the one-distinct form
+    split over _raw_log counts the envelope host, which is often an
+    address, as the source. The reference now splits the payload the rule
+    captured on its own token. Every value is fictional."""
+
+    _BLOCK = (
+        '| alter\n'
+        '    tmp_ip_tokens = arraydistinct(arrayfilter(split(tmp_msg, " "),\n'
+        '        "@element" ~= "^(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(?:\\.(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}$"))\n'
+    )
+
+    def _rule(self, subject: str) -> str:
+        block = self._BLOCK.replace("split(tmp_msg,", f"split({subject},")
+        return ("[MODEL: dataset=vendor_text_raw]\nfilter\n    _raw_log != null\n"
+                '| alter\n    tmp_msg = arrayindex(regextract(_raw_log, "sshd\\[\\d+\\]: (.*)$"), 0)\n'
+                + block +
+                "| alter\n    tmp_ip = if(array_length(tmp_ip_tokens) = 1, arrayindex(tmp_ip_tokens, 0))\n"
+                "| alter\n    xdm.source.ipv4 = tmp_ip\n;\n")
+
+    def test_the_reference_carries_the_payload_form_verbatim(self):
+        self.assertIn(self._BLOCK, RECIPES_DOC.read_text(encoding="utf-8"))
+
+    def test_the_raw_log_form_takes_the_device(self):
+        line = "<134>Jan 11 10:00:00 192.0.2.10 sshd[7]: Accepted password for alice"
+        out = _verify.evaluate_rule(self._rule("_raw_log"), {"_raw_log": line})
+        self.assertEqual(out["xdm.source.ipv4"], "192.0.2.10")
+
+    def test_the_payload_form_does_not(self):
+        for line, want in (
+            ("<134>Jan 11 10:00:00 192.0.2.10 sshd[7]: Accepted password for alice", None),
+            ("<134>Jan 11 10:00:00 192.0.2.10 sshd[7]: Accepted from 203.0.113.5", "203.0.113.5"),
+        ):
+            with self.subTest(line=line):
+                out = _verify.evaluate_rule(self._rule("tmp_msg"), {"_raw_log": line})
+                self.assertEqual(out["xdm.source.ipv4"], want)
+
+
+class TestRecipeFiveHostCanBeForged(unittest.TestCase):
+    """2.19.0: Recipe 5's prepend-tolerant host makes the PRI optional, so
+    its greedy prefix takes the LAST timestamp-shaped run in the line, the
+    body included. The reference now limits it to sources proven to arrive
+    with no PRI and keeps its host out of every party field; this pins the
+    hazard it documents. Every value is fictional."""
+
+    PATTERN = r"^.*(?:<\d{1,3}>)?[A-Za-z]{3}\s+\d+\s+[\d:]+\s+(\S+)\s"
+
+    def test_a_typed_account_supplies_the_host(self):
+        line = ("<134>Jan 11 10:00:00 192.0.2.10 sshd[7]: Failed password for "
+                "Jan 1 00:00:00 198.51.100.66 x from 203.0.113.5")
+        self.assertEqual(re.findall(self.PATTERN, line)[0], "198.51.100.66")
+
+    def test_the_reference_says_so(self):
+        doc = RECIPES_DOC.read_text(encoding="utf-8")
+        self.assertIn("Jan 1 00:00:00 198.51.100.66 x", doc)
+        self.assertIn("PROVEN to arrive without a PRI", doc)
+
+
+class TestRecipe18MatchesTheScaffold(unittest.TestCase):
+    """Recipe 18 (2.23.0) prints the captures scripts/scaffold_rule.py writes
+    for the vendor shapes, so a change to the scaffold that leaves the page
+    behind fails here."""
+
+    def test_every_printed_capture_is_the_scaffolds(self):
+        scaffold = _load("scaffold_rule")
+        fid = {"style": "field-id", "pair": "=", "delimiter": ";"}
+        tight = {"style": "tight", "pair": ":", "delimiter": ";"}
+        for key in ("SrcIPAddr", "DstIPAddr", "UserName"):
+            self.assertIn(scaffold._unquote(scaffold._kv_regex(key, fid)), RECIPES["field_id"][0], key)
+        for key in ("USER", "IPADDRESS", "RESULT"):
+            self.assertIn(scaffold._unquote(scaffold._kv_regex(key, tight)), RECIPES["tight_colon"][0], key)
+        self.assertIn(scaffold._extract_expr("kv", "jsonCdr.callId", {"json_body": "jsonCdr"}),
+                      RECIPES["json_body"][0])
+        for i in (2, 5, 7):
+            self.assertIn(scaffold._pipe_position_regex(i), RECIPES["pipe_table"][0], i)
+        for i in (0, 10):
+            self.assertIn(scaffold._unquote(scaffold._position_regex(i, "#")),
+                          RECIPES["hash_positional"][0], i)
+
+    def test_keys_inside_values_are_not_read(self):
+        # The JSON sample's path string spells callId=; the capture reads
+        # the object's own key.
+        out = _verify.evaluate_rule(RECIPES["json_body"][0], RECIPES["json_body"][1])
+        self.assertEqual(out.get("xdm.network.session_id"), "7-31337@198.51.100.20")
+        # A field identifier key is not matched inside a longer key.
+        line = "-protType(1001)=UDP-NATSrcIPAddr(1005)=203.0.113.5-SrcIPAddr(1017)=192.0.2.90"
+        out = _verify.evaluate_rule(RECIPES["field_id"][0], line)
+        self.assertEqual(out.get("xdm.source.ipv4"), "192.0.2.90")
+        # MAC never matches inside DEVICEMAC, and a value keeps its colons.
+        line = "DEVICEMAC:00:00:5e:00:53:01;USER:bob;IPADDRESS:2001:db8::16;RESULT:Idle cut"
+        out = _verify.evaluate_rule(RECIPES["tight_colon"][0], line)
+        self.assertEqual(out.get("xdm.source.ipv4"), "2001:db8::16")
+        self.assertEqual(out.get("xdm.event.outcome_reason"), "Idle cut")
+
+
+class TestRecipe17MatchesTheScaffold(unittest.TestCase):
+    """The page prints the patterns scripts/scaffold_rule.py writes, so a
+    change to the scaffold that leaves the page behind fails here (the
+    page once printed an earlier round's patterns, which ERR-030 refused
+    in a syslog rule)."""
+
+    def test_every_printed_capture_is_the_scaffolds(self):
+        scaffold = _load("scaffold_rule")
+        semi = {"pair": "=", "delimiter": ";"}
+        col = {"pair": ":", "delimiter": ";", "closer": "]"}
+        for name, key, shape in (("semicolon_kv", "src", semi), ("semicolon_kv", "msg", semi),
+                                 ("colon_kv", "src", col), ("colon_kv", "rule", col)):
+            self.assertIn(scaffold._unquote(scaffold._kv_regex(key, shape)), RECIPES[name][0], (name, key))
+        for i in (1, 2, 3):
+            self.assertIn(scaffold._unquote(scaffold._position_regex(i, ";")),
+                          RECIPES["semicolon_positional"][0], i)
+

@@ -60,10 +60,79 @@ class TestHelpers(unittest.TestCase):
 
     def test_related_is_symmetric_and_excludes_self(self):
         rel = _ai.related_fields("xdm.source.ipv4")
-        self.assertIn("xdm.target.ipv4", rel)
+        self.assertIn("xdm.source.host.ipv4_addresses", rel)
         self.assertNotIn("xdm.source.ipv4", rel)
         # Symmetry: the partner lists us back.
-        self.assertIn("xdm.source.ipv4", _ai.related_fields("xdm.target.ipv4"))
+        self.assertIn("xdm.source.ipv4",
+                      _ai.related_fields("xdm.source.host.ipv4_addresses"))
+
+    def test_no_cross_side_address_or_host_mirror(self):
+        """2.19.0: --related used to answer xdm.source.ipv4 with
+        xdm.target.ipv4 and xdm.source.host.hostname with
+        xdm.target.host.hostname, the single-entity mirror. On a device
+        status record the one entity is the device, which the observer law
+        keeps out of every XTI field."""
+        for a, b in (("xdm.source.ipv4", "xdm.target.ipv4"),
+                     ("xdm.source.host.hostname", "xdm.target.host.hostname"),
+                     ("xdm.source.host.ipv4_addresses",
+                      "xdm.target.host.ipv4_addresses")):
+            with self.subTest(pair=a):
+                self.assertNotIn(b, _ai.related_fields(a))
+                self.assertNotIn(a, _ai.related_fields(b))
+
+
+class TestObserverColumnsNeverRankAParty(unittest.TestCase):
+    """The observer law in the anchor index: a column naming the reporting
+    device is offered no party field, and a resident agent's column no XTI
+    field. Reproduced at 2.18.1: lookup_anchor.py dvc ranked xdm.source.ipv4
+    first, and the scaffold wired it there."""
+
+    @classmethod
+    def setUpClass(cls):
+        import _xti  # noqa: PLC0415
+        cls.xti = _xti
+        cls.reverse = _ai.build_reverse_index(_ai.load_anchors())
+
+    def test_observer_columns_offer_no_party_field(self):
+        for col in sorted(self.xti.OBSERVER_COLUMNS):
+            for c in self.reverse.get(col, []):
+                with self.subTest(column=col, path=c["xdm_path"]):
+                    self.assertFalse(c["xdm_path"].startswith(
+                        ("xdm.source.", "xdm.target.", "xdm.intermediate.")))
+
+    def test_resident_agent_columns_offer_no_xti_field(self):
+        for col in sorted(self.xti.RESIDENT_AGENT_COLUMNS):
+            for c in self.reverse.get(col, []):
+                with self.subTest(column=col, path=c["xdm_path"]):
+                    self.assertNotIn(c["xdm_path"], self.xti.XTI_FIELDS)
+
+    def test_dvc_now_resolves_to_the_observer(self):
+        self.assertEqual(self.reverse["dvc"][0]["xdm_path"], "xdm.observer.name")
+
+    def test_an_address_column_is_not_offered_the_unique_identifier(self):
+        # Fix round F27: unique_identifier is a stable serial or device id,
+        # never an address (hard-rules.md).
+        for col in ("dvc", "device_ip", "management_ip", "deviceip"):
+            with self.subTest(column=col):
+                self.assertNotIn("xdm.observer.unique_identifier",
+                                 [c["xdm_path"] for c in self.reverse.get(col, [])])
+        self.assertEqual(self.reverse["devid"][0]["xdm_path"],
+                         "xdm.observer.unique_identifier")
+
+    def test_reverse_lookup_of_an_xti_field_names_no_observer_column(self):
+        data = _ai.load_anchors()
+        for path in self.xti.XTI_FIELDS:
+            syns = {_ai.normalise_synonym(s["synonym"])
+                    for s in _ai.forward_synonyms(data, path)}
+            with self.subTest(path=path):
+                self.assertEqual(
+                    syns & (self.xti.OBSERVER_COLUMNS | self.xti.RESIDENT_AGENT_COLUMNS),
+                    set())
+
+    def test_administered_device_keeps_its_target_seed(self):
+        # dvc_ip on a TACACS+ record is the device administered, a named
+        # target, so it is not on the list and keeps its curated seed.
+        self.assertEqual(self.reverse["dvc_ip"][0]["xdm_path"], "xdm.target.ipv4")
 
     def test_related_unknown_path_empty(self):
         self.assertEqual(_ai.related_fields("xdm.not.real"), [])

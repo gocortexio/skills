@@ -35,7 +35,7 @@ When you map one field of a pair, always map the other:
 | `xdm.alert.name` (display) <-> `xdm.alert.original_threat_name` (raw) | Both when log has a threat name |
 | `xdm.alert.original_alert_id` <-> `xdm.event.id` | Same value into both when vendor delivers one event ID |
 | `xdm.source.user.username` <-> `xdm.source.user.upn` | Mirror when vendor supplies one identity (same for target/intermediate) |
-| `xdm.source.host.hostname` <-> `xdm.source.host.fqdn` | Mirror short hostname / FQDN (same for target/intermediate) |
+| `xdm.source.host.hostname` <-> `xdm.source.host.fqdn` | Mirror short hostname / FQDN (same for target/intermediate). A single-label name (no dot) is a hostname and never an FQDN: one pack's model mapped bare device names as FQDNs, which real exports exposed. Never mirror an observer-derived name, the syslog envelope host or anything the rule writes to `xdm.observer.*`: no `*.host.fqdn` takes one, gated or not (the observer law in [hard-rules.md](hard-rules.md); ERR-037) |
 | `xdm.source.user.identifier` <-> `xdm.source.user.username` | Stable user ID + display name when both present |
 
 ## String passthrough fallback (mandatory for vendor-text fields)
@@ -155,6 +155,31 @@ tenant URL path, a hostname, an IP, an ID, a product-specific route. Baking
 those in leaks customer-internal data into the rule and only ever covers
 the values that one sample happened to show. The linter flags a hardcoded
 path / host / IP / ID literal as WARN-049.
+
+WARN-049 reads any `/` in such a literal as a path, with one exception. A
+literal that is exactly one markup delimiter token -- `[/INST]`, `<</SYS>>`,
+`</s>`, `</system>` -- has the shape of a tag, and its slash closes the tag
+rather than separating a path. The exception covers the whole literal, never
+a slash somewhere inside brackets: `[/api/v1/keys]`, `</var/log/secure>` and
+`[/INST] /keys/` still fire, and so do a run of tokens (`</s><s>[INST]`) and a
+tag whose name is not one plain identifier (`</tool-call>`,
+`</soap:Envelope>`). A one-segment path written wholly inside brackets, such
+as `[/admin]` or `</tmp>`, has the same shape as a closing tag and is not
+flagged, so that shape is the author's to catch.
+
+The exemption says what WARN-049 does not report; it does not make a tag
+literal right. A bracket or tag literal belongs in a MODEL rule when it is
+the source's own record vocabulary -- Apache's `[error]` and `[warn]` level
+markers, a VMware daemon tag such as `[vmafdd]` -- because then it says what
+the record IS. A chat-template delimiter inside free text is not: the party
+who wrote the text can type it, so it neither classifies the record nor
+marks where one author's text ends and another's begins. Split authorship on
+structure instead (see "Only the party a detection is about may produce its
+match" below). Matching the delimiters as injection markers is a
+detection, and belongs in a correlation over the mapped field. Inventing a
+classification the source does not define is not something a shape test can
+see, because the same shape is right in the vocabulary case; the rule
+against it stands on review.
 
 Anti-pattern -- deriving a "resource type" by hardcoding the tenant's URL
 paths (and inventing a classification the source never defines):
@@ -338,7 +363,7 @@ xdm.source.user.username = tmp_user,
 xdm.target.user.username = tmp_user
 ```
 
-Only do this when there is genuinely a single entity. When source and target are different (email sender vs recipient, web client vs upstream server), do NOT mirror.
+Only do this when there is genuinely a single entity, and only when that entity is a PARTY. On a device status, health, HA or interface record the one address is the device's own: it goes to `xdm.observer.*` and to no field Extended Threat Intelligence matches, so it is never mirrored (the observer law in [hard-rules.md](hard-rules.md); ERR-037 refuses an observer value in both a source and a target XTI field). XTI reads both sides anyway, so for the address fields a mirror adds no indicator coverage, only a duplicate match. When source and target are different (email sender vs recipient, web client vs upstream server), do NOT mirror.
 
 ## One-sided source/target mirroring (single-actor detections)
 
@@ -383,6 +408,7 @@ When NOT to mirror:
 
 - The vendor delivers BOTH a real source and a real target (firewall flows, proxy logs, EDR file-write events). Map each side from its own log fields.
 - The vendor delivers a victim entity with non-null identifiers. Use those.
+- The single actor is the sensor or device that wrote the record. An actor equal to the observer, or to the appliance reporting the detection, is observer identity and is never mirrored (the observer law in [hard-rules.md](hard-rules.md)).
 
 Stage boundary caveat: Mirroring lives in the FINAL `alter` stage (the `xdm.*` drain stage), NEVER in the same `alter` that derives the offender temp being mirrored. Cortex evaluates all targets in one `alter` in parallel ([parser-idioms.md](parser-idioms.md) idiom (xi)), so `xdm.source.ipv4 = tmp_offender_ip` in the same stage that defines `tmp_offender_ip` is rejected as "unknown field `tmp_offender_ip`". Always: derive in stage N, drain + mirror in stage N+1.
 
@@ -400,7 +426,7 @@ resource_instance_id = coalesce(
 
 ## Directional IP/port resolution
 
-When a finding reports both local and remote IPs with a direction indicator (`INBOUND` / `OUTBOUND`), resolve source and target based on direction:
+When a finding reports both local and remote IPs with a direction indicator (`INBOUND` / `OUTBOUND`), resolve source and target based on direction. Keep loopback (`127.0.0.0/8`, `::1`) and link-local (`169.254.0.0/16`, `fe80::/10`) addresses out of a host's address array and out of a remote address before resolving, testing them with `incidr()` / `incidr6()`: they name no host anywhere else, and one pack's model passed them into both (OBSERVED on its real exports, reported 2026-10-31). `0.0.0.0` belongs on the same list (REASONED; it was not among the observed values). The direction resolution itself:
 
 ```
 source_ipv4 = if(is_inbound, remote_ip, is_outbound, local_ip, fallback_ip)
@@ -487,6 +513,193 @@ xdm.event.description = concat(
 Remember idiom (xii): variables whose only consumer is inside a `concat()` body do NOT count toward reach. Inline the derivation directly, or drain through a bareword identity assignment first.
 
 Never dump the whole payload into the description. `xdm.event.description = _raw_log`, `= to_string(_raw_log)`, or `= to_json_string(<object>)` defeats the point: it buries every field in free text where structured queries cannot reach it. The description is a concat() of the fields that matter; everything else goes to its own structured XDM home. The linter flags this as WARN-039.
+
+`concat()` returns null when any argument is null (see [xql-language.md](xql-language.md)), so the example above is null on any record without `eventType`; write `coalesce(eventType, "event")` where it can be missing. The `if(..., concat(...), "")` parts are safe as written: each inner `concat()` runs only when its part is present.
+
+## What real exports exposed that synthetic samples missed
+
+One pack's model passed its synthetic samples and then, run over real exports, showed five defects, each general enough to check in any model (OBSERVED, reported by the pack-building session on 2026-10-31):
+
+- a command line delivered as a JSON array gave the process name `[` (see [process-mapping.md](process-mapping.md), process family);
+- a field named as a path held only a folder (same place);
+- a single-label host name was mapped as an FQDN (companion pairs, above);
+- loopback and link-local addresses reached host-address arrays and the remote IP (directional resolution, above);
+- a well-known local system account (`SYSTEM`, and its kin) was chosen as the account an alert is about. A built-in account is an actor and rarely the subject; where the evidence names a person, prefer that account, and where it offers no other, map nothing rather than promote the built-in one (REASONED).
+
+Each is a CANDIDATE check for `scripts/verify_rule.py --coverage`, which today counts null, empty and sentinel values only: a process name of `[`, a path ending in a separator, an `fqdn` with no dot, a loopback or link-local value in an address field, and a built-in account name in the account fields. None is built yet, because each is a heuristic whose false-positive rate on real samples has not been measured. Until one is, run the rule over a real export as well as a synthetic sample, and read those five fields.
+
+## Only the party a detection is about may produce its match
+
+Some free text is mapped so that a correlation can match against it: a
+prompt sent to a model, an email body, a chat message, a request body.
+Before choosing what goes into that field, name WHO WROTE each part of the
+raw value. One value often has several authors, a keyword match cannot tell
+them apart, and a match is only worth something if it says something about
+the party the detection is about.
+
+An LLM request is the clearest case. One request object holds the
+operator's system prompt, the end user's turns, the model's earlier replies
+and the output of any tool the application called. The system prompt
+legitimately carries the vocabulary of an attack -- `ignore previous
+instructions`, `system prompt`, role markers -- because it is written to
+refuse exactly that. Map the whole request and an injection rule matches
+every request the application sends; the field can no longer separate an
+attack from normal traffic, which was the only reason to map it. The
+pack-building session saw this happen: a system prompt that named an attack
+technique made every request from one application match.
+
+The rule is that no party other than the one the detection is about may be
+able to produce the match. It is a rule about the match, not about
+everything the field holds. Three things follow:
+
+- The text the detection matches can be produced only by that party.
+  Another party's text may share the field only where it cannot satisfy
+  the match: fixed vendor wording beside a typed value is harmless to a
+  detection anchored on the typed value -- the reverse does not hold, since
+  a typed value can carry the vendor's wording and forge a field parsed
+  from it (see "Typed text can forge a parsed field" in
+  [extraction-recipes.md](extraction-recipes.md)) -- while an operator's system prompt
+  beside a user's turn is not harmless to an injection rule, because it
+  can carry the very phrases the rule looks for.
+- The MAPPED header names every origin the field carries, and the
+  deployment assumption behind any split.
+- No detection built on the field claims an attribution the field cannot
+  support. Two origins joined into one string record what was sent, never
+  who sent it.
+
+`xdm.event.description` has several authors by design. "Structured event
+description" above builds it as a general free-text search target, and its
+example joins the vendor's event type to a Subject the sender wrote. That
+is right for a search target, and this rule does not change it. A
+detection that matches the description anchors on text only its party
+writes -- the vendor's template wording, when the question is what the
+device reported -- or matches a structured field instead.
+
+For an injection or abuse detection the party is everyone the operator does
+not control, and an LLM request usually holds two such origins:
+
+| Part of the request | Written by | Into the matched field |
+| --- | --- | --- |
+| system or developer prompt | the operator | no -- leave it in the dataset |
+| user turns the end user typed | the end user | yes -- direct injection |
+| tool results, retrieved documents | whoever controls the fetched source | yes, in a SEPARATE field -- indirect injection |
+| earlier assistant turns | the model, replayed by the application | no, unless the MAPPED header says why |
+| few-shot examples, prompt templates, framing around retrieved context | the operator, often under the role `user` | no -- and the role cannot exclude it |
+
+Keep the untrusted origins in SEPARATE fields. Joined, no detection built on
+the field can attribute a match to the user rather than to a fetched page,
+and its alert text must not claim to. An in-band label does not repair
+that: a `tool:` prefix is text, the party it labels can type it, and forging
+that marker is itself an injection technique.
+
+The role label is not the author, in either direction. Some providers carry
+a tool result inside a turn whose role is `user`, as a content block of type
+`tool_result`, so a split on role hands tool output to the user. And an
+application routinely writes its own text under the role `user` -- few-shot
+examples, prompt templates, the framing around retrieved context -- so a
+split on role hands operator text, including the very phrases an injection
+rule looks for, to the user as well.
+
+Split in the rule only where the raw record keeps the turns as structure,
+every turn's content is a plain string, and tool output has a role of its
+own. Project the one scalar each element contributes, as Pattern D' in
+[extraction-patterns.md](extraction-patterns.md) does, and never bind the
+array of turns to a temp:
+
+```
+| alter
+    // the user-role turns only, one scalar per element: the system
+    // prompt and the assistant turns are never read
+    tmp_user_text = arraystring(arrayfilter(arraymap(request -> messages[],
+        if("@element" -> role = "user", "@element" -> content, null)),
+        "@element" != null), " ")
+| alter
+    xdm.target.resource.value = if(tmp_user_text != "", tmp_user_text, null)
+```
+
+That split removes only what the role separates: the system or developer
+prompt and the assistant turns. It cannot remove operator text written under
+the role `user`, and it cannot separate a `tool_result` block nested inside
+a user turn -- run over such a record, the block is carried as user text.
+Where either can occur, where the shape varies by provider, or where the
+turns are flattened before they reach the dataset, the split belongs
+upstream of the rule, in the collector or the application, and this bundle
+never sees it. Map the column the collector produced, and say in the MAPPED
+header which origins it carries. A header that calls a column
+"user-authored" when it also carries tool turns is the defect to avoid: it
+lints clean, every downstream rule inherits the claim, and nothing
+mechanical can see it.
+
+The example writes to `xdm.target.resource.value`, a free-String field. XDM
+has no field named for message content, so the home is the author's choice,
+and the MAPPED header records it together with the separate field a second
+untrusted origin takes. The same path can hold rule-built marker strings in
+another dataset, so a detection matching a marker should name its dataset;
+otherwise typed text that happens to equal the marker matches too.
+
+The split rests on a deployment assumption, so record it in the MAPPED
+header NOTES. The system prompt is the operator's text only while the
+operator and the caller are different parties. Where the caller writes the
+whole request -- a key holder calling the model directly, an application
+that lets its users write their own instructions -- the system prompt is
+untrusted too, and leaving it out hides the attack.
+
+The same question applies wherever one value has several authors:
+
+- An email body (`xdm.email.data`) holds the sender's text beside quoted
+  earlier messages, a signature, and the banners, disclaimers and rewritten
+  links the receiving gateway inserted. A phishing-language match over the
+  whole body also matches the organisation's own "external sender" warning.
+- A chat or ticket transcript interleaves people with bots and
+  integrations. A security bot quoting an indicator trips every rule that
+  matches the indicator.
+- A vendor log line that echoes user input wraps it in the vendor's
+  template. When the detection is about what the user typed, capture the
+  echoed value on its own token -- the template is the false friend
+  described in [record-classification.md](record-classification.md). When
+  the detection is about what the DEVICE reported, the template text is the
+  right thing to match, because the device is the party it is about -- and
+  the match must be anchored where the typed value cannot reach it, which
+  "Typed text can forge a parsed field" in
+  [extraction-recipes.md](extraction-recipes.md) sets out.
+
+Which party is right depends on the question the detection asks, not on
+which text is trusted. Three cases where the TRUSTED party's text is the one
+to carry:
+
+- Attribution. A forwarded-for chain mixes hops the client supplied, which
+  anyone can forge, with the hop your own proxy appended. A detection asking
+  where a request CAME FROM wants the hop the trusted proxy wrote.
+- A change to the operator's own text. A detection that a system prompt,
+  template or policy changed is about the operator, so that text is its
+  subject -- taken from the configuration record that changed it, not from
+  the traffic.
+- Leakage. Finding operator text in a model's reply needs the operator
+  text, or a canary planted in it, as the reference. It goes in its own
+  field or a lookup, never merged into the untrusted text.
+
+Leaving a part out of the data model is not dropping it. The raw column
+stays in the dataset, where a query that names the dataset can still read it
+(see "What a NOT MAPPED field costs" in [workflow.md](workflow.md)), and the
+NOT MAPPED block records which part was left out and why.
+
+This is the converse of "An identity field records what was PRESENTED" in
+[authentication-mapping.md](authentication-mapping.md): that rule forbids
+taking anything AWAY from what the untrusted party presented, this one
+forbids ADDING anyone else's text that could satisfy the match.
+
+No linter check, and the reason is worth stating so nobody assumes one
+exists. A rule shows a column's NAME, never who wrote its contents:
+`xdm.target.resource.value = tmp_prompt` reads the same whether the column
+holds one author or four. A test on names and shapes -- a whole object,
+`to_json_string(...)`, or a body-named column carried into a field other
+than the description -- catches a merged column only when its name happens
+to say so, and flags a single-author column of the same name identically.
+Run over the upstream modelling rules, such a test hit 28 assignments in 20
+files: 27 were correct (a CEF `request` column that is a URL, a vendor's own
+alert text, serialised change records) and the remaining one was not shown
+to be wrong. A check that fires on correct rules and sees only names teaches
+authors to mute the checker.
 
 ## No duplicate assignments
 

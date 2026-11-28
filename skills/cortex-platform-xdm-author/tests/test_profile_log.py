@@ -308,7 +308,7 @@ class TestIpv6FalsePositives(unittest.TestCase):
         self.assertEqual(infer_type("23:59:59.123"), "string")
 
     def test_ipv4_still_typed_as_ip(self) -> None:
-        self.assertEqual(infer_type("191.96.12.44"), "ip")
+        self.assertEqual(infer_type("198.51.100.44"), "ip")
 
     def test_real_ipv6_is_typed_as_ip(self) -> None:
         # Spot a few canonical IPv6 forms.
@@ -388,7 +388,7 @@ class TestAuthenticationDetection(unittest.TestCase):
         self.assertNotIn("recommended_fields", ws["authentication"])
 
     def test_silent_on_non_auth_sample(self) -> None:
-        ws = profile("bytes.jsonl", '{"src_ip":"1.1.1.1","bytes":5}\n')
+        ws = profile("bytes.jsonl", '{"src_ip":"192.0.2.11","bytes":5}\n')
         self.assertFalse(ws["authentication"]["detected"])
         self.assertEqual(ws["authentication"]["signals"], [])
 
@@ -528,12 +528,12 @@ class TestFortiGateDetectionSurvivesLoss(unittest.TestCase):
     """The two reproducible total failures that motivated the change."""
 
     _LINE = (
-        'timestamp=1787890601 devname="FW-EXAMPLE-01" devid="FGTSERIAL0000001" '
+        'timestamp=1781587318 devname="FW-EXAMPLE-01" devid="FGTSERIAL0000001" '
         'type="traffic" subtype="forward" level="notice" '
-        'srcip=10.64.25.134 srcport=55434 srcintf="port1" '
-        'dstip=10.143.249.116 dstport=22 dstintf="port2" '
-        'proto=6 action="server-rst" policyid=13 service="SSH" '
-        'duration=36 sentbyte=4549 rcvdbyte=4569 sentpkt=14 rcvdpkt=19'
+        'srcip=10.237.222.165 srcport=52817 srcintf="port1" '
+        'dstip=10.219.154.30 dstport=22 dstintf="port2" '
+        'proto=6 action="server-rst" policyid=27 service="SSH" '
+        'duration=43 sentbyte=3871 rcvdbyte=5126 sentpkt=13 rcvdpkt=18'
     )
 
     def _classify(self, line: str) -> list:
@@ -577,7 +577,7 @@ class TestFortiGateDetectionSurvivesLoss(unittest.TestCase):
         # into fake fields.
         mod = _load_module()
         rec = mod._envelope_record(
-            "Aug 28 14:16:41 host sshd[1]: connection reset by peer errno=104"
+            "Jun 16 14:23:07 host sshd[1]: connection reset by peer errno=104"
         )
         self.assertEqual(list(rec), ["_message"])
 
@@ -820,7 +820,7 @@ class TestNetworkDetection(unittest.TestCase):
             '00000000 Authorization permitted for alice.admin at '
             '10.0.64.10, group Net Admins A, args service=shell cmd=show',
             '<14>Jun 19 13:42:14 legacy-aaa01.site-a.example.local '
-            'consumer_tacacs[2490]: Authorization denied for svc_vm at '
+            'legacy_tacd[2490]: Authorization denied for svc_vm at '
             '10.0.72.10: No context found. Expired?',
         ])
         with tempfile.NamedTemporaryFile(
@@ -931,7 +931,7 @@ class TestProcessDetection(unittest.TestCase):
         self.assertFalse(ws["process"]["detected"], ws["process"])
 
     def test_no_false_fire_on_plain_log(self) -> None:
-        ws = profile("plain.jsonl", '{"src_ip":"1.1.1.1","bytes":5}\n')
+        ws = profile("plain.jsonl", '{"src_ip":"192.0.2.11","bytes":5}\n')
         self.assertFalse(ws["process"]["detected"])
 
 
@@ -959,7 +959,7 @@ class TestClassificationBlock(unittest.TestCase):
         self.assertIn("per record", clf["guidance"].lower())
 
     def test_classification_always_present(self) -> None:
-        ws = profile("plain.jsonl", '{"src_ip":"1.1.1.1","bytes":5}\n')
+        ws = profile("plain.jsonl", '{"src_ip":"192.0.2.11","bytes":5}\n')
         self.assertIn("classification", ws)
         self.assertIn("families_detected", ws["classification"])
 
@@ -981,7 +981,7 @@ class TestMitreDetection(unittest.TestCase):
         self.assertIn("xdm.alert.mitre_techniques", m["target_fields"])
 
     def test_no_false_fire(self) -> None:
-        ws = profile("b.jsonl", '{"src_ip":"1.1.1.1","bytes":5}\n')
+        ws = profile("b.jsonl", '{"src_ip":"192.0.2.11","bytes":5}\n')
         self.assertFalse(ws["mitre"]["detected"], ws["mitre"])
 
 
@@ -1187,3 +1187,779 @@ class TestSignalCounts(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --------------------------------------------------------------------
+# The XTI block: party indicators a sample carries
+# --------------------------------------------------------------------
+
+
+def _xti(records: list) -> dict:
+    return _pl.detect_xti(_pl.aggregate_fields(records), records)
+
+
+def _carried(block: dict) -> dict:
+    return {c["field"]: (c["family"], c["party"], tuple(c["xti_fields"]))
+            for c in block["carried"]}
+
+
+class TestXtiDetection(unittest.TestCase):
+    """detect_xti reports the party indicators a sample carries and the XTI
+    field each belongs in (references/xti-mapping.md). Every value here is
+    fictional (RFC 5737 / RFC 3849 / RFC 2606)."""
+
+    def test_addresses_by_party_and_family(self) -> None:
+        got = _carried(_xti([{
+            "src_ip": "192.0.2.1", "destination": {"ip": "2001:db8::5"},
+            "senderIP": "198.51.100.7", "nat_ip": "203.0.113.5",
+            "X-Forwarded-For": "198.51.100.8", "peer": "192.0.2.44",
+        }]))
+        self.assertEqual(got["src_ip"], ("ip", "source", ("xdm.source.ipv4",)))
+        self.assertEqual(got["destination.ip"], ("ip", "target", ("xdm.target.ipv6",)))
+        self.assertEqual(got["senderIP"][1], "source")
+        self.assertEqual(got["X-Forwarded-For"][1], "source")
+        self.assertEqual(got["peer"][1], "target")
+        self.assertEqual(got["nat_ip"], ("ip", "intermediate", ("xdm.intermediate.ipv4",)))
+
+    def test_an_intermediate_entry_carries_the_o7_note(self) -> None:
+        block = _xti([{"nat_ip": "203.0.113.5"}])
+        self.assertIn("O7", block["carried"][0]["note"])
+
+    def test_addresses_that_are_not_parties(self) -> None:
+        got = _carried(_xti([{
+            "lo": "127.0.0.1", "ll": "169.254.1.1", "any": "0.0.0.0",
+            "mask": "255.255.255.0", "netmask": "255.255.0.0",
+            "mcast": "224.0.0.251", "agent_version": "10.1.2.3",
+            "firmware": "10.2.3.4", "mac": "aa:bb:cc:dd:ee:ff", "t": "12:34:56",
+        }]))
+        self.assertEqual(got, {})
+
+    def test_the_observer_is_set_aside(self) -> None:
+        block = _xti([{"dvc": "192.0.2.9", "dvchost": "fw01.example.com",
+                       "devname": "fw01", "agentIpV4": "192.0.2.10",
+                       "src": "192.0.2.1"}])
+        self.assertEqual(set(_carried(block)), {"src"})
+        observer = {o["field"]: o["why"] for o in block["observer"]}
+        self.assertEqual(set(observer), {"dvc", "dvchost", "devname", "agentIpV4"})
+        self.assertIn("OBSERVER AS PARTY", observer["agentIpV4"])
+
+    def test_domains_are_name_gated_and_shaped(self) -> None:
+        got = _carried(_xti([{
+            "dns": {"query": "www.example.com."}, "tls": {"sni": "api.example.org"},
+            "serverName": "mail.example.net", "src_host": "ws01.example.com",
+            "user": "alice.admin", "user_domain": "corp.example.com",
+            "exception": "java.net.ConnectException", "event": {"name": "user.login"},
+            "host": "aabb.ccdd.eeff", "hostname": "fw01", "eventSource": "s3.example.com",
+        }]))
+        self.assertEqual(got["dns.query"][:2], ("domain", "dns"))
+        self.assertEqual(got["tls.sni"][:2], ("domain", "target"))
+        self.assertEqual(got["serverName"][:2], ("domain", "target"))
+        self.assertEqual(got["src_host"][:2], ("domain", "source"))
+        self.assertEqual(set(got), {"dns.query", "tls.sni", "serverName", "src_host"})
+
+    def test_a_root_dot_and_upper_case_hex_are_named(self) -> None:
+        block = _xti([{"dns": {"query": "www.example.com."},
+                       "file_sha256": "ABCDEF0123456789" * 4}])
+        norm = {c["field"]: c["normalise"] for c in block["carried"]}
+        self.assertEqual(norm["dns.query"], ['if(x = ".", x, rtrim(x, "."))'])
+        self.assertEqual(norm["file_sha256"], ["lowercase()"])
+
+    def test_hashes(self) -> None:
+        block = _xti([{
+            "file_sha256": "0123456789abcdef" * 4,
+            "process_md5": "0123456789abcdef" * 2,
+            "parent_sha256": "a" * 64, "sha1": "b" * 40,
+            "session_id": "c" * 32, "request_hash_id": "d" * 32, "ja3": "e" * 32,
+            "module_sha256": "f" * 64, "shared_key": "0" * 32,
+            "Hashes": ("MD5=" + "1" * 32 + ",SHA256=" + "2" * 64
+                       + ",IMPHASH=" + "3" * 32 + ",SHA1=" + "4" * 40),
+        }])
+        got = _carried(block)
+        self.assertEqual(got["file_sha256"], ("hash", "file", ("xdm.target.file.sha256",)))
+        self.assertEqual(got["process_md5"],
+                         ("hash", "process", ("xdm.target.process.executable.md5",)))
+        self.assertEqual(got["Hashes[SHA256]"][1], "unknown")
+        self.assertEqual(set(got["Hashes[SHA256]"][2]),
+                         {"xdm.target.process.executable.sha256", "xdm.target.file.sha256"})
+        self.assertEqual(set(got), {"file_sha256", "process_md5", "Hashes[MD5]",
+                                    "Hashes[SHA256]"})
+        no_home = {n["field"] for n in block["no_xti_home"]}
+        self.assertEqual(no_home, {"parent_sha256", "sha1", "module_sha256",
+                                   "Hashes[IMPHASH]", "Hashes[SHA1]"})
+
+    def test_free_text_is_counted_never_demanded(self) -> None:
+        block = _xti([{"_message": "<134>Jan 1 00:00:00 host1 app: from 192.0.2.1"}])
+        self.assertEqual(block["carried"], [])
+        self.assertEqual(block["free_text"]["records_with_addresses"], 1)
+
+    def test_xti_is_not_a_record_kind(self) -> None:
+        ws = _profile_fixture("network_event.jsonl")
+        self.assertTrue(ws["xti"]["detected"])
+        self.assertNotIn("xti", ws["classification"]["families_detected"])
+
+    def test_the_text_format_shows_the_block(self) -> None:
+        ws = _profile_fixture("fortinet_fortigate_traffic.log")
+        text = _pl._format_text(ws)
+        self.assertIn("xti (party indicators", text)
+        self.assertIn("devname", text)
+
+    def test_no_false_indicator_on_the_bundle_fixtures(self) -> None:
+        # Measured 2026-11-14: across every fixture, the carried fields are
+        # these and only these. Re-measured 2026-11-27 for 2.20.0: the
+        # NFM-P fixture's bracketed comma lists ("[entityId=192.0.2.56,
+        # mgmtIp=..., ...]") now parse, so their four address-valued
+        # fields read as clean addresses instead of carrying a trailing
+        # comma, and are reported as the party indicators they are.
+        expected = {
+            "acmeshield_waf.log": {"network.client.ip", "network.server.ip",
+                                   "transactions[].http.headers[name=X-Forwarded-For]"},
+            "fortinet_fortigate_traffic.log": {"srcip", "dstip", "tranip", "hostname", "remip"},
+            "tacacs_aaa.log": {"dvc_ip", "src_ip"},
+            "aws_cloudtrail.jsonl": {"sourceIPAddress"},
+            "cisco_message_shapes.log": set(),
+            "nokia_nfmp.jsonl": {"entityId", "mgmtIp", "agent", "SAM IP"},
+            "syslog_envelope.jsonl": set(),
+        }
+        for name, fields in expected.items():
+            with self.subTest(fixture=name):
+                self.assertEqual(set(_carried(_profile_fixture(name)["xti"])), fields)
+
+
+class TestXtiFinalReviewRouting(unittest.TestCase):
+    """Final review F8 / F14, F9, F16 and F17: the xti block's routing for a
+    requested web host, a short version name, a two-family column and an
+    image or driver load. Fictional values (RFC 2606 / RFC 5737 / 3849)."""
+
+    def test_a_host_field_is_never_offered_the_dns_question(self) -> None:
+        got = _carried(_xti([{
+            "cs_host": "www.example.com", "http_host": "api.example.org",
+            "Host": "cdn.example.com", "hostname": "portal.example.com",
+            "dhost": "files.example.net", "request": {"host": "a.example.com"},
+            "query": "q.example.net", "endpointHostName": "ws01.example.com",
+        }]))
+        for field in ("cs_host", "http_host", "Host", "hostname", "dhost", "request.host"):
+            with self.subTest(field=field):
+                self.assertEqual(got[field], ("domain", "target", ("xdm.target.host.fqdn",)))
+        self.assertEqual(got["query"][2], ("xdm.network.dns.dns_question.name",))
+        self.assertEqual(got["endpointHostName"][1], "unknown")
+        for field, (_fam, _party, xti) in got.items():
+            if field != "query":
+                with self.subTest(field=field):
+                    self.assertNotIn("xdm.network.dns.dns_question.name", xti)
+
+    def test_a_requested_host_carries_the_recipe_note(self) -> None:
+        block = _xti([{"cs_host": "www.example.com"}])
+        note = block["carried"][0]["note"]
+        self.assertIn("Recipe 16", note)
+        self.assertIn("NOT MAPPED", note)
+        self.assertIn("never the DNS question", note)
+
+    def test_short_version_names_are_not_addresses(self) -> None:
+        got = _carried(_xti([{
+            "mpver": "10.20.0.123", "fwVer": "10.2.3.4", "swver": "10.6.4.2",
+            "ver": "10.1.2.3", "fw_rev": "10.3.2.1",
+            "server_ip": "192.0.2.80", "driver_ip": "192.0.2.81",
+        }]))
+        self.assertEqual(set(got), {"server_ip", "driver_ip"})
+
+    def test_walkthrough_04_mpver_is_a_version(self) -> None:
+        import json  # noqa: PLC0415
+        import re  # noqa: PLC0415
+        text = (bundle_root() / "references" / "worked-examples"
+                / "04-trend-micro-vision-one-pattern-d.md").read_text(encoding="utf-8")
+        record = json.loads(re.search(r"```json\n(.*?)\n```", text, re.S).group(1))
+        got = _carried(_xti([record]))
+        self.assertNotIn("detail.mpver", got)
+        self.assertEqual(got["detail.dhost"], ("domain", "target", ("xdm.target.host.fqdn",)))
+
+    def test_a_two_family_column_lists_both(self) -> None:
+        for order in (["2001:db8::7", "192.0.2.44"], ["192.0.2.44", "2001:db8::7"]):
+            with self.subTest(first=order[0]):
+                got = _carried(_xti([{"client_ip": order[0]}, {"client_ip": order[1]}]))
+                self.assertEqual(set(got["client_ip"][2]),
+                                 {"xdm.source.ipv4", "xdm.source.ipv6"})
+
+    def test_an_image_or_driver_load_hash_has_no_xti_field(self) -> None:
+        load = {"EventID": 7, "event_data": {
+            "ImageLoaded": "C:\\Windows\\System32\\x.dll",
+            "Hashes": "MD5=" + "c" * 32 + ",SHA256=" + "a" * 64}}
+        block = _xti([load])
+        self.assertEqual(_carried(block), {})
+        no_home = {n["field"]: n["why"] for n in block["no_xti_home"]}
+        self.assertIn("event_data.Hashes[SHA256]", no_home)
+        self.assertIn("xdm.target.module.*", no_home["event_data.Hashes[SHA256]"])
+        create = {"EventID": 1, "event_data": {
+            "Image": "C:\\Windows\\System32\\cmd.exe", "Hashes": "SHA256=" + "b" * 64}}
+        got = _carried(_xti([create]))
+        self.assertEqual(set(got["event_data.Hashes[SHA256]"][2]),
+                         {"xdm.target.process.executable.sha256", "xdm.target.file.sha256"})
+
+
+class TestXtiNeverRoutesAnIdentityOrASecret(unittest.TestCase):
+    """Fix round F7 / F20: an account domain, a realm or a secret is never
+    reported as a party indicator. Fictional values (RFC 2606 / RFC 5737)."""
+
+    def test_kerberos_4769_and_4768(self) -> None:
+        records = [
+            {"event_id": 4769, "event_data": {
+                "TargetUserName": "alice",
+                "TargetDomainName": "CORP.EXAMPLE.COM",
+                "ServiceName": "ws01$", "IpAddress": "::ffff:192.0.2.5",
+                "TicketEncryptionType": "0x12"}},
+            {"event_id": 4768, "event_data": {
+                "TargetUserName": "bob", "TargetDomainName": "CORP.EXAMPLE.COM",
+                "IpAddress": "::ffff:192.0.2.6"}},
+            {"event_id": 4624, "event_data": {
+                "SubjectDomainName": "CORP.EXAMPLE.COM",
+                "TargetDomainName": "corp.example.com",
+                "WorkstationName": "WS01"}},
+        ]
+        got = _carried(_xti(records))
+        self.assertEqual(set(got), {"event_data.IpAddress"})
+        # The IPv4-mapped client is reported as the address it carries.
+        self.assertEqual(got["event_data.IpAddress"][0], "ip")
+        self.assertTrue(all(f.endswith("ipv4") for f in got["event_data.IpAddress"][2]))
+
+    def test_a_realm_or_a_bare_domain_is_an_identity(self) -> None:
+        got = _carried(_xti([{
+            "realm": "EXAMPLE.COM", "kerberos": {"realm": "CORP.EXAMPLE.COM"},
+            "domain": "corp.example.com", "AccountDomain": "corp.example.com",
+            "user_principal": "corp.example.com",
+        }]))
+        self.assertEqual(got, {})
+
+    def test_a_domain_beside_a_dns_web_or_mail_word_is_a_name(self) -> None:
+        got = _carried(_xti([{
+            "dns": {"domain": "www.example.com"}, "url_domain": "a.example.org",
+            "SenderMailFromDomain": "mail.example.net",
+        }]))
+        self.assertEqual(set(got), {"dns.domain", "url_domain", "SenderMailFromDomain"})
+
+    def test_a_secret_s_hash_is_not_a_file_s(self) -> None:
+        block = _xti([{
+            "password_hash": "a" * 64, "token_sha256": "b" * 64,
+            "api_key_hash": "c" * 32, "client_secret_md5": "d" * 32,
+            "passwordHash": "e" * 64, "salt_sha256": "f" * 64,
+        }])
+        self.assertEqual(block["carried"], [])
+
+
+class TestSemicolonShapes(unittest.TestCase):
+    """2.20.0: the semicolon shapes. Before it, k=v;k=v collapsed into one
+    field, k=v; k=v kept a trailing ";" on every value (so an address typed
+    as a string), positional a;b;c came out "unknown", and a key: value;
+    body inside syslog stayed one opaque _message."""
+
+    def _first(self, name: str) -> dict:
+        text = (FIXTURES / name).read_text(encoding="utf-8")
+        return _pl.parse_records(text, _pl.detect_format(text))[0]
+
+    def test_tight_kv_semicolon(self) -> None:
+        ws = _profile_fixture("semicolon_kv.log")
+        self.assertEqual(ws["detected_format"], "kv-semicolon")
+        self.assertEqual(ws["kv_shape"], {"pair": "=", "delimiter": ";", "closer": None})
+        rec = self._first("semicolon_kv.log")
+        self.assertEqual(rec["src"], "192.0.2.10")
+        self.assertEqual(rec["srcport"], "51544")
+        # A quoted value keeps its own semicolon.
+        self.assertEqual(rec["msg"], "Session opened; policy web")
+        # The address is typed as one now that it carries no ";" (a text
+        # kv port stays a string, as it does on a space-delimited line).
+        types = {f["path"]: f["type"] for f in ws["fields"]}
+        self.assertEqual(types["src"], "ip")
+        self.assertEqual(types["dst"], "ip")
+
+    def test_doubled_quotes_and_empty_value(self) -> None:
+        text = (FIXTURES / "semicolon_kv.log").read_text(encoding="utf-8")
+        recs = _pl.parse_records(text, "kv-semicolon")
+        self.assertEqual(recs[1]["user"], '"bob"')
+        self.assertEqual(recs[2]["msg"], "")
+
+    def test_spaced_kv_semicolon_inside_syslog(self) -> None:
+        ws = _profile_fixture("semicolon_kv_syslog.log")
+        self.assertEqual(ws["detected_format"], "syslog-3164")
+        self.assertEqual(ws["kv_shape"]["delimiter"], ";")
+        self.assertEqual(ws["recommended_pattern"]["primary"], "B")
+        self.assertTrue(any("Recipe 17" in a for a in ws["recommended_pattern"]["also"]))
+        rec = self._first("semicolon_kv_syslog.log")
+        self.assertEqual(rec["src"], "192.0.2.10")
+        self.assertEqual(rec["msg"], "Session opened")
+        self.assertTrue(ws["network"]["detected"], ws["network"])
+
+    def test_colon_kv_inside_syslog_both_forms(self) -> None:
+        ws = _profile_fixture("colon_kv_syslog.log")
+        self.assertEqual(ws["detected_format"], "syslog-3164")
+        # Two plain lines and one bracketed: the reading is the majority's,
+        # and the one bracketed line still records its closer.
+        self.assertEqual(ws["kv_shape"], {"pair": ":", "delimiter": ";", "closer": "]"})
+        lines = (FIXTURES / "colon_kv_syslog.log").read_text(encoding="utf-8").splitlines()
+        legacy = _pl._envelope_record(lines[0])
+        self.assertEqual(legacy["rule"], "9")
+        self.assertEqual(legacy["src"], "192.0.2.10")
+        self.assertEqual(legacy["s_port"], "51544")
+        bracketed = _pl._envelope_record(lines[2])
+        self.assertEqual(bracketed["dst"], "198.51.100.22")
+        # The closing bracket is the end of the list, and a quoted ";"
+        # stays inside its value.
+        self.assertEqual(bracketed["product"], "Example Gateway; Firewall")
+        self.assertTrue(ws["network"]["detected"], ws["network"])
+
+    def test_bare_colon_kv(self) -> None:
+        text = "rule: 9; src: 192.0.2.10; dst: 198.51.100.20; proto: tcp;\n" * 2
+        self.assertEqual(_pl.detect_format(text), "kv-colon")
+        rec = _pl.parse_records(text, "kv-colon")[0]
+        self.assertEqual(rec, {"rule": "9", "src": "192.0.2.10",
+                               "dst": "198.51.100.20", "proto": "tcp"})
+
+    def test_positional_with_header(self) -> None:
+        ws = _profile_fixture("semicolon_positional.ssv")
+        self.assertEqual(ws["detected_format"], "ssv")
+        self.assertEqual(ws["columns"], ["time", "src", "dst", "user", "action", "msg"])
+        self.assertTrue(ws["header"])
+        self.assertEqual(ws["record_count"], 2)
+        rec = self._first("semicolon_positional.ssv")
+        self.assertEqual(rec["msg"], "Session opened; policy web")
+        self.assertEqual(ws["recommended_pattern"]["primary"], "B")
+
+    def test_positional_without_header(self) -> None:
+        ws = _profile_fixture("semicolon_positional_headerless.ssv")
+        self.assertEqual(ws["detected_format"], "ssv")
+        self.assertFalse(ws["header"])
+        self.assertEqual(ws["columns"][:2], ["col_1", "col_2"])
+        # The first row is data, not column names.
+        self.assertEqual(ws["record_count"], 2)
+        self.assertEqual(self._first("semicolon_positional_headerless.ssv")["col_2"],
+                         "192.0.2.10")
+
+    def test_quoted_comma_csv_is_csv(self) -> None:
+        # One quoted comma used to make a CSV "unknown".
+        text = 'user,src,msg\nalice,192.0.2.1,"a, b"\nbob,192.0.2.2,c\n'
+        self.assertEqual(_pl.detect_format(text), "csv")
+        self.assertEqual(_pl.parse_records(text, "csv")[0]["msg"], "a, b")
+
+    def test_comma_inside_ssv_does_not_make_it_csv(self) -> None:
+        text = '2026-11-27;192.0.2.1;"a, b";alice\n2026-11-27;192.0.2.2;"c, d";bob\n'
+        self.assertEqual(_pl.detect_format(text), "ssv")
+
+    def test_leef2_declared_delimiter(self) -> None:
+        ws = _profile_fixture("sample_leef2.leef")
+        self.assertEqual(ws["detected_format"], "leef")
+        text = (FIXTURES / "sample_leef2.leef").read_text(encoding="utf-8")
+        caret, hex_code = _pl.parse_records(text, "leef")
+        self.assertEqual(caret["usrName"], "alice smith")
+        self.assertEqual(caret["dstPort"], "443")
+        self.assertEqual(hex_code["src"], "192.0.2.11")
+        self.assertEqual(hex_code["proto"], "17")
+
+    def test_leef1_tab_keeps_spaces_in_a_value(self) -> None:
+        rec = _pl._parse_leef(
+            "LEEF:1.0|ExampleCo|ExampleGW|1.0|4001|src=192.0.2.10\tusrName=alice smith"
+        )
+        self.assertEqual(rec["usrName"], "alice smith")
+
+
+class TestCommaKv(unittest.TestCase):
+    """The comma-kv regression. The whitespace-only tokeniser read
+    "a=1,b=2" as one pair, so a comma-delimited body inside syslog never
+    reached the envelope merge and its fields stayed invisible. The old
+    guard test used a one-token line and never reached the merge path."""
+
+    _LINE = (
+        "<14>Nov 27 10:00:01 nss01 PROXY-WEB: datetime=2026-11-27 10:00:01,"
+        "action=Allowed,urlsupercategory=Business and Economy,"
+        "serverip=203.0.113.9,clientip=192.0.2.40,requestsize=1220"
+    )
+
+    def test_five_token_comma_body_merges_clean(self) -> None:
+        rec = _pl._envelope_record(self._LINE)
+        self.assertEqual(rec["serverip"], "203.0.113.9")
+        self.assertEqual(rec["clientip"], "192.0.2.40")
+        # A value may hold spaces, and loses no trailing comma.
+        self.assertEqual(rec["urlsupercategory"], "Business and Economy")
+        self.assertEqual(rec["datetime"], "2026-11-27 10:00:01")
+
+    def test_comma_body_is_network(self) -> None:
+        ws = profile("<mem>", self._LINE + "\n")
+        self.assertEqual(ws["kv_shape"]["delimiter"], ",")
+        self.assertTrue(ws["network"]["detected"], ws["network"])
+
+    def test_multi_word_key_after_a_comma(self) -> None:
+        rec = _pl._parse_kv(
+            "Passed-Authentication: ok, ConfigVersionId=186, "
+            "Device IP Address=192.0.2.10, User-Name=alice, NAS-Port=1001"
+        )
+        self.assertEqual(rec["Device IP Address"], "192.0.2.10")
+        self.assertEqual(rec["User-Name"], "alice")
+
+    def test_parenthesised_list_loses_its_closer(self) -> None:
+        rec = _pl._envelope_record(
+            "<190>Nov 27 10:00:04 rtr1 %%01SHELL/6/CMDRECORD(s)[1]:Recorded. "
+            '(Task=vty0, Ip=192.0.2.5, User=admin, Command="display version")'
+        )
+        self.assertEqual(rec["Ip"], "192.0.2.5")
+        self.assertEqual(rec["Command"], "display version")
+
+    def test_space_delimited_kv_is_unchanged(self) -> None:
+        # Every space-delimited line keeps the original tokeniser, values
+        # holding a comma included.
+        line = 'user=alice tags=a,b,c msg="x, y" src=192.0.2.1'
+        self.assertEqual(_pl._kv_reading(line).delim, " ")
+        self.assertEqual(_pl._parse_kv(line), {
+            "user": "alice", "tags": "a,b,c", "msg": "x, y", "src": "192.0.2.1"})
+
+    def test_login_holding_an_account_is_attribution(self) -> None:
+        ws = profile("<mem>", "login=alice@example.com,action=Allowed,"
+                     "serverip=203.0.113.9,clientip=192.0.2.40\n")
+        self.assertFalse(ws["authentication"]["detected"], ws["authentication"])
+
+    def test_login_holding_an_outcome_is_still_a_signal(self) -> None:
+        ws = profile("<mem>", "login=failed,user=alice,src=192.0.2.40,"
+                     "dst=203.0.113.9\n")
+        self.assertTrue(ws["authentication"]["detected"], ws["authentication"])
+
+
+class TestShapeReviewRegressions(unittest.TestCase):
+    """Inputs the 2.20.0 review found broken in the first build of the
+    semicolon shapes, each pinned to the reading origin/main gave or to the
+    reading the fix intends."""
+
+    def test_real_header_rows_stay_headers(self) -> None:
+        for header, body in (
+            ("@timestamp,host.name,user.name", "2026-11-27T10:00:00,web01,alice"),
+            ("Time [UTC],Src IP,Dst IP", "2026-11-27 10:00:00,192.0.2.1,198.51.100.2"),
+            ("host,CPU %,Mem %", "web01,12,40"),
+            ("time,user's name,src", "2026-11-27,alice,192.0.2.1"),
+            ("time,src,dst,", "2026-11-27,192.0.2.1,198.51.100.2,"),
+            ("FUTURE_USE,src,FUTURE_USE,dst", "0,192.0.2.1,0,198.51.100.2"),
+            ("date\ttime\tsc:status", "2026-11-27\t10:00:00\t200"),
+        ):
+            text = f"{header}\n{body}\n{body}\n"
+            ws = profile("<mem>", text)
+            self.assertTrue(ws["header"], header)
+            self.assertEqual(ws["record_count"], 2, header)
+            self.assertNotIn("col_1", ws["columns"], header)
+
+    def test_unquoted_dn_keeps_a_space_delimited_line(self) -> None:
+        line = "src=192.0.2.1 user=alice dn=CN=alice,OU=Users,DC=example,DC=com"
+        self.assertEqual(_pl._kv_reading(line).delim, " ")
+        self.assertEqual(_pl.detect_format(line + "\n" + line + "\n"), "kv")
+        rec = _pl._parse_kv(line)
+        self.assertEqual(rec["src"], "192.0.2.1")
+        self.assertEqual(rec["dn"], "CN=alice,OU=Users,DC=example,DC=com")
+
+    def test_unquoted_dn_inside_syslog_still_merges(self) -> None:
+        rec = _pl._envelope_record(
+            "<134>Nov 27 10:00:00 fw1 app: src=192.0.2.1 user=alice action=allow "
+            "cert=CN=alice,OU=Users,DC=example,DC=com,DC=org"
+        )
+        self.assertEqual(rec["src"], "192.0.2.1")
+        self.assertEqual(rec["user"], "alice")
+        self.assertEqual(rec["cert"], "CN=alice,OU=Users,DC=example,DC=com,DC=org")
+
+    def test_a_dn_first_value_in_a_semicolon_line(self) -> None:
+        line = "dn=CN=alice,OU=Users;src=192.0.2.1;user=alice"
+        self.assertEqual(_pl._kv_reading(line).delim, ";")
+        self.assertEqual(_pl._parse_kv(line)["dn"], "CN=alice,OU=Users")
+
+    def test_user_agent_semicolons_are_not_ssv(self) -> None:
+        ua = '"ExampleAgent/5.0 (ExampleOS 10.0; Arch64; x9) Browser/120.0"'
+        text = "".join(
+            f'192.0.2.{i} - - [27/Nov/2026:10:00:0{i} +0000] "GET / HTTP/1.1" 200 512 "-" {ua}\n'
+            for i in range(1, 4)
+        )
+        self.assertNotEqual(_pl.detect_format(text), "ssv")
+
+    def test_semicolon_prose_is_not_ssv(self) -> None:
+        text = ("Connection denied; from 192.0.2.1; to 198.51.100.2 port 22\n"
+                "Connection denied; from 192.0.2.3; to 198.51.100.4 port 22\n")
+        self.assertEqual(_pl.detect_format(text), "unknown")
+
+    def test_headerless_ssv_keeps_its_story(self) -> None:
+        ws = _profile_fixture("semicolon_positional_headerless.ssv")
+        self.assertIn("network", ws["classification"]["families_detected"])
+        self.assertIn("_message", {f["path"] for f in ws["fields"]})
+
+    def test_kv_shape_is_the_same_under_every_hash_seed(self) -> None:
+        text = ('<134>Nov 27 10:00:00 gw01 GW: accept rule: 12; src: 192.0.2.1; dst: 198.51.100.2; proto: tcp;\n'
+                '<134>Nov 27 10:00:01 gw01 GW - [action:"Accept"; rule:"14"; src:"192.0.2.2"; dst:"198.51.100.3"]\n')
+        import os
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".log", delete=False) as fh:
+            fh.write(text)
+            path = fh.name
+        try:
+            seen = set()
+            for seed in ("0", "1", "2", "3", "4", "5", "6", "7"):
+                env = dict(os.environ, PYTHONHASHSEED=seed)
+                out = subprocess.run(
+                    [sys.executable, "-B", str(PROFILE_SCRIPT), path],
+                    capture_output=True, text=True, env=env, check=True,
+                ).stdout
+                seen.add(json.dumps(json.loads(out)["kv_shape"], sort_keys=True))
+        finally:
+            os.unlink(path)
+        self.assertEqual(len(seen), 1, seen)
+
+    def test_leef1_tab_values_lose_their_quotes(self) -> None:
+        rec = _pl._parse_leef('LEEF:1.0|ExampleCo|GW|1.0|1|src=192.0.2.1\tusrName="alice"')
+        self.assertEqual(rec["usrName"], "alice")
+
+    def test_leef1_mixed_tabs_and_spaces_loses_no_field(self) -> None:
+        rec = _pl._parse_leef(
+            "LEEF:1.0|ExampleCo|GW|1.0|1|src=192.0.2.1 dst=198.51.100.2\tusrName=alice"
+        )
+        self.assertEqual(rec["src"], "192.0.2.1")
+        self.assertEqual(rec["dst"], "198.51.100.2")
+        self.assertEqual(rec["usrName"], "alice")
+
+
+class TestShapeSecondReview(unittest.TestCase):
+    """The second 2.20.0 review's inputs: a comma or semicolon reading must
+    never replace the space reading because a value holds commas, and the
+    delimited detectors must not claim prose, user agents or CSV cells."""
+
+    def test_a_dn_or_list_opening_a_space_line_keeps_it(self) -> None:
+        for line, want in (
+            ("dn=uid=alice,ou=people,dc=example,dc=com op=BIND result=0",
+             {"dn": "uid=alice,ou=people,dc=example,dc=com", "op": "BIND", "result": "0"}),
+            ("dn=CN=a,OU=b,DC=c src=192.0.2.1", {"dn": "CN=a,OU=b,DC=c", "src": "192.0.2.1"}),
+            ("groups=admins,vpn user=alice src=192.0.2.1",
+             {"groups": "admins,vpn", "user": "alice", "src": "192.0.2.1"}),
+            ("url=https://x.example/a;jsessionid=1;b=2;c=3 user=alice src=192.0.2.1",
+             {"url": "https://x.example/a;jsessionid=1;b=2;c=3", "user": "alice", "src": "192.0.2.1"}),
+            ("cookie=sid=1;lang=en;theme=dark src=192.0.2.1",
+             {"cookie": "sid=1;lang=en;theme=dark", "src": "192.0.2.1"}),
+        ):
+            self.assertEqual(_pl._kv_reading(line).delim, " ", line)
+            self.assertEqual(_pl._parse_kv(line), want, line)
+            self.assertEqual(_pl.detect_format(line + "\n" + line + "\n"), "kv", line)
+
+    def test_a_dn_body_inside_syslog_still_merges(self) -> None:
+        rec = _pl._envelope_record(
+            "<14>Nov 27 10:00:00 host slapd[1]: dn=CN=alice,OU=Staff,DC=corp,DC=example "
+            "src=192.0.2.1 op=bind result=0"
+        )
+        self.assertEqual((rec["dn"], rec["src"], rec["op"], rec["result"]),
+                         ("CN=alice,OU=Staff,DC=corp,DC=example", "192.0.2.1", "bind", "0"))
+
+    def test_a_comma_list_then_a_space_pair_keeps_the_space_reading(self) -> None:
+        rec = _pl._envelope_record(
+            "<14>Nov 27 10:00:00 host app: user=alice, action=login, result=ok src=192.0.2.1")
+        self.assertEqual(rec["src"], "192.0.2.1")
+        self.assertEqual(rec["result"], "ok")
+
+    def test_header_names_starting_with_a_digit(self) -> None:
+        for header, body in (
+            ("Node,Interface,95th Percentile Receive", "rtr1,Gi0/1,12.5"),
+            ("timestamp,edge,2xx,4xx,5xx", "2026-11-27T10:00:00,e1,100,3,0"),
+            ("MAC Address,802.11 Type,802.1X User", "02:00:00:00:00:01,ac,alice"),
+            ("ioc,type,1st_seen,last_seen", "192.0.2.9,ip,2026-11-01,2026-11-27"),
+            ("host\t24h_logins\t7d_logins", "web01\t3\t20"),
+        ):
+            ws = profile("<mem>", f"{header}\n{body}\n{body}\n")
+            self.assertTrue(ws["header"], header)
+            self.assertEqual(ws["record_count"], 2, header)
+
+    def test_a_month_name_date_opens_a_data_row(self) -> None:
+        text = ("Nov 27 10:00:00;alice;login;success\nNov 27 10:00:05;bob;login;failure\n"
+                "Nov 27 10:00:09;carol;logout;success\n")
+        ws = profile("<mem>", text)
+        self.assertEqual(ws["detected_format"], "ssv")
+        self.assertFalse(ws["header"])
+        self.assertEqual(ws["record_count"], 3)
+
+    def test_crawler_user_agents_and_class_paths_are_not_ssv(self) -> None:
+        ua = '"ExampleAgent/5.0 (compatible; ExampleBot/2.1; +https://www.example.com/bot.html)"'
+        access = "".join(
+            f'www.example.com:443 192.0.2.{i} - - [27/Nov/2026:10:00:0{i} +0000] "GET /p HTTP/1.1" 200 1 "-" {ua}\n'
+            for i in range(1, 4))
+        self.assertNotEqual(_pl.detect_format(access), "ssv")
+        cp = ("Starting app with classpath lib/a.jar;lib/b.jar;lib/c.jar\n"
+              "Starting app with classpath lib/d.jar;lib/e.jar;lib/f.jar\n")
+        self.assertNotEqual(_pl.detect_format(cp), "ssv")
+
+    def test_a_csv_message_cell_is_not_key_value(self) -> None:
+        text = ('time,host,msg\n'
+                '2026-11-27T10:00:00Z,srv1,"Error: disk full; Host: srv1; Code: 5; Path: /var"\n'
+                '2026-11-27T10:00:01Z,srv2,"Error: net down; Host: srv2; Code: 7; Path: /tmp"\n')
+        ws = profile("<mem>", text)
+        self.assertEqual(ws["detected_format"], "csv")
+        self.assertEqual(ws["record_count"], 2)
+
+    def test_each_kv_line_keeps_its_own_reading(self) -> None:
+        text = ("src=192.0.2.1;dst=198.51.100.2;act=allow;user=bob\n"
+                "src=192.0.2.2;dst=198.51.100.3;act=deny;user=amy\n"
+                "type=admin src=192.0.2.9 dst=198.51.100.1 user=root act=login\n")
+        recs = _pl.parse_records(text, _pl.detect_format(text))
+        self.assertEqual(recs[2], {"type": "admin", "src": "192.0.2.9",
+                                   "dst": "198.51.100.1", "user": "root", "act": "login"})
+        self.assertEqual(profile("<mem>", text)["kv_shape"]["mixed"], ["= "])
+
+    def test_colon_pairs_inside_an_equals_value_do_not_win(self) -> None:
+        line = ("src=192.0.2.1 dst=198.51.100.2 user=alice msg=Error: a; Host: b; "
+                "Code: c; Path: d; Mode: e;")
+        self.assertEqual(_pl._kv_reading(line).pair, "=")
+        self.assertEqual(_pl._kv_record(line)["user"], "alice")
+
+    def test_a_quoted_value_ending_in_a_backslash(self) -> None:
+        line = 'path="C:\\\\Users\\\\bob\\\\";user=bob;src=192.0.2.1;act=allow'
+        rec = _pl._kv_record(line)
+        self.assertEqual((rec["user"], rec["src"], rec["act"]), ("bob", "192.0.2.1", "allow"))
+
+    def test_prose_before_a_semicolon_list(self) -> None:
+        rec = _pl._envelope_record(
+            "<134>Nov 27 10:00:00 gw app: Connection closed, src=192.0.2.1;dst=198.51.100.2;"
+            "act=allow;user=bob;proto=tcp")
+        self.assertEqual(rec["src"], "192.0.2.1")
+
+    def test_structured_data_before_a_comma_list(self) -> None:
+        line = ('<165>1 2026-11-27T10:00:00.000+00:00 host app - - [meta sequenceId="1"] '
+                "src=192.0.2.1,dst=198.51.100.2,act=allow,user=bob,port=443")
+        rec = _pl._envelope_record(line)
+        self.assertEqual((rec["src"], rec["port"]), ("192.0.2.1", "443"))
+
+    def test_a_multi_word_first_key_after_prose(self) -> None:
+        rec = _pl._parse_kv("Passed-Authentication: ok, IP Address=192.0.2.9, "
+                            "Device IP Address=192.0.2.1, User-Name=alice")
+        self.assertEqual(rec["IP Address"], "192.0.2.9")
+        self.assertEqual(rec["Device IP Address"], "192.0.2.1")
+
+    def test_a_list_opened_well_before_its_first_key(self) -> None:
+        rec = _pl._envelope_record(
+            "<182>Jun 15 17:17:18 h NFM-P-APP: failed [Set: Trap Destination for "
+            "agent=192.0.2.245, view='', total varbinds=8, Log ID=98] Error: x, Cause: y")
+        self.assertEqual(rec["Log ID"], "98")
+
+    def test_a_space_before_a_quoted_ssv_cell(self) -> None:
+        text = ('2026-11-27; 192.0.2.1; "a;b"; bob; allow\n'
+                '2026-11-28; 192.0.2.2; "c;d"; amy; deny\n')
+        ws = profile("<mem>", text)
+        self.assertEqual(ws["detected_format"], "ssv")
+        self.assertEqual(_pl.parse_records(text, "ssv")[0]["col_3"], "a;b")
+
+    def test_leef_attributes_holding_a_query_string(self) -> None:
+        rec = _pl._parse_leef("LEEF:2.0|V|P|1.0|41|^|src=192.0.2.8^url=http://x.example/p?a=1&b=2"
+                              "^usrName=joe black^dst=198.51.100.5")
+        self.assertEqual((rec["url"], rec["usrName"]), ("http://x.example/p?a=1&b=2", "joe black"))
+        rec = _pl._parse_leef("LEEF:1.0|V|P|1.0|41|devTime=Nov 27 2026 10:00:00\t"
+                              "url=http://x.example/p?a=1&b=2\tusrName=joe black")
+        self.assertEqual((rec["devTime"], rec["usrName"]), ("Nov 27 2026 10:00:00", "joe black"))
+
+    def test_leef2_declaring_a_space(self) -> None:
+        rec = _pl._parse_leef('LEEF:2.0|Acme|GW|1.0|100|x20|src=192.0.2.1 usrName=alice '
+                              'msg="Login failed for alice"')
+        self.assertEqual(rec["msg"], "Login failed for alice")
+
+    def test_a_capitalised_colon_list_with_prose_in_its_first_value(self) -> None:
+        text = ("Message: Login failed: bad password; User: bob; Src: 192.0.2.4; Host: h1\n"
+                "Message: Login ok; User: amy; Src: 192.0.2.5; Host: h2\n")
+        rec = _pl.parse_records(text, _pl.detect_format(text))[0]
+        self.assertEqual(rec["Message"], "Login failed: bad password")
+
+
+class TestShapeThirdReview(unittest.TestCase):
+    """The third 2.20.0 review's inputs."""
+
+    def test_a_list_in_the_last_value_keeps_a_space_line(self) -> None:
+        for line, key, want in (
+            ("src=192.0.2.1 user=alice action=bind dn=CN=alice,OU=Sales,O=Corp,L=Leeds,C=GB",
+             "dn", "CN=alice,OU=Sales,O=Corp,L=Leeds,C=GB"),
+            ("src=192.0.2.1 url=/app;jsessionid=ABC;lang=en", "url", "/app;jsessionid=ABC;lang=en"),
+            ("user=alice attrs=role=admin,dept=it,loc=uk", "attrs", "role=admin,dept=it,loc=uk"),
+        ):
+            rec = _pl._kv_record(line)
+            self.assertEqual(rec[key], want, line)
+            self.assertIn("user" if "user" in line else "src", rec)
+
+    def test_two_dns_with_the_same_attribute_types(self) -> None:
+        line = ("src=192.0.2.1 dst=198.51.100.2 subject=CN=www.example.com,O=Example,C=GB "
+                "issuer=CN=R3,O=ExampleCA,C=US")
+        rec = _pl._kv_record(line)
+        self.assertEqual(rec["issuer"], "CN=R3,O=ExampleCA,C=US")
+        self.assertEqual(rec["src"], "192.0.2.1")
+
+    def test_an_unquoted_colon_column_keeps_a_headered_csv(self) -> None:
+        text = ("time,src,user,details\n"
+                "2026-11-27T10:00:00Z,192.0.2.1,alice,Policy: Block; Category: Social; Action: blocked\n"
+                "2026-11-27T10:00:01Z,192.0.2.2,bob,Policy: Default; Category: News; Action: allowed\n")
+        ws = profile("<mem>", text)
+        self.assertEqual(ws["detected_format"], "csv")
+        self.assertEqual(ws["record_count"], 2)
+
+    def test_doubled_quotes_inside_a_quoted_value(self) -> None:
+        rec = _pl._kv_record('src=192.0.2.1;ua="Mozilla ""x"";203.0.113.66";user=alice')
+        self.assertEqual(rec["ua"], 'Mozilla "x";203.0.113.66')
+        self.assertEqual(rec["user"], "alice")
+
+    def test_quoted_values_holding_equals_in_a_colon_list(self) -> None:
+        line = ('<134>Nov 27 10:00:00 gw01 CP - [action:"Accept"; url:"http://x.example/?a=1&b=2"; '
+                'src:"192.0.2.1"; dst:"198.51.100.2"]')
+        rec = _pl._envelope_record(line)
+        self.assertEqual(rec["src"], "192.0.2.1")
+        self.assertEqual(rec["url"], "http://x.example/?a=1&b=2")
+
+    def test_a_short_body_with_a_repeated_key_still_merges(self) -> None:
+        rec = _pl._envelope_record("<38>Nov 27 10:00:00 h sshd[1]: msg=failed user=root user=root src=203.0.113.5")
+        self.assertEqual(rec["src"], "203.0.113.5")
+
+    def test_a_class_path_of_four_entries_is_not_ssv(self) -> None:
+        text = ("Starting app with classpath lib/a.jar;lib/b.jar;lib/c.jar;lib/d.jar\n"
+                "Starting app with classpath lib/e.jar;lib/f.jar;lib/g.jar;lib/h.jar\n")
+        self.assertEqual(_pl.detect_format(text), "unknown")
+
+    def test_a_closer_found_across_a_delimiter(self) -> None:
+        r = _pl._kv_reading("(note; user=alice; src=192.0.2.1; dst=198.51.100.1)")
+        self.assertEqual((r.closer, r.pairs["dst"]), (")", "198.51.100.1"))
+
+    def test_the_shape_reads_every_line(self) -> None:
+        lines = ["a=1;b=2;c=3\n"] * 50 + ["a=1 b=2 c=3\n"] * 60
+        shape = profile("<mem>", "".join(lines))["kv_shape"]
+        self.assertEqual(shape["delimiter"], " ")
+
+
+class TestShapeFourthReview(unittest.TestCase):
+    """The fourth 2.20.0 review: a comma or semicolon reading may replace
+    the space reading only where it keeps every key the space reading read."""
+
+    def test_two_glued_values_keep_a_space_line(self) -> None:
+        line = ("user=alice src=192.0.2.1 url=/portal;jsessionid=AB12 "
+                "client_cert=CN=alice,OU=Staff,O=Example,L=London,C=GB")
+        rec = _pl._kv_record(line)
+        self.assertEqual((rec["user"], rec["src"], rec["url"]),
+                         ("alice", "192.0.2.1", "/portal;jsessionid=AB12"))
+        self.assertEqual(rec["client_cert"], "CN=alice,OU=Staff,O=Example,L=London,C=GB")
+
+    def test_a_multi_word_key_covers_only_free_words(self) -> None:
+        for line in ("user=sid=abc;Path=/;HttpOnly src=env=prod,team=sec,app=web",
+                     "cookie=admins;users;vpn cat=a=1;b=2;c=3"):
+            self.assertEqual(_pl._kv_reading(line).delim, " ", line)
+
+    def test_structured_data_before_a_comma_body_is_kept(self) -> None:
+        line = ('<38>1 2026-11-27T10:00:00.000+00:00 bastion01 authd 2211 AUTH '
+                '[origin ip="192.0.2.9" software="authd"] user=alice, src=192.0.2.1, result=failure')
+        rec = _pl._envelope_record(line)
+        self.assertEqual((rec["ip"], rec["software"], rec["user"], rec["result"]),
+                         ("192.0.2.9", "authd", "alice", "failure"))
+        self.assertIn("ip", _pl._kv_reading(line).prelude)
+
+    def test_cisco_ise_reads_clean(self) -> None:
+        rec = _pl._parse_kv(
+            "Passed-Authentication: Authentication succeeded, ConfigVersionId=123, "
+            "Device IP Address=192.0.2.1, UserName=bob, "
+            "SelectedAccessService=Default Network Access, Step=11001, NAS-Port=1")
+        self.assertEqual(rec["UserName"], "bob")
+        self.assertEqual(rec["Device IP Address"], "192.0.2.1")
+        self.assertEqual(rec["SelectedAccessService"], "Default Network Access")
+
+    def test_a_two_pair_line_is_left_to_the_space_reading(self) -> None:
+        self.assertEqual(_pl._kv_reading("app=x; dst=env=prod,team=sec").delim, " ")
+
+    def test_a_quoted_value_cannot_hide_a_pair_after_it(self) -> None:
+        line = ("status=192.0.2.67, opened rhost=\"a b\" mpid=59768, euid=a;b, rip=5734")
+        self.assertEqual(_pl._kv_record(line)["rhost"], "a b")
+
+    def test_more_date_shapes_are_values(self) -> None:
+        for cell in ("2026/11/27", "2026.11.27 10:00", "27-Nov-2026", "27 Nov 2026 10:00:00"):
+            self.assertTrue(_pl._VALUE_CELL_RE.match(cell), cell)
+        for cell in ("2xx", "95th Percentile", "802.1X User"):
+            self.assertFalse(_pl._VALUE_CELL_RE.match(cell), cell)

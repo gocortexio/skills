@@ -25,7 +25,15 @@ tmp_total    = add(tmp_bytes_in, tmp_bytes_out)
 
 ## ERR-013 -- No compound null-guard predicates inside `if()`
 
-Cortex propagates null through arithmetic and most functions, so the outer guard is unnecessary. The parser rejects compound `and` / `or` predicates that contain two null comparisons inside an `if()`. Drop the guard or split into nested `if()` / `coalesce()`.
+Cortex propagates null through arithmetic and most functions, so the outer guard is unnecessary. The parser is reported to reject compound `and` / `or` predicates that contain two null comparisons inside an `if()`. Drop the guard or split into nested `if()` / `coalesce()`. One null test per condition is fine: `if(a = null, x, b = null, y, z)` works (OBSERVED in read-only queries, reported 2026-10-31).
+
+Weigh that premise before relying on it, because the linter enforces it at error severity:
+
+- No refusal of a compound null guard is recorded. The opening of this page says each idiom was observed rejected in April 2026, but for this one no refusal message survives anywhere this bundle can read; the claim predates its records.
+- Since 2.18.0 the linter reads every condition of the `if()`, not only the first, and an operand that is a function call counts (`arrayindex(x, 0) = null and y = null`). That wider reach extends the same unverified premise (REASONED). Null tests inside a parenthesised group, `not (...)` included, are not counted; a null test under a bare `not` (`not a = null`) still counts, as it did before 2.18.0.
+- Upstream modelling rules ship such conditions, the canonical WRONG form below among them.
+
+So treat ERR-013 as a house rule whose cause is not established, and raise any refusal you do see, with its console message, as an issue at https://github.com/gocortexio/skills/issues.
 
 ```
 // WRONG
@@ -114,6 +122,20 @@ arrayfilter(categories -> [], ...)
 arraystring(mitre_tactics -> [], ", ")
 ```
 
+The signal is a column whose dataset schema declares
+`{"type": "string", "is_array": false}` while its values are JSON array or
+object TEXT. The public Office 365 modelling schema declares
+`ModifiedProperties` that way, and `ExtendedProperties` and
+`DeviceProperties` carry the same kind of text on the Office 365 Azure AD
+dataset, which has no public schema. An array function over such a column
+is refused with "Expected array but received string" (OBSERVED on a lab
+tenant, reported 2026-11-08). `json_extract_array(col, "$")` was seen to
+read such a column; the `-> []` cast above has not been tried on these
+ones. These names are not on the linter's ERR-018 list, and will not be:
+that list matches column NAMES exactly, and an upstream rule that first
+reassigns a temp named `ModifiedProperties` to a `json_extract_array(...)`
+and then maps over it would be refused by an entry for it.
+
 ## ERR-019 -- Every underscore temp must reach an `xdm.*` assignment
 
 Every `tmp_var` defined must, through any chain of intermediary assignments, eventually appear on the RHS of an `xdm.*` assignment. Cortex rejects orphans on `_gc_raw` datasets with the message "Data Model Rules contains unused fields" -- this is a hard block, not a warning. The chain may pass through both underscore-prefixed and bare intermediary names, and through multi-line `if()` / `concat()` / `arraymap()` bodies. Before writing the rule, scan every `tmp_var =` and trace it to an `xdm.*` consumer. If you cannot, delete the extraction.
@@ -121,6 +143,8 @@ Every `tmp_var` defined must, through any chain of intermediary assignments, eve
 ## (xi) No sibling references inside a single `alter` stage
 
 Cortex evaluates all targets in one `alter` in parallel, so a target cannot read a sibling temp defined in the same stage. The parser reports it as "unknown field `<tmp_var>`". Cross-temp derivations MUST be split across multiple `alter` stages, with later stages referencing only temps from prior stages.
+
+Split only where such a dependency requires it. Independent assignments stay together in one `alter`, comma-separated, rather than one `alter` each: the owner's preference, registered in [house-conventions.md](house-conventions.md).
 
 ```
 // WRONG

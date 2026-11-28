@@ -290,7 +290,7 @@ filter
         XDM_CONST.IDENTITY_TYPE_UNKNOWN),
     xdm.source.user.user_type = if(
         tmp_user = null, XDM_CONST.USER_TYPE_REGULAR,
-        tmp_user contains "$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
+        tmp_user ~= "\$$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
         lowercase(tmp_user) ~= "^svc[-_.]|service|gserviceaccount",
             XDM_CONST.USER_TYPE_SERVICE_ACCOUNT,
         XDM_CONST.USER_TYPE_REGULAR),

@@ -4,8 +4,8 @@
 
 The registry answers "did version X change the MEANING of field F" for a
 consumer that measures a field against an installed model during a
-migration -- the `cortex-content-pack-go-again` phase 900 STEP ZERO
-precondition.
+migration -- a precondition such a migration checks before it measures
+anything.
 
 The load-bearing property is that ABSENCE means "no impact" rather than
 "nobody wrote it down". That only holds if the registry cannot fall

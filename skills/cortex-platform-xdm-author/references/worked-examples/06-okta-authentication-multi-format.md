@@ -111,13 +111,13 @@ filter
         XDM_CONST.IDENTITY_TYPE_UNKNOWN),
     xdm.source.user.user_type = if(
         tmp_upn = null, XDM_CONST.USER_TYPE_REGULAR,
-        tmp_upn contains "$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
+        tmp_upn ~= "\$$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
         lowercase(tmp_upn) ~= "^svc[-_.]|service|gserviceaccount",
             XDM_CONST.USER_TYPE_SERVICE_ACCOUNT,
         XDM_CONST.USER_TYPE_REGULAR),
     xdm.source.identity.user_type = if(
         tmp_upn = null, XDM_CONST.USER_TYPE_REGULAR,
-        tmp_upn contains "$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
+        tmp_upn ~= "\$$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
         lowercase(tmp_upn) ~= "^svc[-_.]|service|gserviceaccount",
             XDM_CONST.USER_TYPE_SERVICE_ACCOUNT,
         XDM_CONST.USER_TYPE_REGULAR),
@@ -218,13 +218,13 @@ alter
         XDM_CONST.IDENTITY_TYPE_UNKNOWN),
     xdm.source.user.user_type = if(
         tmp_upn = null, XDM_CONST.USER_TYPE_REGULAR,
-        tmp_upn contains "$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
+        tmp_upn ~= "\$$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
         lowercase(tmp_upn) ~= "^svc[-_.]|service|gserviceaccount",
             XDM_CONST.USER_TYPE_SERVICE_ACCOUNT,
         XDM_CONST.USER_TYPE_REGULAR),
     xdm.source.identity.user_type = if(
         tmp_upn = null, XDM_CONST.USER_TYPE_REGULAR,
-        tmp_upn contains "$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
+        tmp_upn ~= "\$$", XDM_CONST.USER_TYPE_MACHINE_ACCOUNT,
         lowercase(tmp_upn) ~= "^svc[-_.]|service|gserviceaccount",
             XDM_CONST.USER_TYPE_SERVICE_ACCOUNT,
         XDM_CONST.USER_TYPE_REGULAR),
@@ -256,7 +256,7 @@ alter
 ## Key decisions called out
 
 - Extraction differs, assignment does not. The only delta between the two rules is Stage 1: the syslog rule first runs `regextract(_raw_log, "(\{.*\})\s*$")` to recover the JSON body, then every downstream call matches the JSON rule. This is the whole point of a normalised schema -- once the payload is parsed, the wire format is irrelevant.
-- All 15 mandatory fields are mapped in both rules, so the authentication story is created from either feed. WARN-042 stays silent on both because nothing mandatory is missing. This includes the two `xdm.source.user` account-class fields: `identity_type` (`IDENTITY_TYPE_USER` for a real principal) and `user_type` (defaulting to `USER_TYPE_REGULAR`, with the `$` / `svc_` / `service` conventions catching machine and service accounts).
+- All 15 mandatory fields are mapped in both rules, so neither feed drops a login from the authentication story for a missing field. That is the documented requirement, not proof the story forms: what else stitching needs is not established (see the top of [authentication-mapping.md](../authentication-mapping.md)). WARN-042 stays silent on both because nothing mandatory is missing. This includes the two `xdm.source.user` account-class fields: `identity_type` (`IDENTITY_TYPE_USER` for a real principal) and `user_type` (defaulting to `USER_TYPE_REGULAR`, with the `$` / `svc_` / `service` conventions catching machine and service accounts). The machine test is `tmp_upn ~= "\$$"`, never `contains "$"`, which installed in two packs' modelling rules and then raised a CONTAINS health error (ERR-036). It matches a TRAILING dollar only. A machine principal in UPN form writes the dollar before the `@` (`HOST$@REALM`), which the anchor does not match, so a test keyed on a UPN needs the `\$@` case too; that form has not been compiled in a model rule (REASONED).
 - Placeholders are real, not omissions. Okta logs no source port and no target IP / port, so `xdm.source.port` and `xdm.target.port` take `to_integer(0)` and `xdm.target.ipv4` takes the empty string `""`. Per [authentication-mapping.md](../authentication-mapping.md), a mandatory field must be present even when the source has no value -- dropping it would drop the event from the story.
 - `xdm.source.user.upn`, not `username`. The mandatory correlation key is the UPN (`actor.alternateId`). The human-readable `actor.displayName` is mapped to the optional `xdm.source.user.username`; the two are never substituted for each other.
 - `xdm.event.type` contains `authentication`. The story keys on this substring, not on a `"AUTH"` category label. The classifier guards on `tmp_event != null`; a malformed row resolves to the `"GOCORTEX_UNMODELLED"` sentinel (with blank tags) rather than a false-positive auth event, and is discoverable via the REVIEW UNMODELLED query.

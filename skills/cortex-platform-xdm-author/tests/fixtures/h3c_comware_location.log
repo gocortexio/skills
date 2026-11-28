@@ -1,0 +1,5 @@
+<190>Nov 27 10:30:00 2026 rtr-core-02 %%10SHELL/6/SHELL_CMD: -Line=vty0-IPAddr=192.0.2.15-User=netops1; Command is undo info-center enable.
+<190>Nov 27 10:30:41 2026 rtr-core-02 %%10MACA/6/MACA_LOGIN_SUCC:-IfName=GigabitEthernet1/0/7-MACAddr=0000-5e00-532b-VLANID=120-Username=00-00-5e-00-53-2b-UsernameFormat=MAC
+<190>Nov 27 10:31:02 2026 rtr-core-02 %%10DOT1X/6/DOT1X_LOGIN_SUCC:-IfName=GigabitEthernet1/0/4-MACAddr=0000-5e00-532a-AccessVLANID=120-AuthorizationVLANID=120-Username=asmith;
+<190>Nov 27 10:32:05 sw-access-03 %%10SHELL/6/SHELL_CMD(l): -Task=vt1-IPAddr=192.0.2.16-User=fieldeng; Command is save force
+<190>Nov 27 10:33:20 sw-access-03 %%10RDS/6/RDS_SUCC(l): -IfName=Ethernet1/0/4-VLANId=20-MACAddr=00:00:5E:00:53:2C-IPAddr=192.0.2.120-IPv6Addr=2001:db8::120-UserName=guest01@example.com; User got online successfully.

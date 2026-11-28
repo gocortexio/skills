@@ -128,6 +128,24 @@ class TestSyslogPriorityDecode(unittest.TestCase):
         )
         self.assertEqual(out["xdm.alert.severity"], "Medium")
 
+    def test_every_priority_from_0_to_7_decodes(self):
+        # 2.18.1 third review (F22): divide read a zero numerator as missing,
+        # so PRI 0 (kern.emerg) decoded to null offline.
+        want = {0: ("0", "XDM_CONST.LOG_LEVEL_CRITICAL", "Critical"),
+                1: ("1", "XDM_CONST.LOG_LEVEL_CRITICAL", "Critical"),
+                2: ("2", "XDM_CONST.LOG_LEVEL_CRITICAL", "Critical"),
+                3: ("3", "XDM_CONST.LOG_LEVEL_ERROR", "High"),
+                4: ("4", "XDM_CONST.LOG_LEVEL_WARNING", "Medium"),
+                5: ("5", "XDM_CONST.LOG_LEVEL_NOTICE", "Low"),
+                6: ("6", "XDM_CONST.LOG_LEVEL_INFORMATIONAL", "Low"),
+                7: ("7", "XDM_CONST.LOG_LEVEL_INFORMATIONAL", "Low")}
+        for pri, (sev, level, band) in want.items():
+            with self.subTest(pri=pri):
+                out = _verify.evaluate_rule(self.rule, "<%d>Nov 11 10:00:00 host1 kernel: x" % pri)
+                self.assertEqual(out["xdm.event.id"], sev)
+                self.assertEqual(out["xdm.event.log_level"], level)
+                self.assertEqual(out["xdm.alert.severity"], band)
+
     def test_stripped_priority_degrades_to_null(self):
         out = self._run(2)
         # No <NNN>: the PRI-anchored captures and the decode all yield null.

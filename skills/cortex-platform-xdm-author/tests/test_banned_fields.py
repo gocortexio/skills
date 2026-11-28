@@ -22,6 +22,9 @@ tests keep the mechanism honest:
      registry entry automatically.
   5. Linter behaviour: the ERR-029 fixture fires ERR-029 and does NOT
      also fire ERR-020 (the ban message must win over "invented path").
+  6. Mirror: the set is pinned at its membership, the page names the
+     public spellbook image and the project's issue tracker, and no
+     shipped file other than CHANGELOG.md names any other spellbook image.
 """
 
 from __future__ import annotations
@@ -35,6 +38,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from _helpers import bundle_root, read_json, read_text  # noqa: E402
+
+# The public routes to spellbook's copy of the registry.
+SPELLBOOK_IMAGE = "gocortexio/spellbook:latest"
+SPELLBOOK_ISSUES = "https://github.com/gocortexio/spellbook/issues"
 
 
 def _registry():
@@ -146,6 +153,70 @@ class TestLinterBehaviour(unittest.TestCase):
             "not the generic invented-path error",
         )
 
+
+    def test_err029_refuses_the_target_user_group_boolean_only(self):
+        ids = _lint("err029_banned_target_user_group.xql")
+        self.assertEqual(
+            ids.count("ERR-029"),
+            1,
+            "xdm.target.user.group is refused once; xdm.target.user.groups, "
+            "the String array beside it, is a legitimate field",
+        )
+        self.assertNotIn("ERR-020", ids)
+
+
+class TestRegistryIsMirrored(unittest.TestCase):
+    def test_banned_set_membership_is_pinned(self):
+        # Spellbook mirrors this registry as UNMAPPABLE_XDM_FIELDS (the full
+        # set from its 1.25.9). Neither copy can see the other, so a new
+        # entry here would pass every other test in this bundle while
+        # spellbook's copy fell behind. This pin is what makes adding or
+        # retiring an entry a deliberate change to both.
+        self.assertEqual(
+            set(_banned_paths()),
+            {
+                "xdm.source.cloud.source_type",
+                "xdm.target.cloud.source_type",
+                "xdm.intermediate.cloud.source_type",
+                "xdm.target.user.group",
+            },
+            "The banned-field registry changed. Update this pin, and raise "
+            "the same change on the spellbook project's issue tracker, "
+            f"{SPELLBOOK_ISSUES}: spellbook mirrors the set as "
+            "UNMAPPABLE_XDM_FIELDS "
+            "(references/banned-fields.md, 'THE REGISTRY IS MIRRORED').",
+        )
+
+    def test_the_mirror_names_the_public_image_and_tracker(self):
+        # A reader with only this bundle can pull the public image and can
+        # open an issue; a local image name or a maintainer to message is
+        # neither. The page names both public routes.
+        page = read_text("references/banned-fields.md")
+        self.assertIn(f"`{SPELLBOOK_IMAGE}`", page)
+        self.assertIn(SPELLBOOK_ISSUES, page)
+
+    def test_no_shipped_page_names_a_local_spellbook_image(self):
+        # Every spellbook image a shipped file names is the public one.
+        # CHANGELOG.md is history and keeps the names it recorded then.
+        # Every file is read, fixtures and LICENSE included, and a registry
+        # or namespace prefix of any depth is part of the name, so a name
+        # written behind a registry host such as docker.io is caught.
+        root = bundle_root()
+        image = re.compile(r"(?<![\w/.-])(?:[\w.-]+/)*spellbook(?:-test)?:[\w.-]+")
+        bad = []
+        for path in sorted(root.rglob("*")):
+            if not path.is_file() or path.name == "CHANGELOG.md":
+                continue
+            if any(part.startswith(".") or part == "__pycache__"
+                   for part in path.relative_to(root).parts):
+                continue
+            text = path.read_text(encoding="utf-8", errors="replace")
+            for m in image.finditer(text):
+                if m.group(0) != SPELLBOOK_IMAGE:
+                    rel = path.relative_to(root)
+                    line = text.count("\n", 0, m.start()) + 1
+                    bad.append(f"{rel}:{line} names {m.group(0)}")
+        self.assertEqual(bad, [], f"name the public image {SPELLBOOK_IMAGE}")
 
 if __name__ == "__main__":
     unittest.main()

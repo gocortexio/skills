@@ -371,9 +371,10 @@ class TestToolCachesAreNotBundleContent(unittest.TestCase):
     Running this suite under pytest writes ``.pytest_cache/README.md`` beside
     SKILL.md. It has no SPDX header and uses bold prose, so the SPDX and
     emphasis checks failed on it: running the tests made the next run fail,
-    and the failure named a file nobody wrote. The documented runner is
-    unittest, which is why this went unnoticed -- the sibling bundle in this
-    repository uses pytest, so a contributor switching runners hits it.
+    and the failure named a file nobody wrote. The documented runner was
+    unittest until 2.23.1, which is why this went unnoticed -- the sibling
+    bundle in this repository uses pytest, so a contributor switching runners
+    hit it.
     """
 
     def test_dot_directories_are_excluded(self):
