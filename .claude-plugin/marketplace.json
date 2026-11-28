@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "gocortex-skills",
-      "version": "3.1.0",
+      "version": "3.2.0",
       "description": "GoCortexIO skill bundles for the Palo Alto Networks Cortex Platform.",
       "author": {
         "name": "GoCortexIO"
