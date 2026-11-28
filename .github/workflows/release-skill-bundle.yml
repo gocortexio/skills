@@ -44,7 +44,11 @@ defaults:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    # Pinned, not ubuntu-latest. The 3.9 floor below is installed from the actions/python-versions
+    # manifest, which carries 3.9 builds for Ubuntu 22.04 and 24.04 only. On 2026-11-28
+    # ubuntu-latest resolved to 26.04 and setup-python failed with "The version '3.9' with
+    # architecture 'x64' was not found for Ubuntu 26.04" before any check ran.
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out the tagged tree
         uses: actions/checkout@v5
@@ -54,7 +58,14 @@ jobs:
           persist-credentials: false
 
       - name: Set up the Python floor the bundles declare
-        uses: actions/setup-python@v5
+        # v7 runs on Node 24. v5 targeted Node 20, which GitHub deprecated, so every run
+        # carried a warning and was force-migrated to Node 24 anyway.
+        #
+        # v7's notes say "Remove EOL Python versions", which reads like it would break the
+        # 3.9 floor below. It does not: that change (actions/setup-python#1333) touched only
+        # the action's OWN test workflows and fixtures. Installable versions come from the
+        # separate actions/python-versions manifest, which the action version does not move.
+        uses: actions/setup-python@v7
         with:
           python-version: '3.9'
 
