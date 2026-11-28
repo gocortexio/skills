@@ -1,0 +1,60 @@
+{
+ "_meta": {
+  "note": "Server-side commands invoked as 'Builtin|||<name>'. No integration YAML declares them, so they cannot be derived from the content corpus the way integration commands are. Names and argument sets here are mined from 1512 uses across 1641 corpus playbooks; outputs are recorded only where the command demonstrably writes context. Treat 'outputs' as incomplete: a command carrying \"outputs_unknown\": true may write context this file does not list, so a linter must not report an unresolved context reference as an error on its account.",
+  "source": "github.com/demisto/content, Builtin||| task references",
+  "command_count": 42,
+  "open_args": "true means the argument set is the incident, alert or indicator field list, which is tenant-extensible. Never flag an unrecognised argument on these."
+ },
+ "commands": {
+  "addToList": {"uses": 6, "args": ["listData", "listName"], "outputs": []},
+  "appendIndicatorField": {"uses": 78, "args": ["field", "fieldValue", "indicatorsValues", "value"], "outputs": []},
+  "associateIndicatorToAlert": {"uses": 1, "args": ["alertId", "id", "value"], "outputs": []},
+  "associateIndicatorToIncident": {"uses": 5, "args": ["id", "incidentId", "value"], "outputs": []},
+  "associateIndicatorsToIncident": {"uses": 23, "args": ["incidentId", "indicatorsValues"], "outputs": []},
+  "closeInvestigation": {"uses": 297, "args": ["closeReason", "closeNotes", "id"], "open_args": true, "outputs": []},
+  "createList": {"uses": 23, "args": ["listData", "listName"], "outputs": []},
+  "createNewIncident": {"uses": 22, "args": ["name", "type", "severity", "details"], "open_args": true, "outputs": [], "outputs_unknown": true},
+  "createNewIndicator": {"uses": 79, "args": ["value", "type", "tags", "verdict", "source", "relatedIncidents", "retry-count", "retry-interval"], "open_args": true, "outputs": [], "outputs_unknown": true},
+  "enrichIndicators": {"uses": 36, "args": ["indicatorsValues", "using-brand", "retry-count", "retry-interval"], "outputs": ["DBotScore"], "outputs_unknown": true},
+  "excludeIndicators": {"uses": 4, "args": ["indicatorsValues", "indicatorsTypes", "reason"], "outputs": []},
+  "expireIndicators": {"uses": 1, "args": ["indicatorsValues"], "outputs": []},
+  "extractIndicators": {"uses": 93, "args": ["text", "entryID", "investigationID", "filePath", "ignore-outputs", "extend-context"], "outputs": ["ExtractedIndicators"]},
+  "findIndicators": {"uses": 28, "args": ["query", "value", "fromdate", "todate", "page", "size", "ignore-outputs", "extend-context"], "outputs": ["FoundIndicators"], "outputs_unknown": true},
+  "generateGeneralReport": {"uses": 2, "args": ["name", "type"], "outputs": []},
+  "generateSummaryReport": {"uses": 1, "args": ["incidentId", "name", "type"], "outputs": []},
+  "getAlerts": {"uses": 1, "args": ["fromdate", "query"], "outputs": [], "outputs_unknown": true},
+  "getList": {"uses": 15, "args": ["listName", "extend-context"], "outputs": ["lists"], "outputs_unknown": true},
+  "getUsers": {"uses": 4, "args": ["incidentId", "current", "onCall", "online", "roles"], "outputs": [], "outputs_unknown": true},
+  "investigate": {"uses": 1, "args": ["id"], "outputs": []},
+  "isWhitelisted": {"uses": 1, "args": ["type", "value"], "outputs": [], "outputs_unknown": true},
+  "linkIncidents": {"uses": 27, "args": ["linkedIncidentIDs", "incidentId", "action"], "outputs": []},
+  "markAsNote": {"uses": 1, "args": ["entryIDs", "isNote"], "outputs": []},
+  "relatedIncidents": {"uses": 2, "args": ["incidentId", "maxDistance", "threshold", "extend-context"], "outputs": [], "outputs_unknown": true},
+  "removeIndicatorField": {"uses": 13, "args": ["field", "fieldValue", "indicatorsValues"], "outputs": []},
+  "reopenInvestigation": {"uses": 1, "args": ["id"], "outputs": []},
+  "setAlert": {"uses": 18, "args": ["severity", "verdict"], "open_args": true, "outputs": []},
+  "setAlertStatus": {"uses": 4, "args": ["status"], "outputs": []},
+  "setEntriesTags": {"uses": 2, "args": ["entryIDs", "entryTags"], "outputs": []},
+  "setIncident": {"uses": 571, "args": ["severity", "sla", "id", "closeReason", "details", "phase", "slaField", "type"], "open_args": true, "outputs": []},
+  "setIndicator": {"uses": 35, "args": ["value", "tags", "internal"], "open_args": true, "outputs": []},
+  "setIndicators": {"uses": 43, "args": ["indicatorsValues", "tags", "retry-count", "retry-interval"], "open_args": true, "outputs": []},
+  "setIssue": {"uses": 2, "args": [], "open_args": true, "outputs": []},
+  "setIssueStatus": {"uses": 12, "args": ["status"], "outputs": []},
+  "setList": {"uses": 24, "args": ["listData", "listName"], "outputs": []},
+  "setOwner": {"uses": 1, "args": ["owner"], "outputs": []},
+  "setParentIncidentContext": {"uses": 15, "args": ["key", "value", "extend-context"], "outputs": []},
+  "setParentIncidentFields": {"uses": 13, "args": ["manual_severity", "key", "value"], "open_args": true, "outputs": []},
+  "setPlaybook": {"uses": 1, "args": ["name"], "outputs": []},
+  "stopTimer": {"uses": 2, "args": ["timerField"], "outputs": []},
+  "taskComplete": {"uses": 1, "args": ["id"], "outputs": []},
+  "updateException": {"uses": 3, "args": ["approval_justification", "approver_email", "exception_id", "status"], "outputs": []}
+ },
+ "generic_arguments": {
+  "_note": "Arguments the server accepts on any command, which per-command definitions do not declare. Never flag these as undocumented.",
+  "names": ["using", "using-brand", "extend-context", "ignore-outputs", "retry-count", "retry-interval", "execution-timeout", "raw-response"]
+ },
+ "server_context_roots": {
+  "_note": "Context roots the server provides without any task producing them. 'issue' and 'issues' are the Cortex Platform trigger roots; 'incident' and 'alert' are the XSOAR 6.x / 8.x equivalents. Issue fields are ARRAYS, so index them: issue.user_name.[0], not issue.user_name. See references/platform-issue-context.md.",
+  "names": ["issue", "issues", "incident", "alert", "inputs", "modules", "playbookQuery", "demistourls", "lists", "ExtraData", "parentPlaybook", "incidents"]
+ }
+}

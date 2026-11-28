@@ -1,0 +1,106 @@
+{
+ "_meta": {
+  "corpus_tasks": 25620,
+  "note": "What a well-formed task of each type looks like, as the platform emits it. Derived by taking the modal value of every field per task type, so a scaffolded task is indistinguishable from a hand-built one unless the spec overrides it. The corpus is the measurement instrument, not the content.",
+  "what_this_is": "distilled platform knowledge, not corpus content"
+ },
+ "common": {
+  "continueonerrortype": "",
+  "ignoreworker": false,
+  "isautoswitchedtoquietmode": false,
+  "isoversize": false,
+  "note": false,
+  "quietmode": 0,
+  "separatecontext": false,
+  "skipunavailable": false,
+  "timertriggers": []
+ },
+ "inner_task": {
+  "brand": "",
+  "iscommand": false,
+  "version": -1
+ },
+ "layout": {
+  "basis": "32729 corpus edges; 99.9 per cent point downward, vertical step clusters on 175, horizontal on 0 or plus/minus 215",
+  "x_origin": 50,
+  "x_step": 215,
+  "y_origin": 50,
+  "y_step": 175
+ },
+ "layout_evidence": {
+  "horizontal_deltas": {
+   "-112.5": 275,
+   "-210.0": 329,
+   "-215": 440,
+   "-220": 325,
+   "-225": 131,
+   "-230": 289,
+   "-240": 200,
+   "-250": 189,
+   "-260": 142,
+   "-270": 134,
+   "-280": 135,
+   "-410": 144,
+   "-420": 120,
+   "-430.0": 240,
+   "-440": 149,
+   "0": 14329,
+   "112.5": 458,
+   "210": 324,
+   "215": 435,
+   "220": 315,
+   "230": 311,
+   "240": 191,
+   "250": 193,
+   "260": 136,
+   "280": 142,
+   "410": 162,
+   "420": 158,
+   "430": 229,
+   "440": 148,
+   "450": 139
+  },
+  "vertical_deltas": {
+   "130": 686,
+   "135": 265,
+   "140": 1194,
+   "145": 1392,
+   "150": 1038,
+   "155": 332,
+   "160": 1348,
+   "165": 432,
+   "170": 4062,
+   "175": 4757,
+   "180": 2130,
+   "185": 544,
+   "190": 1245,
+   "195": 345,
+   "200": 942,
+   "205": 225,
+   "210": 626,
+   "220": 444,
+   "225": 146,
+   "230": 295,
+   "240": 398,
+   "250": 223,
+   "260": 163,
+   "270": 139,
+   "340": 381,
+   "350": 545,
+   "360": 180,
+   "370": 153,
+   "380": 137,
+   "525": 157
+  }
+ },
+ "per_type": {
+  "collection": {},
+  "condition": {},
+  "playbook": {
+   "separatecontext": true
+  },
+  "regular": {},
+  "start": {},
+  "title": {}
+ }
+}

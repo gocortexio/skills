@@ -1,0 +1,118 @@
+{
+  "id": "Malware Response - Download Then Beacon",
+  "name": "Malware Response - Download Then Beacon",
+  "description": "Responds to the download-then-beacon sequence on a Cortex XDR managed endpoint: a file arrives from a destination with no history, executes, and the host then begins communicating with a second destination that also has no history. Enriches both legs of the sequence, and on a malicious verdict blocks the hash and optionally isolates the endpoint. Maps to MITRE ATT&CK T1105 (Ingress Tool Transfer) and T1071 (Application Layer Protocol).",
+  "fromversion": "6.10.0",
+  "inputs": [
+    {"key": "EndpointHostname", "required": true, "value": {"ctx": "issue.hostname.[0]"},
+     "description": "Hostname of the endpoint that fetched and executed the file."},
+    {"key": "FileSHA256", "required": true, "value": {"ctx": "issue.filesha256.[0]"},
+     "description": "SHA256 of the file delivered from the first unseen destination."},
+    {"key": "DestinationIP", "required": true, "value": {"ctx": "issue.destinationip.[0]"},
+     "description": "The second destination the host began communicating with."},
+    {"key": "AutoIsolate", "required": false, "value": "false",
+     "description": "Set to true to isolate the endpoint automatically on a malicious verdict. Left false, an analyst decides."}
+  ],
+  "outputs": [
+    {"contextPath": "Endpoint.ID", "type": "string",
+     "description": "Cortex XDR endpoint id that was acted on."},
+    {"contextPath": "DBotScore.Score", "type": "number",
+     "description": "Reputation score driving the containment decision."},
+    {"contextPath": "PaloAltoNetworksXDR.Isolation.endpoint_id", "type": "string",
+     "description": "Endpoint id isolated, when isolation ran."}
+  ],
+  "tasks": [
+    {"id": "0", "type": "start", "next": {"#none#": ["1"]}},
+
+    {"id": "1", "type": "title", "name": "Triage", "next": {"#none#": ["2"]}},
+
+    {"id": "2", "type": "condition", "name": "Is Cortex XDR - IR enabled?",
+     "description": "Returns 'yes' if the integration brand is available. Otherwise returns 'no'.",
+     "script": "IsIntegrationAvailable",
+     "args": {"brandname": {"simple": "Cortex XDR - IR"}},
+     "results": ["True"],
+     "next": {"yes": ["3"], "no": ["21"]}},
+
+    {"id": "3", "type": "regular", "name": "Resolve the endpoint",
+     "description": "Retrieves the endpoint record so containment has a stable endpoint id.",
+     "command": "xdr-get-endpoints",
+     "args": {"hostname": {"ctx": "inputs.EndpointHostname"}},
+     "next": {"#none#": ["4"]}},
+
+    {"id": "4", "type": "condition", "name": "Endpoint resolved?",
+     "description": "Containment cannot proceed without an endpoint id.",
+     "conditions": [{"label": "yes", "op": "isNotEmpty", "left": "Endpoint.ID"}],
+     "next": {"yes": ["5"], "#default#": ["21"]}},
+
+    {"id": "5", "type": "title", "name": "Enrich indicators", "next": {"#none#": ["6", "7"]}},
+
+    {"id": "6", "type": "regular", "name": "Reputation of the delivered file",
+     "description": "T1105 leg: the file fetched from a destination with no history.",
+     "command": "file", "args": {"file": {"ctx": "inputs.FileSHA256"}},
+     "next": {"#none#": ["8"]}},
+
+    {"id": "7", "type": "regular", "name": "Reputation of the new destination",
+     "description": "T1071 leg: the second destination the host began talking to.",
+     "command": "ip", "args": {"ip": {"ctx": "inputs.DestinationIP"}},
+     "next": {"#none#": ["8"]}},
+
+    {"id": "8", "type": "condition", "name": "Malicious verdict?",
+     "description": "Either leg scoring DBotScore 3 (Bad) is sufficient to contain.",
+     "conditions": [{"label": "yes", "op": "greaterThanOrEqual",
+                     "left": "DBotScore.Score", "right": "3"}],
+     "next": {"yes": ["9"], "#default#": ["18"]}},
+
+    {"id": "9", "type": "title", "name": "Contain", "next": {"#none#": ["10"]}},
+
+    {"id": "10", "type": "regular", "name": "Block the file hash",
+     "description": "Adds the hash to the Cortex XDR block list across the estate.",
+     "command": "xdr-blocklist-files",
+     "args": {"hash_list": {"ctx": "inputs.FileSHA256"},
+              "comment": {"simple": "Blocked by the Malware Response playbook"}},
+     "next": {"#none#": ["11"]}},
+
+    {"id": "11", "type": "condition", "name": "Is automatic isolation approved?",
+     "description": "Isolation is disruptive to the user, so it is opt-in per run.",
+     "conditions": [{"label": "yes", "op": "isEqualString",
+                     "left": "inputs.AutoIsolate", "right": "true"}],
+     "next": {"yes": ["12"], "#default#": ["13"]}},
+
+    {"id": "12", "type": "regular", "name": "Isolate the endpoint",
+     "description": "Network-isolates the endpoint through Cortex XDR.",
+     "command": "xdr-endpoint-isolate",
+     "args": {"endpoint_id": {"ctx": "Endpoint.ID"}},
+     "next": {"#none#": ["14"]}},
+
+    {"id": "13", "type": "regular", "name": "Analyst decision: isolate this endpoint?",
+     "description": "Manual task. Review the reputation findings above, isolate from the Cortex XDR console if warranted, then complete this task.",
+     "next": {"#none#": ["14"]}},
+
+    {"id": "14", "type": "title", "name": "Close as malicious", "next": {"#none#": ["15"]}},
+
+    {"id": "15", "type": "regular", "name": "Raise the incident severity",
+     "description": "Records the malicious verdict on the incident.",
+     "command": "Builtin|||setIncident",
+     "args": {"severity": {"simple": "3"}},
+     "next": {"#none#": ["16"]}},
+
+    {"id": "16", "type": "regular", "name": "Close the investigation",
+     "description": "Closes the incident as a true positive.",
+     "command": "Builtin|||closeInvestigation",
+     "args": {"closeReason": {"simple": "Resolved"},
+              "closeNotes": {"simple": "Malicious download-then-beacon sequence confirmed; hash blocked."}},
+     "next": {"#none#": ["20"]}},
+
+    {"id": "18", "type": "title", "name": "Close as benign", "next": {"#none#": ["19"]}},
+
+    {"id": "19", "type": "regular", "name": "Close the investigation as a false positive",
+     "description": "Neither indicator returned a malicious reputation.",
+     "command": "Builtin|||closeInvestigation",
+     "args": {"closeReason": {"simple": "False Positive"},
+              "closeNotes": {"simple": "Neither the file nor the destination returned a malicious reputation."}},
+     "next": {"#none#": ["20"]}},
+
+    {"id": "20", "type": "title", "name": "Done"},
+
+    {"id": "21", "type": "title", "name": "Done - prerequisites unmet"}
+  ]
+}

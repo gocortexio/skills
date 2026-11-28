@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "gocortex-skills",
-      "version": "3.3.0",
+      "version": "3.4.0",
       "description": "GoCortexIO skill bundles for the Palo Alto Networks Cortex Platform: a phased content-pack harness plus instrument bundles for XDM modelling rules, correlation rules, playbooks, agentic-response triage prompts, and threat-advisory consultation.",
       "author": {
         "name": "GoCortexIO"
@@ -37,7 +37,8 @@
       "skills": [
         "./skills/cortex-platform-xdm-author",
         "./skills/cortex-platform-correlation-author",
-        "./skills/cortex-platform-advisory-consultant"
+        "./skills/cortex-platform-advisory-consultant",
+        "./skills/cortex-platform-playbook-author"
       ]
     }
   ]
